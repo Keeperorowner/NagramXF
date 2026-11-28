@@ -76,19 +76,9 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
         super(context);
         this.resourcesProvider = resourcesProvider;
 
-        setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12), AndroidUtilities.dp(4));
-        setClipChildren(false);
-        setClipToPadding(false);
-
-        FrameLayout card = new FrameLayout(context);
-        card.setClipChildren(false);
-        card.setClipToPadding(false);
-        card.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)));
-        addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        card.addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 16, 16, 16, 8));
+        addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 16, 16, 16, 8));
 
         headerLayout = new LinearLayout(context);
         headerLayout.setOrientation(LinearLayout.VERTICAL);
@@ -135,14 +125,14 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
         checkBox = new Switch(context);
         checkBox.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
         checkBox.setFocusable(false);
-        addView(checkBox, LayoutHelper.createFrame(37, 40, Gravity.TOP | Gravity.END, 0, 16, 24, 0));
+        addView(checkBox, LayoutHelper.createFrameRelatively(37, 40, Gravity.TOP | Gravity.END, 0, 16, 24, 0));
 
         descriptionView = new TextViewEffects(context, resourcesProvider);
         descriptionView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         descriptionView.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, resourcesProvider));
         descriptionView.setTypeface(AndroidUtilities.regular());
         descriptionView.setTextSize(1, 15);
-        content.addView(descriptionView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 0));
+        content.addView(descriptionView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
 
         requirementsLayout = new PluginRequirementsView(context, resourcesProvider);
         requirementsLayout.setVisibility(GONE);
@@ -285,6 +275,7 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
         if (plugin == null || delegate == null) {
             return;
         }
+        final boolean animateState = this.plugin == plugin && isAttachedToWindow();
         this.plugin = plugin;
         this.delegate = delegate;
         setCompact(ExteraConfig.pluginsCompactView);
@@ -314,16 +305,16 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
         requirementsLayout.setRequirements(plugin.getRequirements());
         updateTextPadding();
 
-        checkBox.setChecked(plugin.isEnabled(), false);
+        checkBox.setChecked(plugin.isEnabled(), animateState);
         checkBox.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (PluginCell.this.delegate != null) {
-                    PluginCell.this.delegate.togglePlugin(PluginCell.this);
+                    PluginCell.this.delegate.togglePlugin();
                 }
             }
         });
-        AndroidUtilities.updateViewVisibilityAnimated(settingsButton, plugin.isEnabled() && PluginsController.getInstance().hasPluginSettings(plugin.getId()), 0.5f, true, false);
+        AndroidUtilities.updateViewVisibilityAnimated(settingsButton, plugin.isEnabled() && PluginsController.getInstance().hasPluginSettings(plugin.getId()), 0.5f, true, animateState);
     }
 
     private void bindNormalState() {
@@ -410,10 +401,6 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
         throwable.printStackTrace(printWriter);
         printWriter.flush();
         return writer.toString();
-    }
-
-    public void setChecked(boolean checked, boolean animated) {
-        checkBox.setChecked(checked, animated);
     }
 
     public void setPinned(boolean pinned) {

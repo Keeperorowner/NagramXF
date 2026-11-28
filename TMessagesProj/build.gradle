@@ -651,6 +651,7 @@ dependencies {
     // (the upstream artifact lacks fork members such as Reflector.dirAll()).
     pluginImplementation 'com.linkedin.dexmaker:dexmaker:2.28.3'
     pluginImplementation 'org.mvel:mvel2:2.5.2.Final'
+    pluginImplementation 'com.google.android.material:material:1.13.0'
     chaquopyAbis.each { abi ->
         chaquopyTargetJni "com.chaquo.python:target:${chaquopyTargetVersion}:${abi}@zip"
     }

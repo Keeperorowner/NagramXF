@@ -51,8 +51,10 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class PluginsActivity extends BasePreferencesActivity implements NotificationCenter.NotificationCenterDelegate {
     private static final int REQUEST_PICK_PLUGIN = 9001;
@@ -64,6 +66,7 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
     private boolean searching;
     private String query;
     private boolean isSwitchingEngineState;
+    private final Set<String> togglingPlugins = new HashSet<>();
 
     @Override
     protected CharSequence getTitle() {
@@ -269,7 +272,7 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
                 MediaDataController.getInstance(UserConfig.selectedAccount).setPlaceholderImage(emptyView.getBackupImageView(), "AnimatedEmojies", "🔎", "100_100");
                 emptyView.setText(LocaleController.getString(R.string.PluginsNotFound));
             } else {
-                MediaDataController.getInstance(UserConfig.selectedAccount).setPlaceholderImage(emptyView.getBackupImageView(), "AnimatedEmojies", "📂", "100_100");
+                emptyView.getBackupImageView().setVisibility(View.GONE);
                 emptyView.setText(LocaleUtils.formatWithUsernames(LocaleController.getString(R.string.PluginsInfo)));
             }
             items.add(UItem.asFullscreenCustom(emptyView, AndroidUtilities.dp(72) + org.telegram.ui.ActionBar.ActionBar.getCurrentActionBarHeight() + AndroidUtilities.statusBarHeight, true).setTransparent(true));
@@ -393,47 +396,40 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
             }
 
             @Override
-            public void togglePlugin(View view) {
+            public void togglePlugin() {
                 if (plugin.isNotResponding()) {
                     PluginsWatchdog.showNotRespondingAlert(plugin);
                     return;
                 }
-                final PluginCell pluginCell = (PluginCell) view;
+                final String pluginId = plugin.getId();
+                if (isSwitchingEngineState || !togglingPlugins.add(pluginId)) {
+                    return;
+                }
                 final boolean enabled = !plugin.isEnabled();
-                PluginsController.getInstance().setPluginEnabled(plugin.getId(), enabled, new Utilities.Callback<String>() {
-                    @Override
-                    public void run(final String error) {
-                        AndroidUtilities.runOnUIThread(new Runnable() {
-                            @Override
-                            public void run() {
-                                if (error != null) {
-                                    BulletinFactory.of(PluginsActivity.this)
-                                            .createSimpleBulletin(
-                                                    R.raw.error,
-                                                    LocaleController.formatString(enabled ? R.string.PluginEnableError : R.string.PluginDisableError, plugin.getName()),
-                                                    LocaleController.getString(R.string.Copy),
-                                                    new Runnable() {
-                                                        @Override
-                                                        public void run() {
-                                                            if (AndroidUtilities.addToClipboard(error)) {
-                                                                BulletinFactory.of(PluginsActivity.this).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
-                                                            }
-                                                        }
-                                                    })
-                                            .show();
-                                } else {
-                                    pluginCell.setChecked(enabled, true);
-                                    listView.adapter.update(false);
-                                    if (enabled && ExteraConfig.pluginsSafeMode) {
-                                        BulletinFactory.of(PluginsActivity.this)
-                                                .createSimpleBulletin(R.raw.error, PluginsController.getSafeModeStatusText())
-                                                .show();
-                                    }
-                                }
-                            }
-                        });
+                PluginsController.getInstance().setPluginEnabled(pluginId, enabled, error -> AndroidUtilities.runOnUIThread(() -> {
+                    togglingPlugins.remove(pluginId);
+                    if (fragmentView == null || listView == null) {
+                        return;
                     }
-                });
+                    listView.adapter.update(true);
+                    if (error != null) {
+                        BulletinFactory.of(PluginsActivity.this)
+                                .createSimpleBulletin(
+                                        R.raw.error,
+                                        LocaleController.formatString(enabled ? R.string.PluginEnableError : R.string.PluginDisableError, plugin.getName()),
+                                        LocaleController.getString(R.string.Copy),
+                                        () -> {
+                                            if (AndroidUtilities.addToClipboard(error)) {
+                                                BulletinFactory.of(PluginsActivity.this).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
+                                            }
+                                        })
+                                .show();
+                    } else if (enabled && ExteraConfig.pluginsSafeMode) {
+                        BulletinFactory.of(PluginsActivity.this)
+                                .createSimpleBulletin(R.raw.error, PluginsController.getSafeModeStatusText())
+                                .show();
+                    }
+                }));
             }
 
             @Override
