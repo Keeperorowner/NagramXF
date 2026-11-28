@@ -1,4 +1,4 @@
-package com.google.android.material.color.utilities;
+package tw.nekomimi.nekogram.helpers.color;
 
 /**
  * CAM16, a color appearance model. Colors are not just defined by their hex code, but rather, a hex
