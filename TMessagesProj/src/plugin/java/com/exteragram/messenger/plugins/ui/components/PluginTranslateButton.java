@@ -1,95 +1,93 @@
 package com.exteragram.messenger.plugins.ui.components;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
+import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.view.View;
-import android.view.animation.LinearInterpolator;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import com.exteragram.messenger.plugins.ui.PluginSettingsTranslation;
+import com.google.android.material.loadingindicator.LoadingIndicator;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AnimatedFloat;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 
-/**
- * Translate entry of a plugin settings page: one button of the glass header's right pill that turns
- * the translation on, shows the progress of the batch while it is on its way and turns the page back
- * to the originals once the translations are there.
- *
- * <p>The button keeps no translation state of its own: it reads the shared
- * {@link PluginSettingsTranslation} of the plugin, so the header of the page and the header of its
- * sub pages always show the same state, and a page rebuild never leaves a stale button behind.
- *
- * <p>A view is created per page; the theme listener and the progress animation are bound to the
- * window and released with it.
- */
+/** Displays the shared translation state in the settings header. */
 public class PluginTranslateButton extends View implements NotificationCenter.NotificationCenterDelegate {
-
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF ringRect = new RectF();
+    private static final int INDICATOR_SIZE_DP = 18;
+    private static final int TRANSITION_TRAVEL_DP = 10;
+    private static final int LOADING_TRANSITION_MS = 320;
+    private static final int ICON_TRANSITION_MS = 250;
 
     private final Theme.ResourcesProvider resourcesProvider;
+    private final Drawable translateIcon;
+    private final Drawable originalIcon;
+    private final LoadingIndicator loadingIndicator;
+    private final Drawable progressDrawable;
+    private final AnimatedFloat progressVisibility = new AnimatedFloat(this, LOADING_TRANSITION_MS, CubicBezierInterpolator.EASE_OUT_QUINT);
+    private final AnimatedFloat iconTransition = new AnimatedFloat(1f, this, 0, ICON_TRANSITION_MS, CubicBezierInterpolator.EASE_OUT_QUINT);
 
     private PluginSettingsTranslation translation;
-
-    private Drawable translateDrawable;
-    private Drawable originalDrawable;
-
-    private int iconColor;
-    private int accentColor;
-    private int errorColor;
-
     private boolean loading;
-    private boolean failed;
     private boolean resetState;
-
-    private ValueAnimator loadingAnimator;
-    private float loadingProgress;
+    private boolean showingOriginalIcon;
+    private boolean failed;
+    private int iconColor;
+    private int errorColor;
+    private int filterColor;
+    private PorterDuffColorFilter iconFilter;
 
     public PluginTranslateButton(Context context, @Nullable Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
-        // the click and the animated shown state belong to the menu item this view sits in
+        translateIcon = loadIcon(R.drawable.msg_translate);
+        originalIcon = loadIcon(R.drawable.photo_undo2);
+        loadingIndicator = new LoadingIndicator(context);
+        loadingIndicator.setIndicatorSize(AndroidUtilities.dp(INDICATOR_SIZE_DP));
+        loadingIndicator.setContainerColor(Color.TRANSPARENT);
+        progressDrawable = loadingIndicator.getDrawable();
+        progressDrawable.setVisible(false, false);
+        progressDrawable.setCallback(this);
         setClickable(false);
         setFocusable(false);
-        resolveColors();
+        updateColors();
     }
 
-    /** The translation state this button shows, shared by every page of the plugin. */
+    private Drawable loadIcon(int resourceId) {
+        Drawable drawable = ContextCompat.getDrawable(getContext(), resourceId);
+        return drawable == null ? null : drawable.mutate();
+    }
+
     public void setTranslation(PluginSettingsTranslation translation) {
         this.translation = translation;
         updateState();
     }
 
-    /**
-     * Reads the state of the shared translation: no work in flight, a finished batch or a batch that
-     * left texts untranslated. Called by the page whenever its translation listener fires.
-     */
     public void updateState() {
-        final boolean wasLoading = loading;
-        loading = translation != null && translation.getEnabled() && translation.isLoading();
-        resetState = translation != null && translation.getEnabled();
-        if (loading != wasLoading) {
-            if (loading) {
-                startLoadingAnimation();
-            } else {
-                cancelLoadingAnimation();
-            }
+        final boolean enabled = translation != null && translation.getEnabled();
+        loading = enabled && translation.isLoading();
+        resetState = enabled && !loading;
+        if (!loading && showingOriginalIcon != resetState) {
+            showingOriginalIcon = resetState;
+            iconTransition.force(isAttachedToWindow() ? 0f : 1f);
         }
         invalidate();
     }
 
-    /** Whether the last batch left texts untranslated; the entry then stays for a retry. */
+    public boolean isLoading() {
+        return loading;
+    }
+
     public void setFailed(boolean failed) {
         if (this.failed != failed) {
             this.failed = failed;
@@ -97,137 +95,117 @@ public class PluginTranslateButton extends View implements NotificationCenter.No
         }
     }
 
-    /** True while the page shows the translations, i.e. the entry offers the originals again. */
+    /** True when the entry offers to show the original text. */
     public boolean isResetState() {
         return resetState;
     }
 
-    /** Whether the entry has anything to do for the current page texts. */
     public boolean isEntryVisible() {
         return translation != null && (translation.getEnabled() || !translation.isKnownSameLanguage());
     }
 
-    /* Colors */
-
-    private void resolveColors() {
-        iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        accentColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4, resourcesProvider);
-        errorColor = Theme.getColor(Theme.key_text_RedRegular, resourcesProvider);
-    }
-
-    /** Re-reads the theme colors, e.g. after the theme of the app changed. */
     public void updateColors() {
-        resolveColors();
+        iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        errorColor = Theme.getColor(Theme.key_text_RedRegular, resourcesProvider);
+        loadingIndicator.setIndicatorColor(iconColor);
         invalidate();
     }
-
-    private int resolveCurrentColor() {
-        if (failed && !loading) {
-            return errorColor;
-        }
-        return resetState ? accentColor : iconColor;
-    }
-
-    /* Drawing */
 
     @Override
     protected void onDraw(Canvas canvas) {
-        final int color = resolveCurrentColor();
-        if (loading) {
-            drawProgress(canvas, color);
-            return;
-        }
-        final Drawable drawable = resetState ? getOriginalDrawable() : getTranslateDrawable();
-        if (drawable == null) {
-            return;
-        }
-        final int size = AndroidUtilities.dp(24);
-        final int left = (getMeasuredWidth() - size) / 2;
-        final int top = (getMeasuredHeight() - size) / 2;
-        drawable.setBounds(left, top, left + size, top + size);
-        drawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
-        drawable.draw(canvas);
-    }
-
-    private void drawProgress(Canvas canvas, int color) {
-        final int size = AndroidUtilities.dp(20);
-        final int stroke = Math.max(1, AndroidUtilities.dp(2));
-        final int left = (getMeasuredWidth() - size) / 2;
-        final int top = (getMeasuredHeight() - size) / 2;
-        ringRect.set(left, top, left + size, top + size);
-
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(stroke);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setColor(Theme.multAlpha(color, .25f));
-        canvas.drawArc(ringRect, 0, 360, false, paint);
-
-        paint.setColor(color);
-        canvas.drawArc(ringRect, loadingProgress * 360f, 90f, false, paint);
-    }
-
-    private Drawable getTranslateDrawable() {
-        if (translateDrawable == null) {
-            translateDrawable = ContextCompat.getDrawable(getContext(), R.drawable.msg_translate);
-            if (translateDrawable != null) {
-                translateDrawable = translateDrawable.mutate();
+        final float progressAlpha = progressVisibility.set(loading);
+        final int travel = AndroidUtilities.dp(TRANSITION_TRAVEL_DP);
+        if (progressAlpha < 1f) {
+            final float iconAlpha = 1f - progressAlpha;
+            final float iconScale = AndroidUtilities.lerp(1f, .6f, progressAlpha);
+            final float swap = iconTransition.set(1f);
+            final Drawable currentIcon = showingOriginalIcon ? originalIcon : translateIcon;
+            final Drawable outgoingIcon = showingOriginalIcon ? translateIcon : originalIcon;
+            final int color = failed && !loading ? errorColor : iconColor;
+            if (iconFilter == null || filterColor != color) {
+                iconFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+                filterColor = color;
             }
+            final int save = canvas.save();
+            canvas.translate(0, -travel * progressAlpha);
+            drawIcon(canvas, outgoingIcon, iconAlpha * (1f - swap), iconScale * AndroidUtilities.lerp(1f, .4f, swap));
+            drawIcon(canvas, currentIcon, iconAlpha * swap, iconScale * AndroidUtilities.lerp(.4f, 1f, swap));
+            canvas.restoreToCount(save);
         }
-        return translateDrawable;
-    }
-
-    /** The originals entry must not share the reset icon of the neighbouring menu item. */
-    private Drawable getOriginalDrawable() {
-        if (originalDrawable == null) {
-            originalDrawable = ContextCompat.getDrawable(getContext(), R.drawable.photo_undo2);
-            if (originalDrawable != null) {
-                originalDrawable = originalDrawable.mutate();
+        if (progressAlpha > 0f && canShowProgress()) {
+            final int size = loadingIndicator.getIndicatorSize();
+            final int left = (getWidth() - size) / 2;
+            final int top = (getHeight() - size) / 2 + (int) (travel * (1f - progressAlpha));
+            progressDrawable.setBounds(left, top, left + size, top + size);
+            progressDrawable.setAlpha((int) (255 * progressAlpha));
+            if (!progressDrawable.isVisible()) {
+                progressDrawable.setVisible(true, false);
             }
+            progressDrawable.draw(canvas);
+        } else {
+            stopProgress();
         }
-        return originalDrawable;
     }
 
-    /* Progress animation */
+    private boolean canShowProgress() {
+        return isAttachedToWindow() && getWindowVisibility() == VISIBLE && isShown();
+    }
 
-    private void startLoadingAnimation() {
-        if (loadingAnimator != null) {
+    private void stopProgress() {
+        if (progressDrawable != null && progressDrawable.isVisible()) {
+            progressDrawable.setVisible(false, false);
+        }
+    }
+
+    @Override
+    protected boolean verifyDrawable(@NonNull Drawable who) {
+        return who == progressDrawable || super.verifyDrawable(who);
+    }
+
+    @Override
+    protected void onVisibilityChanged(@NonNull View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility != VISIBLE) {
+            stopProgress();
+        }
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE) {
+            stopProgress();
+        }
+    }
+
+    private void drawIcon(Canvas canvas, @Nullable Drawable icon, float alpha, float scale) {
+        if (icon == null || alpha <= 0f) {
             return;
         }
-        loadingAnimator = ValueAnimator.ofFloat(0f, 1f);
-        loadingAnimator.setDuration(900);
-        loadingAnimator.setRepeatCount(ValueAnimator.INFINITE);
-        loadingAnimator.setInterpolator(new LinearInterpolator());
-        loadingAnimator.addUpdateListener(animation -> {
-            loadingProgress = (float) animation.getAnimatedValue();
-            invalidate();
-        });
-        loadingAnimator.start();
+        final int width = icon.getIntrinsicWidth();
+        final int height = icon.getIntrinsicHeight();
+        final int left = (getWidth() - width) / 2;
+        final int top = (getHeight() - height) / 2;
+        icon.setBounds(left, top, left + width, top + height);
+        icon.setAlpha((int) (255 * alpha));
+        icon.setColorFilter(iconFilter);
+        final int save = canvas.save();
+        canvas.scale(scale, scale, getWidth() / 2f, getHeight() / 2f);
+        icon.draw(canvas);
+        canvas.restoreToCount(save);
     }
-
-    private void cancelLoadingAnimation() {
-        if (loadingAnimator != null) {
-            loadingAnimator.cancel();
-            loadingAnimator = null;
-        }
-        loadingProgress = 0f;
-        invalidate();
-    }
-
-    /* Attach / detach: the theme listener and the animation live exactly as long as the view */
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didSetNewTheme);
-        if (loading) {
-            startLoadingAnimation();
-        }
+        updateColors();
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        stopProgress();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewTheme);
-        cancelLoadingAnimation();
         super.onDetachedFromWindow();
     }
 

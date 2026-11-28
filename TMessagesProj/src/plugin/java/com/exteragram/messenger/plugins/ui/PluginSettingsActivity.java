@@ -131,8 +131,9 @@ public class PluginSettingsActivity extends BaseFragment implements Notification
         final boolean shown = plugin != null && translateButton.isEntryVisible();
         // the menu item owns the animated shown state and resizes the pill around the entry
         translateItem.setShown(shown, true);
-        translateItem.setContentDescription(LocaleController.getString(translateButton.isResetState()
-                ? R.string.PluginsSettingsShowOriginal : R.string.PluginsSettingsTranslate));
+        final int description = translateButton.isLoading() ? R.string.Loading
+                : translateButton.isResetState() ? R.string.PluginsSettingsShowOriginal : R.string.PluginsSettingsTranslate;
+        translateItem.setContentDescription(LocaleController.getString(description));
     }
 
     /** A batch that left texts untranslated: the entry stays for a retry, nothing is replaced silently. */

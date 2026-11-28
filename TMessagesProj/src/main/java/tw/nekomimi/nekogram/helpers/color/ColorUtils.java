@@ -1,4 +1,4 @@
-package com.google.android.material.color.utilities;
+package tw.nekomimi.nekogram.helpers.color;
 
 public class ColorUtils {
   private ColorUtils() {}

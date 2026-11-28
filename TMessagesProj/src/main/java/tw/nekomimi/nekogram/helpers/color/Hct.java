@@ -1,4 +1,4 @@
-package com.google.android.material.color.utilities;
+package tw.nekomimi.nekogram.helpers.color;
 
 /**
  * A color system built using CAM16 hue and chroma, and L* from L*a*b*.

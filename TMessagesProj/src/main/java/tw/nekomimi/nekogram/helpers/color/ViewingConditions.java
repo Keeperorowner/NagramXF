@@ -1,4 +1,4 @@
-package com.google.android.material.color.utilities;
+package tw.nekomimi.nekogram.helpers.color;
 
 /**
  * In traditional color spaces, a color can be identified solely by the observer's measurement of

@@ -6,8 +6,6 @@ import android.os.Build;
 import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 
-import com.google.android.material.color.utilities.Blend;
-
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.NotificationCenter;
@@ -15,6 +13,8 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.HashMap;
+
+import tw.nekomimi.nekogram.helpers.color.Blend;
 
 @RequiresApi(api = Build.VERSION_CODES.S)
 public class MonetHelper {
