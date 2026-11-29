@@ -473,7 +473,9 @@
     <string name="Plugins">插件</string>
     <string name="PluginsEngine">插件引擎</string>
     <string name="EnablePluginsEngine">启用插件引擎</string>
-    <string name="PluginsInfo">在这里安装和管理 .plugin 文件。</string>
+    <string name="PluginsEmptyTitle">还没有插件</string>
+    <string name="PluginsEmptyChannelHint">前往 NagramXF 插件频道，查找受信任的插件。</string>
+    <string name="PluginsOpenChannel">打开插件频道</string>
     <string name="PluginsNotFound">未找到插件</string>
     <string name="PluginDelete">删除插件？</string>
     <string name="PluginDeleteInfo">要删除插件 &lt;b&gt;%1$s&lt;/b&gt; 吗？此操作无法撤销。</string>

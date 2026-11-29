@@ -1,6 +1,7 @@
 package com.exteragram.messenger.plugins.ui;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -23,7 +24,6 @@ import com.exteragram.messenger.plugins.ui.components.EmptyPluginsView;
 import com.exteragram.messenger.plugins.ui.components.PluginCell;
 import com.exteragram.messenger.plugins.ui.components.PluginCellDelegate;
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog;
-import com.exteragram.messenger.utils.text.LocaleUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -33,6 +33,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
@@ -51,8 +52,10 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class PluginsActivity extends BasePreferencesActivity implements NotificationCenter.NotificationCenterDelegate {
     private static final int REQUEST_PICK_PLUGIN = 9001;
@@ -64,6 +67,7 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
     private boolean searching;
     private String query;
     private boolean isSwitchingEngineState;
+    private final Set<String> togglingPlugins = new HashSet<>();
 
     @Override
     protected CharSequence getTitle() {
@@ -264,13 +268,20 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
         }
 
         if (plugins.isEmpty()) {
-            EmptyPluginsView emptyView = new EmptyPluginsView(getContext() != null ? getContext() : fragmentView.getContext(), getResourceProvider());
+            Context context = getContext() != null ? getContext() : fragmentView.getContext();
+            View emptyView;
             if (searching) {
-                MediaDataController.getInstance(UserConfig.selectedAccount).setPlaceholderImage(emptyView.getBackupImageView(), "AnimatedEmojies", "🔎", "100_100");
-                emptyView.setText(LocaleController.getString(R.string.PluginsNotFound));
+                EmptyPluginsView searchEmptyView = new EmptyPluginsView(context, getResourceProvider());
+                MediaDataController.getInstance(UserConfig.selectedAccount).setPlaceholderImage(searchEmptyView.getBackupImageView(), "AnimatedEmojies", "🔎", "100_100");
+                searchEmptyView.setText(LocaleController.getString(R.string.PluginsNotFound));
+                emptyView = searchEmptyView;
             } else {
-                MediaDataController.getInstance(UserConfig.selectedAccount).setPlaceholderImage(emptyView.getBackupImageView(), "AnimatedEmojies", "📂", "100_100");
-                emptyView.setText(LocaleUtils.formatWithUsernames(LocaleController.getString(R.string.PluginsInfo)));
+                emptyView = EmptyPluginsView.createChannelPrompt(context, currentAccount, getResourceProvider(), () -> {
+                    Activity activity = getParentActivity();
+                    if (activity != null) {
+                        Browser.openUrl(activity, PluginsConstants.TRUSTED_PLUGINS_URL);
+                    }
+                });
             }
             items.add(UItem.asFullscreenCustom(emptyView, AndroidUtilities.dp(72) + org.telegram.ui.ActionBar.ActionBar.getCurrentActionBarHeight() + AndroidUtilities.statusBarHeight, true).setTransparent(true));
             return;
@@ -393,47 +404,40 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
             }
 
             @Override
-            public void togglePlugin(View view) {
+            public void togglePlugin() {
                 if (plugin.isNotResponding()) {
                     PluginsWatchdog.showNotRespondingAlert(plugin);
                     return;
                 }
-                final PluginCell pluginCell = (PluginCell) view;
+                final String pluginId = plugin.getId();
+                if (isSwitchingEngineState || !togglingPlugins.add(pluginId)) {
+                    return;
+                }
                 final boolean enabled = !plugin.isEnabled();
-                PluginsController.getInstance().setPluginEnabled(plugin.getId(), enabled, new Utilities.Callback<String>() {
-                    @Override
-                    public void run(final String error) {
-                        AndroidUtilities.runOnUIThread(new Runnable() {
-                            @Override
-                            public void run() {
-                                if (error != null) {
-                                    BulletinFactory.of(PluginsActivity.this)
-                                            .createSimpleBulletin(
-                                                    R.raw.error,
-                                                    LocaleController.formatString(enabled ? R.string.PluginEnableError : R.string.PluginDisableError, plugin.getName()),
-                                                    LocaleController.getString(R.string.Copy),
-                                                    new Runnable() {
-                                                        @Override
-                                                        public void run() {
-                                                            if (AndroidUtilities.addToClipboard(error)) {
-                                                                BulletinFactory.of(PluginsActivity.this).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
-                                                            }
-                                                        }
-                                                    })
-                                            .show();
-                                } else {
-                                    pluginCell.setChecked(enabled, true);
-                                    listView.adapter.update(false);
-                                    if (enabled && ExteraConfig.pluginsSafeMode) {
-                                        BulletinFactory.of(PluginsActivity.this)
-                                                .createSimpleBulletin(R.raw.error, PluginsController.getSafeModeStatusText())
-                                                .show();
-                                    }
-                                }
-                            }
-                        });
+                PluginsController.getInstance().setPluginEnabled(pluginId, enabled, error -> AndroidUtilities.runOnUIThread(() -> {
+                    togglingPlugins.remove(pluginId);
+                    if (fragmentView == null || listView == null) {
+                        return;
                     }
-                });
+                    listView.adapter.update(true);
+                    if (error != null) {
+                        BulletinFactory.of(PluginsActivity.this)
+                                .createSimpleBulletin(
+                                        R.raw.error,
+                                        LocaleController.formatString(enabled ? R.string.PluginEnableError : R.string.PluginDisableError, plugin.getName()),
+                                        LocaleController.getString(R.string.Copy),
+                                        () -> {
+                                            if (AndroidUtilities.addToClipboard(error)) {
+                                                BulletinFactory.of(PluginsActivity.this).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
+                                            }
+                                        })
+                                .show();
+                    } else if (enabled && ExteraConfig.pluginsSafeMode) {
+                        BulletinFactory.of(PluginsActivity.this)
+                                .createSimpleBulletin(R.raw.error, PluginsController.getSafeModeStatusText())
+                                .show();
+                    }
+                }));
             }
 
             @Override

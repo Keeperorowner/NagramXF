@@ -15,5 +15,5 @@ public interface PluginCellDelegate {
 
     void sharePlugin();
 
-    void togglePlugin(View view);
+    void togglePlugin();
 }
