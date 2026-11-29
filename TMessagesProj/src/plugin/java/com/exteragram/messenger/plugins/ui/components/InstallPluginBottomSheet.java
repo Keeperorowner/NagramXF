@@ -364,8 +364,12 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
         }
         footer.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             int height = bottom - top;
-            if (recyclerListView.getPaddingBottom() != height) {
+            int previousHeight = recyclerListView.getPaddingBottom();
+            if (previousHeight != height) {
                 recyclerListView.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, height);
+                if (previousHeight == 0 && height > 0) {
+                    layoutManager.scrollToPositionWithOffset(0, 0, false);
+                }
             }
         });
         containerView.addView(footer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 6, 0, 6, 0));
