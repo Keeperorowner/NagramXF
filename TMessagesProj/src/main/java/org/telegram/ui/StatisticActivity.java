@@ -625,13 +625,14 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
 
         tabs = tabViews.toArray(new GlassTabView[0]);
         tabsView = new MainTabsLayout(context, resourceProvider);
-        tabsView.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4));
+        final int tabPadding = dp(DialogsActivity.MAIN_TABS_MARGIN + 4);
+        tabsView.setPadding(tabPadding, tabPadding, tabPadding, tabPadding);
         tabsView.setMaxWidth(AndroidUtilities.dp(344.0f));
         tabsView.setClipChildren(false);
 
         tabsViewWrapper = new FrameLayout(context);
         tabsViewWrapper.setOnClickListener(view -> {});
-        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 72, 81));
+        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         tabsViewWrapper.setClipToPadding(false);
         for (int index = 0; index < tabs.length; index++) {
             final GlassTabView view = tabs[index];
@@ -765,7 +766,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
             Bulletin.addDelegate(this, new Bulletin.Delegate() {
                 @Override
                 public int getBottomOffset(int tag) {
-                    return dp(64);
+                    return mSystemInsets.bottom + dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN);
                 }
             });
             tabsViewWrapper.setBackground(getBaseSimpleGlass().createNavigationBarFadeDrawable(tabsViewWrapper));
@@ -944,8 +945,8 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         }
         BlurredBackgroundDrawable tabsViewBackground = getBaseSimpleGlass().factory
             .create(tabsView, BlurredBackgroundProviderImpl.mainTabs(resourceProvider));
-        tabsViewBackground.setRadius(AndroidUtilities.dp(28.0f));
-        tabsViewBackground.setPadding(AndroidUtilities.dp(7.666f));
+        tabsViewBackground.setRadius(dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f));
+        tabsViewBackground.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f));
         tabsView.setBackground(tabsViewBackground);
 
         glassEngine.addScrolledView(viewPagerFixed);
