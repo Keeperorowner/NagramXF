@@ -34,6 +34,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -2204,8 +2205,9 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             if (localPreview || selectAnimatedEmojiDialog != null) {
                 return;
             }
-            final SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[] popup = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[1];
-            SelectAnimatedEmojiDialog popupLayout = new SelectAnimatedEmojiDialog(null, getContext(), true, dp(150), SelectAnimatedEmojiDialog.TYPE_AI_STYLE_ICON, resourcesProvider) {
+            final int xOffset = dp(150);
+            final int yOffset = -dp(390);
+            SelectAnimatedEmojiDialog popupLayout = new SelectAnimatedEmojiDialog(null, getContext(), localMode, xOffset, SelectAnimatedEmojiDialog.TYPE_AI_STYLE_ICON, resourcesProvider) {
                 @Override
                 protected boolean willApplyEmoji(View view, Long documentId, TLRPC.Document document, TL_stars.TL_starGiftUnique gift, Integer until) {
                     if (gift != null) {
@@ -2220,23 +2222,46 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                     emoji_id = documentId;
                     updateIcon();
                     updateButton();
-                    if (popup[0] != null) {
-                        selectAnimatedEmojiDialog = null;
-                        popup[0].dismiss();
+                    if (selectAnimatedEmojiDialog != null) {
+                        selectAnimatedEmojiDialog.dismiss();
                     }
                 }
             };
             popupLayout.setSelected(emoji_id);
             popupLayout.setSaveState(1);
-            popup[0] = selectAnimatedEmojiDialog = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow(popupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
-                @Override
-                public void dismiss() {
-                    super.dismiss();
+            final SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow popup =
+                new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow(popupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+            selectAnimatedEmojiDialog = popup;
+            final int[] lastPosition = new int[2];
+            final int[] position = new int[2];
+            iconButton.getLocationInWindow(lastPosition);
+            final ViewTreeObserver observer = iconButton.getViewTreeObserver();
+            final ViewTreeObserver.OnPreDrawListener followAnchor = () -> {
+                if (popup.isShowing() && iconButton.isAttachedToWindow()) {
+                    iconButton.getLocationInWindow(position);
+                    if (position[0] != lastPosition[0] || position[1] != lastPosition[1]) {
+                        lastPosition[0] = position[0];
+                        lastPosition[1] = position[1];
+                        popup.update(iconButton, xOffset, yOffset, -1, -1);
+                    }
+                }
+                return true;
+            };
+            popup.setOnDismissListener(() -> {
+                if (observer.isAlive()) {
+                    observer.removeOnPreDrawListener(followAnchor);
+                }
+                if (selectAnimatedEmojiDialog == popup) {
                     selectAnimatedEmojiDialog = null;
                 }
-            };
-            popup[0].showAsDropDown(iconButton, dp(150), -dp(390), Gravity.BOTTOM);
-            popup[0].dimBehind();
+            });
+            popup.showAsDropDown(iconButton, xOffset, yOffset, Gravity.BOTTOM);
+            if (popup.isShowing()) {
+                observer.addOnPreDrawListener(followAnchor);
+                popup.dimBehind();
+            } else {
+                selectAnimatedEmojiDialog = null;
+            }
         }
 
         @Override
@@ -2288,7 +2313,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
             promptCell.setMaxLength(maxPromptLength);
             promptCell.setShowLimitWhenNear(Math.max(100, maxPromptLength / 2));
-            promptCell.editText.setHint(getString(R.string.AIChatRolePrompt));
+            promptCell.editText.setHint(getString(R.string.AIChatPromptHint));
             promptCell.setText(prompt);
 
             actionBar.setTitle(getString(isEditing ? R.string.AIChatEditRole : R.string.AIChatNewRole));

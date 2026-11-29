@@ -1346,9 +1346,14 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         }
     }
 
+    private boolean usesClearIcon() {
+        return type == TYPE_SET_REPLY_ICON || type == TYPE_EMOJI_STATUS_CHANNEL || type == TYPE_EMOJI_STATUS_CHANNEL_TOP
+            || type == TYPE_SET_REPLY_ICON_BOTTOM || type == TYPE_AI_STYLE_ICON;
+    }
+
     private Drawable getPremiumStar() {
         if (premiumStar == null) {
-            if (type == TYPE_SET_REPLY_ICON || type == TYPE_EMOJI_STATUS_CHANNEL || type == TYPE_EMOJI_STATUS_CHANNEL_TOP || type == TYPE_SET_REPLY_ICON_BOTTOM) {
+            if (usesClearIcon()) {
                 premiumStar = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.msg_filled_blocked).mutate();
             } else {
                 premiumStar = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.msg_settings_premium).mutate();
@@ -3626,7 +3631,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
     }
 
     private void incrementHintUse() {
-        if (type == TYPE_SET_DEFAULT_REACTION) {
+        if (type == TYPE_SET_DEFAULT_REACTION || type == TYPE_AI_STYLE_ICON) {
             return;
         }
         final String key = "emoji" + (type == TYPE_EMOJI_STATUS || type == TYPE_EMOJI_STATUS_TOP || type == TYPE_EMOJI_STATUS_CHANNEL || type == TYPE_EMOJI_STATUS_CHANNEL_TOP ? "status" : "reaction") + "usehint";
@@ -3667,6 +3672,8 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
             MediaDataController.getInstance(account).getStickerSet(new TLRPC.TL_inputStickerSetEmojiChannelDefaultStatuses(), false);
         } else if (type == TYPE_EMOJI_STATUS || type == TYPE_EMOJI_STATUS_TOP) {
             MediaDataController.getInstance(account).fetchEmojiStatuses(0, true);
+            MediaDataController.getInstance(account).getStickerSet(new TLRPC.TL_inputStickerSetEmojiDefaultStatuses(), false);
+        } else if (type == TYPE_AI_STYLE_ICON) {
             MediaDataController.getInstance(account).getStickerSet(new TLRPC.TL_inputStickerSetEmojiDefaultStatuses(), false);
         } else if (type == TYPE_TOPIC_ICON) {
             MediaDataController.getInstance(account).checkDefaultTopicIcons();
@@ -3711,7 +3718,8 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
             frozenEmojiPacks = new ArrayList<>(mediaDataController.getStickerSets(showStickers ? MediaDataController.TYPE_IMAGE : MediaDataController.TYPE_EMOJIPACKS));
         }
         ArrayList<TLRPC.TL_messages_stickerSet> installedEmojipacks = frozenEmojiPacks;
-        ArrayList<TLRPC.StickerSetCovered> featuredEmojiPacks = new ArrayList<>(mediaDataController.getFeaturedEmojiSets());
+        ArrayList<TLRPC.StickerSetCovered> featuredEmojiPacks = type == TYPE_AI_STYLE_ICON && !UserConfig.getInstance(currentAccount).isPremium()
+            ? new ArrayList<>() : new ArrayList<>(mediaDataController.getFeaturedEmojiSets());
 
         ArrayList<Long> prevRowHashCodes = new ArrayList<>(rowHashCodes);
         totalCount = 0;
@@ -3743,7 +3751,8 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         standardEmojis.clear();
         gifts.clear();
 
-        if ((!installedEmojipacks.isEmpty() || type == TYPE_AVATAR_CONSTRUCTOR) && type != TYPE_SET_REPLY_ICON && type != TYPE_SET_REPLY_ICON_BOTTOM && type != TYPE_EXPANDABLE_REACTIONS) {
+        if ((!installedEmojipacks.isEmpty() || type == TYPE_AVATAR_CONSTRUCTOR || type == TYPE_AI_STYLE_ICON)
+            && type != TYPE_SET_REPLY_ICON && type != TYPE_SET_REPLY_ICON_BOTTOM && type != TYPE_EXPANDABLE_REACTIONS) {
             searchRow = totalCount++;
             rowHashCodes.add(9L);
         } else {
@@ -3845,7 +3854,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
 
         }
 
-        if (includeHint && type != TYPE_STICKER_SET_EMOJI && type != TYPE_SET_DEFAULT_REACTION && type != TYPE_TAGS && type != TYPE_TOPIC_ICON && type != TYPE_CHAT_REACTIONS && type != TYPE_EXPANDABLE_REACTIONS && type != TYPE_AVATAR_CONSTRUCTOR && type != TYPE_SET_REPLY_ICON && type != TYPE_SET_REPLY_ICON_BOTTOM) {
+        if (includeHint && type != TYPE_STICKER_SET_EMOJI && type != TYPE_SET_DEFAULT_REACTION && type != TYPE_TAGS && type != TYPE_TOPIC_ICON && type != TYPE_CHAT_REACTIONS && type != TYPE_EXPANDABLE_REACTIONS && type != TYPE_AVATAR_CONSTRUCTOR && type != TYPE_SET_REPLY_ICON && type != TYPE_SET_REPLY_ICON_BOTTOM && type != TYPE_AI_STYLE_ICON) {
             longtapHintRow = totalCount++;
             rowHashCodes.add(6L);
         }
@@ -3997,25 +4006,19 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                     }
                 }
 
-                final int maxlen = SPAN_COUNT_FOR_EMOJI * RECENT_MAX_LINES;
-                int len = maxlen - (includeEmpty ? 1 : 0);
-                if (recent.size() > len && !recentExpanded) {
-                    for (int i = 0; i < len - 1; ++i) {
-                        rowHashCodes.add(43223 + 13L * recent.get(i).getDocumentId());
-                        totalCount++;
-                    }
-                    rowHashCodes.add(-5531 + 13L * (recent.size() - maxlen + (includeEmpty ? 1 : 0) + 1));
-                    if (recentExpandButton != null) {
-                        recentExpandButton.textView.setText("+" + (recent.size() - maxlen + (includeEmpty ? 1 : 0) + 1));
-                    }
-                    positionToExpand.put(totalCount, -1);
-                    totalCount++;
-                } else {
-                    for (int i = 0; i < recent.size(); ++i) {
-                        rowHashCodes.add(43223 + 13L * recent.get(i).getDocumentId());
-                        totalCount++;
-                    }
+                appendCollapsibleEmojiRows();
+            }
+        } else if (type == TYPE_AI_STYLE_ICON) {
+            if (includeEmpty) {
+                totalCount++;
+                rowHashCodes.add(2L);
+            }
+            final TLRPC.TL_messages_stickerSet defaultSet = mediaDataController.getStickerSet(new TLRPC.TL_inputStickerSetEmojiDefaultStatuses(), true);
+            if (defaultSet != null && defaultSet.documents != null) {
+                for (TLRPC.Document document : defaultSet.documents) {
+                    recent.add(new AnimatedEmojiSpan(document, null));
                 }
+                appendCollapsibleEmojiRows();
             }
         }
         gifts.clear();
@@ -4216,6 +4219,24 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
 
         if (!emojiGridView.scrolledByUserOnce) {
             emojiGridView.scrollToPosition(0);
+        }
+    }
+
+    private void appendCollapsibleEmojiRows() {
+        final int rowLimit = SPAN_COUNT_FOR_EMOJI * RECENT_MAX_LINES - (includeEmpty ? 1 : 0);
+        final boolean collapsed = !recentExpanded && recent.size() > rowLimit;
+        final int visible = collapsed ? rowLimit - 1 : recent.size();
+        for (int i = 0; i < visible; ++i) {
+            rowHashCodes.add(43223L + 13L * recent.get(i).getDocumentId());
+            totalCount++;
+        }
+        if (collapsed) {
+            final int hidden = recent.size() - visible;
+            rowHashCodes.add(-5531L + 13L * hidden);
+            if (recentExpandButton != null) {
+                recentExpandButton.textView.setText("+" + hidden);
+            }
+            positionToExpand.put(totalCount++, -1);
         }
     }
 
@@ -4672,7 +4693,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                     ImageReceiver imageReceiver;
                     if (imageView.empty) {
                         Drawable drawable = getPremiumStar();
-                        float scale = type == TYPE_SET_REPLY_ICON || type == TYPE_EMOJI_STATUS_CHANNEL_TOP || type == TYPE_EMOJI_STATUS_CHANNEL || type == TYPE_SET_REPLY_ICON_BOTTOM ? 1.3f : 1f;
+                        float scale = usesClearIcon() ? 1.3f : 1f;
                         if (imageView.pressedProgress != 0 || imageView.selectedProgress > 0) {
                             scale *= 0.8f + 0.2f * (1f - Math.max(imageView.selectedProgress * .8f, imageView.pressedProgress));
                         }
@@ -4840,7 +4861,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                         Drawable drawable = null;
                         if (imageView.empty) {
                             drawable = getPremiumStar();
-                            if (type == TYPE_SET_REPLY_ICON || type == TYPE_EMOJI_STATUS_CHANNEL_TOP || type == TYPE_EMOJI_STATUS_CHANNEL || type == TYPE_SET_REPLY_ICON_BOTTOM) {
+                            if (usesClearIcon()) {
                                 AndroidUtilities.rectTmp2.inset((int) (-AndroidUtilities.rectTmp2.width() * .15f), (int) (-AndroidUtilities.rectTmp2.height() * .15f));
                             }
                             drawable.setBounds(AndroidUtilities.rectTmp2);
