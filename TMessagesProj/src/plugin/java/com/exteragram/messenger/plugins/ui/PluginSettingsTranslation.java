@@ -67,6 +67,11 @@ public final class PluginSettingsTranslation {
     private PluginSettingsTranslation() {
     }
 
+    /** A temporary translation session that does not change any plugin's settings page. */
+    public static PluginSettingsTranslation createSession() {
+        return new PluginSettingsTranslation();
+    }
+
     /** Shared instance for a plugin, so the cache survives page re-creation. */
     public static PluginSettingsTranslation of(String pluginId) {
         synchronized (instances) {

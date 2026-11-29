@@ -1,6 +1,7 @@
 package com.exteragram.messenger.plugins.ui.components;
 
 import android.app.Activity;
+import android.graphics.Canvas;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
@@ -10,17 +11,17 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
 
-import com.exteragram.messenger.badges.BadgesController;
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.badges.BadgesController;
 import com.exteragram.messenger.plugins.Plugin;
 import com.exteragram.messenger.plugins.PluginsConstants;
 import com.exteragram.messenger.plugins.PluginsController;
 import com.exteragram.messenger.plugins.PythonPluginsEngine;
+import com.exteragram.messenger.plugins.ui.PluginSettingsTranslation;
 import com.exteragram.messenger.utils.text.LocaleUtils;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -31,33 +32,80 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.ui.ActionBar.BaseFragment;
-import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.BottomSheetWithRecyclerListView;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.RLottieImageView;
+import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.ui.Stories.recorder.HintView2;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import tw.nekomimi.nekogram.TextViewEffects;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 
-public class InstallPluginBottomSheet extends BottomSheet {
+public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
+    private static final int OPEN_FILE = 1;
+    private static final int TRANSLATE = 2;
+
+    private final List<View> rows = new ArrayList<>();
+    private final PluginSettingsTranslation translation = PluginSettingsTranslation.createSession();
+    private final List<String> translatableTexts = new ArrayList<>(2);
+    private final String originalTitle;
+    private final String originalDescription;
+    private final TextView titleView;
+    private final TextViewEffects descriptionView;
+    private final PluginTranslateButton translateButton;
+    private final PluginTranslateButton expandedTranslateButton;
+    private final ActionBarMenuItem expandedTranslateItem;
+    private final LinearLayout headerActions;
+    private final PluginSettingsTranslation.Listener translationListener = this::onTranslationChanged;
+    private UniversalAdapter adapter;
+    private boolean startingTranslation;
     private HintView2 currentHint;
+    private String displayedDescription;
     private boolean enableAfterInstallation;
 
     public InstallPluginBottomSheet(final BaseFragment fragment, final PluginsController.PluginValidationResult validationResult, final PluginInstallParams params) {
-        super(fragment.getParentActivity(), false, fragment.getResourceProvider());
+        super(fragment.getParentActivity(), fragment, false, false, false, true, ActionBarType.FADING, fragment.getResourceProvider());
         Activity activity = fragment.getParentActivity();
+        topPadding = 0.2f;
+        setBackgroundColorKey(Theme.key_windowBackgroundGray);
         fixNavigationBar();
+        showShadow = false;
+        ThemeBind.backgroundColor(actionBar, Theme.key_windowBackgroundGray, resourcesProvider);
+        actionBar.setCastShadows(false);
+        setApplyBottomPadding(false);
+        actionBarIgnoreTouchEvents = true;
+        actionBar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        recyclerListView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        recyclerListView.setItemAnimator(null);
+        recyclerListView.setClipToPadding(false);
+        recyclerListView.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
+
+        originalTitle = validationResult.plugin.getName();
+        originalDescription = validationResult.plugin.getDescription();
+        if (!TextUtils.isEmpty(originalTitle)) {
+            translatableTexts.add(originalTitle);
+        }
+        if (!TextUtils.isEmpty(originalDescription)) {
+            translatableTexts.add(originalDescription);
+        }
+        updateTitle();
 
         final Plugin existingPlugin = validationResult != null && validationResult.plugin != null ? PluginsController.getInstance().plugins.get(validationResult.plugin.getId()) : null;
         final boolean updating = existingPlugin != null;
@@ -77,15 +125,15 @@ public class InstallPluginBottomSheet extends BottomSheet {
             content.addView(imageView, LayoutHelper.createLinear(78, 78, Gravity.CENTER_HORIZONTAL, 0, 28, 0, 0));
             MediaDataController.getInstance(UserConfig.selectedAccount).setPlaceholderImageByIndex(imageView, validationResult.plugin.getPack(), validationResult.plugin.getIndex(), "150_150");
         } else {
-            RLottieImageView imageView = new RLottieImageView(activity);
+            ImageView imageView = new ImageView(activity);
             imageView.setScaleType(ImageView.ScaleType.CENTER);
-            imageView.setImageResource(R.drawable.msg_settings);
+            imageView.setImageResource(R.drawable.plugins_filled);
             imageView.setColorFilter(Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider));
             imageView.setBackground(Theme.createCircleDrawable(AndroidUtilities.dp(78), Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider)));
             content.addView(imageView, LayoutHelper.createLinear(78, 78, Gravity.CENTER_HORIZONTAL, 0, 28, 0, 0));
         }
 
-        TextView titleView = new TextView(activity);
+        titleView = new TextView(activity);
         titleView.setGravity(Gravity.CENTER_HORIZONTAL);
         titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         titleView.setTextSize(1, 18);
@@ -140,27 +188,41 @@ public class InstallPluginBottomSheet extends BottomSheet {
             }
         });
         content.addView(sourceBadge, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 12, 0, 0));
+        rows.add(root);
 
-        TextViewEffects descriptionView = new TextViewEffects(activity, resourcesProvider);
+        descriptionView = new TextViewEffects(activity, resourcesProvider);
         descriptionView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         descriptionView.setLinkTextColor(Theme.getColor(Theme.key_dialogTextLink, resourcesProvider));
         descriptionView.setTypeface(AndroidUtilities.regular());
         descriptionView.setTextSize(1, 15);
-        descriptionView.setText(LocaleUtils.fullyFormatText(validationResult.plugin.getDescription(), fragment, new Runnable() {
-            @Override
-            public void run() {
-                dismiss();
-            }
-        }));
-        content.addView(descriptionView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 21, 28, 21, 0));
+        descriptionView.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
+        descriptionView.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), getThemedColor(Theme.key_windowBackgroundWhite)));
+        if (!TextUtils.isEmpty(originalDescription)) {
+            FrameLayout descriptionRow = new FrameLayout(activity);
+            descriptionRow.addView(descriptionView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 8, 20, 8, 0));
+            rows.add(descriptionRow);
+            showDescription(originalDescription);
+        }
 
         if (validationResult.plugin.getRequirements() != null && !validationResult.plugin.getRequirements().isEmpty()) {
             PluginRequirementsView requirementsView = new PluginRequirementsView(activity, resourcesProvider);
             requirementsView.setRequirements(validationResult.plugin.getRequirements());
-            content.addView(requirementsView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 21, 12, 21, 0));
+            FrameLayout requirementsRow = new FrameLayout(activity);
+            requirementsRow.addView(requirementsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 16, 12, 16, 0));
+            rows.add(requirementsRow);
         }
 
+        LinearLayout footer = new LinearLayout(activity);
+        footer.setOrientation(LinearLayout.VERTICAL);
+        ThemeBind.backgroundColor(footer, Theme.key_windowBackgroundGray, resourcesProvider);
         ButtonWithCounterView installButton = new ButtonWithCounterView(activity, true, resourcesProvider);
+        installButton.setRound();
+        setDelegate(new BottomSheetDelegate() {
+            @Override
+            public boolean canDismiss() {
+                return !installButton.isLoading();
+            }
+        });
         installButton.setText(LocaleController.getString(updating ? R.string.UpdatePlugin : R.string.InstallPlugin), false);
         installButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -183,7 +245,7 @@ public class InstallPluginBottomSheet extends BottomSheet {
                 progressDialog.setCanceledOnTouchOutside(false);
                 installButton.setLoading(true);
                 installButton.setSubText(LocaleController.getString(R.string.PluginDependencyPreparing), false);
-                setCanDismissWithSwipe(false);
+                setAllowNestedScroll(false);
                 setCanDismissWithTouchOutside(false);
                 progressDialog.show();
                 ((PythonPluginsEngine) engine).loadPluginFromFile(params.filePath, validationResult.plugin, new com.exteragram.messenger.plugins.pip.PipController.InstallerDelegate() {
@@ -209,7 +271,7 @@ public class InstallPluginBottomSheet extends BottomSheet {
                             public void run() {
                                 installButton.setLoading(false);
                                 installButton.setSubText(null, true);
-                                setCanDismissWithSwipe(true);
+                                setAllowNestedScroll(true);
                                 setCanDismissWithTouchOutside(true);
                                 if (progressDialog.isShowing()) {
                                     progressDialog.dismiss();
@@ -270,7 +332,7 @@ public class InstallPluginBottomSheet extends BottomSheet {
                 });
             }
         });
-        content.addView(installButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 16, 28, 16, 16));
+        footer.addView(installButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 12, 12, 12, 12));
 
         if (!validationResult.plugin.isEnabled() && !ExteraConfig.pluginsSafeMode) {
             final CheckBox2 checkBox = new CheckBox2(activity, 21, resourcesProvider);
@@ -298,42 +360,189 @@ public class InstallPluginBottomSheet extends BottomSheet {
                     enableAfterInstallation = checkBox.isChecked();
                 }
             });
-            content.addView(row, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 8));
+            footer.addView(row, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 8));
         }
+        footer.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int height = bottom - top;
+            if (recyclerListView.getPaddingBottom() != height) {
+                recyclerListView.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, height);
+            }
+        });
+        containerView.addView(footer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 6, 0, 6, 0));
+
+        headerActions = new LinearLayout(activity);
+        headerActions.setOrientation(LinearLayout.HORIZONTAL);
+        headerActions.setPadding(AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(2));
+        headerActions.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(22), getThemedColor(Theme.key_windowBackgroundWhite)));
+
+        translateButton = new PluginTranslateButton(activity, resourcesProvider);
+        translateButton.setTranslation(translation);
+        styleHeaderButton(translateButton);
+        translateButton.setOnClickListener(v -> toggleTranslation());
+        translateButton.setFocusable(true);
+        headerActions.addView(translateButton, LayoutHelper.createLinear(40, 40));
 
         ImageView openButton = new ImageView(activity);
         openButton.setScaleType(ImageView.ScaleType.CENTER);
-        openButton.setImageDrawable(ContextCompat.getDrawable(activity, R.drawable.msg_openin).mutate());
-        openButton.setColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider));
-        openButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider), 1, AndroidUtilities.dp(20)));
-        ScaleStateListAnimator.apply(openButton, 0.15f, 1.5f);
-        openButton.setOnClickListener(new View.OnClickListener() {
+        openButton.setImageDrawable(ContextCompat.getDrawable(activity, R.drawable.msg_openin));
+        openButton.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteGrayIcon));
+        CharSequence openLabel = LocaleController.getString(R.string.OpenInExternalApp);
+        openButton.setContentDescription(openLabel);
+        styleHeaderButton(openButton);
+        openButton.setOnClickListener(v -> openFile(params));
+        headerActions.addView(openButton, LayoutHelper.createLinear(40, 40));
+        root.addView(headerActions, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 44, Gravity.END | Gravity.TOP, 0, 14, 12, 0));
+
+        expandedTranslateButton = new PluginTranslateButton(activity, resourcesProvider);
+        expandedTranslateButton.setTranslation(translation);
+        expandedTranslateItem = actionBar.createMenu().addItem(TRANSLATE, 0, resourcesProvider);
+        expandedTranslateItem.addView(expandedTranslateButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        actionBar.createMenu().addItem(OPEN_FILE, R.drawable.msg_openin, resourcesProvider).setContentDescription(openLabel);
+        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
-            public void onClick(View v) {
-                File file = new File(params.filePath);
-                if (file.exists()) {
-                    String name = file.getName();
-                    if (PluginFileViewer.getInstance().open(fragment, file, name)) {
-                        dismiss();
-                    }
+            public void onItemClick(int id) {
+                if (id == -1) {
+                    dismiss();
+                } else if (id == OPEN_FILE) {
+                    openFile(params);
+                } else if (id == TRANSLATE) {
+                    toggleTranslation();
                 }
             }
         });
-        root.addView(openButton, LayoutHelper.createFrame(40, 40, Gravity.END | Gravity.TOP, 0, 16, 16, 0));
-
-        ScrollView scrollView = new ScrollView(activity);
-        scrollView.addView(root);
-        setCustomView(scrollView);
+        translation.addListener(translationListener);
+        translation.check(translatableTexts);
+        updateTranslationActions();
+        adapter.update(false);
+        layoutManager.scrollToPositionWithOffset(0, 0);
 
         if (ExteraConfig.preferences != null && !ExteraConfig.preferences.getBoolean(params.trusted ? "trusted_source_hint" : "unknown_source_hint", false)) {
             AndroidUtilities.runOnUIThread(new Runnable() {
                 @Override
                 public void run() {
-                    sourceBadge.performClick();
-                    ExteraConfig.editor.putBoolean(params.trusted ? "trusted_source_hint" : "unknown_source_hint", true).apply();
+                    if (!isDismissed() && sourceBadge.isAttachedToWindow() && sourceBadge.isShown()) {
+                        sourceBadge.performClick();
+                        ExteraConfig.editor.putBoolean(params.trusted ? "trusted_source_hint" : "unknown_source_hint", true).apply();
+                    }
                 }
             }, 600L);
         }
+    }
+
+    @Override
+    protected CharSequence getTitle() {
+        return translation == null ? "" : translation.text(originalTitle);
+    }
+
+    @Override
+    protected RecyclerListView.SelectionAdapter createAdapter(RecyclerListView listView) {
+        BaseFragment fragment = getBaseFragment();
+        adapter = new UniversalAdapter(listView, getContext(), fragment.getCurrentAccount(), fragment.getClassGuid(), true,
+                (items, unused) -> {
+                    if (rows != null) {
+                        for (View row : rows) {
+                            items.add(UItem.asCustom(row, LayoutHelper.WRAP_CONTENT));
+                        }
+                    }
+                }, resourcesProvider);
+        adapter.setApplyBackground(false);
+        return adapter;
+    }
+
+    @Override
+    protected void onPreDraw(Canvas canvas, int top, float progressToFullView) {
+        if (headerActions == null) {
+            return;
+        }
+        float alpha = 1f - Utilities.clamp(progressToFullView, 1f, 0f);
+        headerActions.setAlpha(alpha);
+        int visibility = alpha > 0f ? View.VISIBLE : View.INVISIBLE;
+        if (headerActions.getVisibility() != visibility) {
+            headerActions.setVisibility(visibility);
+        }
+        boolean headerActive = alpha > 0.5f;
+        int accessibility = headerActive ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS;
+        if (headerActions.getImportantForAccessibility() != accessibility) {
+            headerActions.setImportantForAccessibility(accessibility);
+            for (int i = 0; i < headerActions.getChildCount(); i++) {
+                View button = headerActions.getChildAt(i);
+                button.setEnabled(headerActive);
+                button.setClickable(headerActive);
+            }
+            actionBarIgnoreTouchEvents = headerActive;
+            actionBar.setImportantForAccessibility(headerActive ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        }
+    }
+
+    private void styleHeaderButton(View button) {
+        button.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_dialogButtonSelector), 1, AndroidUtilities.dp(20)));
+        ScaleStateListAnimator.apply(button, 0.15f, 1.5f);
+    }
+
+    private void openFile(PluginInstallParams params) {
+        File file = new File(params.filePath);
+        if (file.exists() && PluginFileViewer.getInstance().open(getBaseFragment(), file, file.getName())) {
+            dismiss();
+        }
+    }
+
+    private void toggleTranslation() {
+        if (translation.isLoading() || translatableTexts.isEmpty()) {
+            return;
+        }
+        if (translation.getEnabled()) {
+            translation.setEnabled(false);
+        } else {
+            startingTranslation = true;
+            try {
+                translation.setEnabled(true);
+                translation.check(translatableTexts);
+            } finally {
+                startingTranslation = false;
+            }
+            onTranslationChanged(false);
+        }
+    }
+
+    private void onTranslationChanged(boolean failed) {
+        if (isDismissed() || startingTranslation) {
+            return;
+        }
+        if (failed) {
+            translation.setEnabled(false);
+            BulletinFactory.of(topBulletinContainer, resourcesProvider)
+                    .createSimpleBulletin(R.raw.error, LocaleController.getString(R.string.TranslationFailedAlert1)).show();
+        }
+        if (!translation.isLoading()) {
+            String title = translation.text(originalTitle);
+            if (!TextUtils.equals(titleView.getText(), title)) {
+                titleView.setText(title);
+                updateTitleAnimated();
+            }
+            if (!TextUtils.isEmpty(originalDescription)) {
+                showDescription(translation.text(originalDescription));
+            }
+        }
+        updateTranslationActions();
+    }
+
+    private void showDescription(String text) {
+        if (!TextUtils.equals(displayedDescription, text)) {
+            displayedDescription = text;
+            descriptionView.setText(LocaleUtils.fullyFormatText(text, getBaseFragment(), this::dismiss));
+        }
+    }
+
+    private void updateTranslationActions() {
+        translateButton.updateState();
+        expandedTranslateButton.updateState();
+        boolean visible = !translatableTexts.isEmpty() && translateButton.isEntryVisible();
+        translateButton.setVisibility(visible ? View.VISIBLE : View.GONE);
+        expandedTranslateItem.setVisibility(visible ? View.VISIBLE : View.GONE);
+        CharSequence label = LocaleController.getString(translateButton.isLoading() ? R.string.Loading
+                : translateButton.isResetState() ? R.string.PluginsSettingsShowOriginal : R.string.TranslateMessage);
+        translateButton.setContentDescription(label);
+        expandedTranslateItem.setContentDescription(label);
     }
 
     private void showSourceHint(final View anchor, boolean trusted) {
@@ -423,16 +632,17 @@ public class InstallPluginBottomSheet extends BottomSheet {
     }
 
     @Override
-    public void dismiss() {
-        if (currentHint != null) {
-            currentHint.hide();
-            currentHint = null;
-        }
-        super.dismiss();
+    public void onDismissAnimationStart() {
+        translation.removeListener(translationListener);
+        hideSourceHint();
     }
 
     @Override
     protected void onSwipeStarts() {
+        hideSourceHint();
+    }
+
+    private void hideSourceHint() {
         if (currentHint != null) {
             currentHint.hide();
             currentHint = null;
