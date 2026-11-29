@@ -117,6 +117,7 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
         drawDoubleNavigationBar = true;
         scrollNavBar = true;
         navBarColorKey = Theme.key_windowBackgroundGray;
+        behindKeyboardColorKey = Theme.key_windowBackgroundGray;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             getWindow().setNavigationBarDividerColor(Color.TRANSPARENT);
         }
