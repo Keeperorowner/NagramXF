@@ -2,6 +2,8 @@ package com.exteragram.messenger.plugins.ui.components;
 
 import android.app.Activity;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.os.Build;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
@@ -13,7 +15,9 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.badges.BadgesController;
@@ -80,12 +84,43 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
     private String displayedDescription;
     private boolean enableAfterInstallation;
 
+    @NonNull
+    @Override
+    protected WindowInsetsCompat onApplyWindowInsetsToRoot(@NonNull View view, @NonNull WindowInsetsCompat insets) {
+        // Keep the footer above the system bars while the sheet draws behind them.
+        processLegacyContainerInsets(insets.toWindowInsets());
+        return WindowInsetsCompat.CONSUMED;
+    }
+
+    @Override
+    public void onThemeColorsChanged() {
+        super.onThemeColorsChanged();
+        updateNavigationBarContrast();
+    }
+
+    private void updateNavigationBarContrast() {
+        AndroidUtilities.setLightNavigationBar(this,
+                AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_windowBackgroundGray)) >= .721f);
+    }
+
     public InstallPluginBottomSheet(final BaseFragment fragment, final PluginsController.PluginValidationResult validationResult, final PluginInstallParams params) {
-        super(fragment.getParentActivity(), fragment, false, false, false, true, ActionBarType.FADING, fragment.getResourceProvider());
+        super(fragment.getParentActivity(), fragment, new Params.Builder()
+                .edgeToEdge(EdgeToEdge.V2)
+                .stackFromEnd(true)
+                .actionBarType(ActionBarType.FADING)
+                .resourcesProvider(fragment.getResourceProvider())
+                .build());
         Activity activity = fragment.getParentActivity();
         topPadding = 0.2f;
         setBackgroundColorKey(Theme.key_windowBackgroundGray);
-        fixNavigationBar();
+        drawNavigationBar = true;
+        drawDoubleNavigationBar = true;
+        scrollNavBar = true;
+        navBarColorKey = Theme.key_windowBackgroundGray;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getWindow().setNavigationBarDividerColor(Color.TRANSPARENT);
+        }
+        updateNavigationBarContrast();
         showShadow = false;
         ThemeBind.backgroundColor(actionBar, Theme.key_windowBackgroundGray, resourcesProvider);
         actionBar.setCastShadows(false);

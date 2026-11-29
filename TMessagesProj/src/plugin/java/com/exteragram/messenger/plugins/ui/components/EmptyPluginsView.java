@@ -9,7 +9,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
@@ -18,13 +20,19 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 public class EmptyPluginsView extends FrameLayout {
-    public static View createChannelPrompt(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openChannel) {
+    public static View createChannelPrompt(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, Runnable openChannel) {
         FrameLayout view = new FrameLayout(context);
         LinearLayout container = new LinearLayout(context);
         container.setOrientation(LinearLayout.VERTICAL);
         container.setGravity(Gravity.CENTER_HORIZONTAL);
         container.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(12), AndroidUtilities.dp(24), AndroidUtilities.dp(12));
         view.addView(container, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+
+        BackupImageView folder = new BackupImageView(context);
+        folder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        folder.setImageDrawable(Emoji.getEmojiDrawable("📂"));
+        MediaDataController.getInstance(currentAccount).setPlaceholderImage(folder, "AnimatedEmojies", "📂", "100_100");
+        container.addView(folder, LayoutHelper.createLinear(100, 100, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 20));
 
         TextView title = new TextView(context);
         title.setText(LocaleController.getString(R.string.PluginsEmptyTitle));

@@ -276,7 +276,7 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
                 searchEmptyView.setText(LocaleController.getString(R.string.PluginsNotFound));
                 emptyView = searchEmptyView;
             } else {
-                emptyView = EmptyPluginsView.createChannelPrompt(context, getResourceProvider(), () -> {
+                emptyView = EmptyPluginsView.createChannelPrompt(context, currentAccount, getResourceProvider(), () -> {
                     Activity activity = getParentActivity();
                     if (activity != null) {
                         Browser.openUrl(activity, PluginsConstants.TRUSTED_PLUGINS_URL);
