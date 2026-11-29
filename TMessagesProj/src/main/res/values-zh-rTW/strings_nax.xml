@@ -393,7 +393,9 @@
     <string name="Plugins">外掛</string>
     <string name="PluginsEngine">外掛引擎</string>
     <string name="EnablePluginsEngine">啟用外掛引擎</string>
-    <string name="PluginsInfo">可在此安裝與管理 .plugin 檔案。</string>
+    <string name="PluginsEmptyTitle">還沒有外掛</string>
+    <string name="PluginsEmptyChannelHint">前往 NagramXF 外掛頻道，尋找受信任的外掛。</string>
+    <string name="PluginsOpenChannel">開啟外掛頻道</string>
     <string name="PluginsNotFound">找不到外掛</string>
     <string name="PluginDelete">刪除外掛？</string>
     <string name="PluginDeleteInfo">要刪除外掛 &lt;b&gt;%1$s&lt;/b&gt; 嗎？此操作無法復原。</string>

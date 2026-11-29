@@ -439,7 +439,9 @@
     <string name="PluginsDisableArtInfo">ART Profile Saver を無効化してプラグインフックの失敗を防ぎます。</string>
     <string name="PluginsDocumentation">ドキュメント</string>
     <string name="PluginsEngine">プラグインエンジン</string>
-    <string name="PluginsInfo">.plugin ファイルのインストールと管理はこちらから行えます。</string>
+    <string name="PluginsEmptyTitle">プラグインはまだありません</string>
+    <string name="PluginsEmptyChannelHint">NagramXF のプラグインチャンネルで、信頼できるプラグインを探せます。</string>
+    <string name="PluginsOpenChannel">プラグインチャンネルを開く</string>
     <string name="PluginsInstallSmokeTest">スモークテストプラグインをインストール</string>
     <string name="PluginsInstallSmokeTestInfo">アプリイベント、リクエスト/更新フック、送信メッセージフック、プラグインメニューコールバックを検証する開発者専用のヘルパープラグインです。</string>
     <string name="PluginsInstallSmokeTestPrepareError">同梱のスモークテストプラグインの準備に失敗しました。</string>

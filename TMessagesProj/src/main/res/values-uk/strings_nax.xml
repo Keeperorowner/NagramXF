@@ -506,7 +506,9 @@
     <string name="Plugins">Плагіни</string>
     <string name="PluginsEngine">Механізм плагінів</string>
     <string name="EnablePluginsEngine">Увімкнути механізм плагінів</string>
-    <string name="PluginsInfo">Тут можна встановлювати та керувати файлами .plugin.</string>
+    <string name="PluginsEmptyTitle">Плагінів ще немає</string>
+    <string name="PluginsEmptyChannelHint">Перевірені плагіни можна знайти в каналі плагінів NagramXF.</string>
+    <string name="PluginsOpenChannel">Відкрити канал плагінів</string>
     <string name="PluginsNotFound">Плагіни не знайдено</string>
     <string name="PluginDelete">Видалити плагін?</string>
     <string name="PluginDeleteInfo">Видалити плагін &lt;b&gt;%1$s&lt;/b&gt;? Цю дію неможливо скасувати.</string>

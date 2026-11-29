@@ -482,7 +482,9 @@
     <string name="Plugins">플러그인</string>
     <string name="PluginsEngine">플러그인 엔진</string>
     <string name="EnablePluginsEngine">플러그인 엔진 활성화</string>
-    <string name="PluginsInfo">여기에서 .plugin 파일을 설치하고 관리할 수 있습니다.</string>
+    <string name="PluginsEmptyTitle">아직 플러그인이 없습니다</string>
+    <string name="PluginsEmptyChannelHint">NagramXF 플러그인 채널에서 신뢰할 수 있는 플러그인을 찾아보세요.</string>
+    <string name="PluginsOpenChannel">플러그인 채널 열기</string>
     <string name="PluginsNotFound">설치된 플러그인이 없습니다.</string>
     <string name="PluginDelete">플러그인을 삭제하시겠습니까?</string>
     <string name="PluginDeleteInfo">플러그인 &lt;b&gt;%1$s&lt;/b&gt;을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.</string>

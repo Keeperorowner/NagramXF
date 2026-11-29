@@ -1,6 +1,7 @@
 package com.exteragram.messenger.plugins.ui;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -23,7 +24,6 @@ import com.exteragram.messenger.plugins.ui.components.EmptyPluginsView;
 import com.exteragram.messenger.plugins.ui.components.PluginCell;
 import com.exteragram.messenger.plugins.ui.components.PluginCellDelegate;
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog;
-import com.exteragram.messenger.utils.text.LocaleUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -33,6 +33,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
@@ -267,13 +268,20 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
         }
 
         if (plugins.isEmpty()) {
-            EmptyPluginsView emptyView = new EmptyPluginsView(getContext() != null ? getContext() : fragmentView.getContext(), getResourceProvider());
+            Context context = getContext() != null ? getContext() : fragmentView.getContext();
+            View emptyView;
             if (searching) {
-                MediaDataController.getInstance(UserConfig.selectedAccount).setPlaceholderImage(emptyView.getBackupImageView(), "AnimatedEmojies", "🔎", "100_100");
-                emptyView.setText(LocaleController.getString(R.string.PluginsNotFound));
+                EmptyPluginsView searchEmptyView = new EmptyPluginsView(context, getResourceProvider());
+                MediaDataController.getInstance(UserConfig.selectedAccount).setPlaceholderImage(searchEmptyView.getBackupImageView(), "AnimatedEmojies", "🔎", "100_100");
+                searchEmptyView.setText(LocaleController.getString(R.string.PluginsNotFound));
+                emptyView = searchEmptyView;
             } else {
-                emptyView.getBackupImageView().setVisibility(View.GONE);
-                emptyView.setText(LocaleUtils.formatWithUsernames(LocaleController.getString(R.string.PluginsInfo)));
+                emptyView = EmptyPluginsView.createChannelPrompt(context, getResourceProvider(), () -> {
+                    Activity activity = getParentActivity();
+                    if (activity != null) {
+                        Browser.openUrl(activity, PluginsConstants.TRUSTED_PLUGINS_URL);
+                    }
+                });
             }
             items.add(UItem.asFullscreenCustom(emptyView, AndroidUtilities.dp(72) + org.telegram.ui.ActionBar.ActionBar.getCurrentActionBarHeight() + AndroidUtilities.statusBarHeight, true).setTransparent(true));
             return;

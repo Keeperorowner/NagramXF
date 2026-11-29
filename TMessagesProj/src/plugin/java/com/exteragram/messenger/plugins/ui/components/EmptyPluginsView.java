@@ -1,10 +1,12 @@
 package com.exteragram.messenger.plugins.ui.components;
 
 import android.content.Context;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
@@ -13,8 +15,44 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.EffectsTextView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 public class EmptyPluginsView extends FrameLayout {
+    public static View createChannelPrompt(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openChannel) {
+        FrameLayout view = new FrameLayout(context);
+        LinearLayout container = new LinearLayout(context);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setGravity(Gravity.CENTER_HORIZONTAL);
+        container.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(12), AndroidUtilities.dp(24), AndroidUtilities.dp(12));
+        view.addView(container, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+
+        TextView title = new TextView(context);
+        title.setText(LocaleController.getString(R.string.PluginsEmptyTitle));
+        title.setTextSize(20);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        title.setGravity(Gravity.CENTER);
+        container.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        TextView description = new TextView(context);
+        description.setText(LocaleController.getString(R.string.PluginsEmptyChannelHint));
+        description.setTextSize(14);
+        description.setTextColor(Theme.getColor(Theme.key_emptyListPlaceholder, resourcesProvider));
+        description.setGravity(Gravity.CENTER);
+        container.addView(description, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 0));
+
+        ButtonWithCounterView button = new ButtonWithCounterView(context, resourcesProvider).setRound();
+        CharSequence label = LocaleController.getString(R.string.PluginsOpenChannel);
+        button.setText(label);
+        button.setContentDescription(label);
+        button.setFocusable(true);
+        button.setPadding(AndroidUtilities.dp(24), 0, AndroidUtilities.dp(24), 0);
+        button.setMinWidth(AndroidUtilities.dp(230));
+        button.setOnClickListener(v -> openChannel.run());
+        container.addView(button, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48, Gravity.CENTER_HORIZONTAL, 0, 20, 0, 0));
+        return view;
+    }
+
     private final BackupImageView backupImageView;
     private final EffectsTextView textView;
 

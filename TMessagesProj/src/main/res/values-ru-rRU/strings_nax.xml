@@ -443,7 +443,9 @@
     <string name="PluginsDisableArtInfo">Отключает ART Profile Saver для предотвращения сбоев hooks плагинов.</string>
     <string name="PluginsDocumentation">Документация</string>
     <string name="PluginsEngine">Система плагинов</string>
-    <string name="PluginsInfo">Установка и управление .plugin файлами.</string>
+    <string name="PluginsEmptyTitle">Плагинов пока нет</string>
+    <string name="PluginsEmptyChannelHint">Проверенные плагины можно найти в канале плагинов NagramXF.</string>
+    <string name="PluginsOpenChannel">Открыть канал плагинов</string>
     <string name="PluginsInstallSmokeTest">Установить smoke-test плагин</string>
     <string name="PluginsInstallSmokeTestInfo">Вспомогательный плагин только для разработчиков для проверки событий приложения, hooks запросов/обновлений, hooks отправки сообщений, и callbacks меню плагинов.</string>
     <string name="PluginsInstallSmokeTestPrepareError">Не удалось подготовить встроенный smoke-test плагин.</string>

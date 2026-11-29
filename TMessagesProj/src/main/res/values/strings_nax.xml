@@ -505,7 +505,9 @@
     <string name="Plugins">Plugins</string>
     <string name="PluginsEngine">Plugins Engine</string>
     <string name="EnablePluginsEngine">Enable plugins engine</string>
-    <string name="PluginsInfo">Install and manage .plugin files here.</string>
+    <string name="PluginsEmptyTitle">No plugins yet</string>
+    <string name="PluginsEmptyChannelHint">Find trusted plugins in the NagramXF plugin channel.</string>
+    <string name="PluginsOpenChannel">Open plugin channel</string>
     <string name="PluginsNotFound">No plugins found</string>
     <string name="PluginDelete">Delete plugin?</string>
     <string name="PluginDeleteInfo">Delete plugin &lt;b&gt;%1$s&lt;/b&gt;? This action can\'t be undone.</string>
