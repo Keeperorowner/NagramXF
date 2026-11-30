@@ -39,31 +39,49 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        int constrainedHeightSpec = maxHeight != 0 ? MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST) : heightMeasureSpec;
-        int adjustedWidthSpec = widthMeasureSpec;
-        super.onMeasure(adjustedWidthSpec, constrainedHeightSpec);
+        final int heightMode = MeasureSpec.getMode(heightMeasureSpec);
+        final int constrainedHeightSpec = maxHeight > 0 && heightMode != MeasureSpec.EXACTLY
+                ? MeasureSpec.makeMeasureSpec(heightMode == MeasureSpec.AT_MOST
+                        ? Math.min(maxHeight, MeasureSpec.getSize(heightMeasureSpec)) : maxHeight, MeasureSpec.AT_MOST)
+                : heightMeasureSpec;
         if (popupWindowLayout == null) {
+            super.onMeasure(widthMeasureSpec, constrainedHeightSpec);
             return;
         }
 
+        final LayoutParams popupParams = (LayoutParams) popupWindowLayout.getLayoutParams();
+        final int popupMargins = popupParams.leftMargin + popupParams.rightMargin;
+        final boolean tooSmall;
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
+            // The caller may retry with a wider limit if the menu does not fit.
+            popupWindowLayout.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), constrainedHeightSpec);
+            tooSmall = popupWindowLayout.getMeasuredWidth() + popupMargins + getPaddingLeft() + getPaddingRight()
+                    > MeasureSpec.getSize(widthMeasureSpec);
+        } else {
+            tooSmall = false;
+        }
         if (reactionsLayout != null) {
             reactionsLayout.getLayoutParams().width = LayoutHelper.WRAP_CONTENT;
-            ((LinearLayout.LayoutParams) reactionsLayout.getLayoutParams()).rightMargin = 0;
+            ((LayoutParams) reactionsLayout.getLayoutParams()).rightMargin = 0;
         }
 
-        int maxWidth = reactionsLayout != null ? reactionsLayout.getMeasuredWidth() : 0;
-        if (popupWindowLayout.getSwipeBack() != null && popupWindowLayout.getSwipeBack().getMeasuredWidth() > maxWidth) {
-            maxWidth = popupWindowLayout.getSwipeBack().getMeasuredWidth();
+        int adjustedWidthSpec = widthMeasureSpec;
+        super.onMeasure(adjustedWidthSpec, constrainedHeightSpec);
+        int maxWidth = Math.max(reactionsLayout != null ? reactionsLayout.getMeasuredWidth() : 0,
+                popupWindowLayout.getMeasuredWidth() + popupMargins);
+        if (popupWindowLayout.getSwipeBack() != null) {
+            maxWidth = Math.max(maxWidth, popupWindowLayout.getSwipeBack().getMeasuredWidth());
         }
-        if (popupWindowLayout.getMeasuredWidth() > maxWidth) {
-            maxWidth = popupWindowLayout.getMeasuredWidth();
-        }
-
         if (reactionsLayout != null && reactionsLayout.showCustomEmojiReaction()) {
-            adjustedWidthSpec = MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY);
+            final int widthMode = MeasureSpec.getMode(widthMeasureSpec);
+            final int widthLimit = MeasureSpec.getSize(widthMeasureSpec);
+            final int adjustedWidth = maxWidth + getPaddingLeft() + getPaddingRight();
+            adjustedWidthSpec = MeasureSpec.makeMeasureSpec(widthMode == MeasureSpec.EXACTLY ? widthLimit
+                    : widthMode == MeasureSpec.AT_MOST ? Math.min(adjustedWidth, widthLimit) : adjustedWidth,
+                    MeasureSpec.EXACTLY);
         }
 
-        boolean needsRemeasure = false;
+        boolean needsRemeasure = adjustedWidthSpec != widthMeasureSpec;
         if (reactionsLayout != null) {
             reactionsLayout.measureHint();
             int totalWidth = reactionsLayout.getTotalWidth();
@@ -163,6 +181,9 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
         if (needsRemeasure) {
             super.onMeasure(adjustedWidthSpec, constrainedHeightSpec);
         }
+        if (tooSmall) {
+            setMeasuredDimension(getMeasuredWidthAndState() | MEASURED_STATE_TOO_SMALL, getMeasuredHeightAndState());
+        }
     }
 
     private void updatePopupTranslation() {
@@ -236,7 +257,10 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
     }
 
     public void setMaxHeight(int maxHeight) {
-        this.maxHeight = maxHeight;
+        if (this.maxHeight != maxHeight) {
+            this.maxHeight = maxHeight;
+            requestLayout();
+        }
     }
 
     public void setExpandSize(float expandSize) {

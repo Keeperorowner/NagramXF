@@ -793,7 +793,7 @@ public class MapLibreMapsProvider implements IMapsProvider {
             }
 
             @Override
-            public void setRotation(int rot) {
+            public void setRotation(float rot) {
                 rotation = rot;
                 scheduleRefreshMarkers();
             }

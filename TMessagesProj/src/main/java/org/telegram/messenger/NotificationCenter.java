@@ -251,6 +251,8 @@ public class NotificationCenter {
     public static final int themeUploadError = totalEvents++;
 
     public static final int dialogFiltersUpdated = totalEvents++;
+    public static final int dialogFiltersUnreadOnlyChanged = totalEvents++;
+    public static final int dialogsReadKeptReleased = totalEvents++;
     public static final int filterSettingsUpdated = totalEvents++;
     public static final int suggestedFiltersLoaded = totalEvents++;
 
@@ -302,6 +304,7 @@ public class NotificationCenter {
     public static final int starUserGiftsLoaded = totalEvents++;
     public static final int starUserGiftCollectionsLoaded = totalEvents++;
     public static final int starGiftSoldOut = totalEvents++;
+    public static final int onchainOfferBusyChanged = totalEvents++;
     public static final int updateStories = totalEvents++;
     public static final int botDownloadsUpdate = totalEvents++;
     public static final int channelSuggestedBotsUpdate = totalEvents++;
@@ -412,6 +415,7 @@ public class NotificationCenter {
     public static final int callTabsVisibleToggled = totalEvents++;
     public static final int contactsPermissionBadgeCheck = totalEvents++;
     public static final int mainTabsLayoutChanged = totalEvents++;
+    public static final int aiChatStyleUpdated = totalEvents++; // args: dialogId
 
     public static boolean alreadyLogged;
 
