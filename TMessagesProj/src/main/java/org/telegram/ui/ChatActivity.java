@@ -41719,10 +41719,11 @@ public class ChatActivity extends BaseFragment implements
                     int prevType = getItemViewType(prevPosition);
                     int prevPrevType = getItemViewType(prevPrevPosition);
 
-                    final boolean pinAdjacentPosts = !isFeedSearch();
+                    // Keep separate cards from joining without changing the album's internal edges.
+                    final boolean pinAdjacentPosts = !isFeedSearch() && !WidePosts.isEnabledFor(message);
                     if (pinAdjacentPosts && !(message.messageOwner.reply_markup instanceof TLRPC.TL_replyInlineMarkup) && nextType == holder.getItemViewType()) {
                         MessageObject nextMessage = messages.get(nextPosition - messagesStartRow);
-                        pinnedBottom = nextMessage.isOutOwner() == message.isOutOwner()
+                        pinnedBottom = !WidePosts.isEnabledFor(nextMessage) && nextMessage.isOutOwner() == message.isOutOwner()
                             && (Math.abs(nextMessage.messageOwner.date - message.messageOwner.date) <= 5 * 60 || chatMode == MODE_WELCOME_MESSAGES);
                         if (pinnedBottom) {
                             if (nextMessage.messageOwner != null && nextMessage.messageOwner.paid_message_stars > 0) {
@@ -41781,7 +41782,8 @@ public class ChatActivity extends BaseFragment implements
 
                     if (pinAdjacentPosts && prevType == holder.getItemViewType()) {
                         MessageObject prevMessage = messages.get(prevPosition - messagesStartRow);
-                        pinnedTop = !(prevMessage.messageOwner.reply_markup instanceof TLRPC.TL_replyInlineMarkup) && prevMessage.isOutOwner() == message.isOutOwner()
+                        pinnedTop = !WidePosts.isEnabledFor(prevMessage) && !(prevMessage.messageOwner.reply_markup instanceof TLRPC.TL_replyInlineMarkup)
+                            && prevMessage.isOutOwner() == message.isOutOwner()
                             && (Math.abs(prevMessage.messageOwner.date - message.messageOwner.date) <= 5 * 60 || chatMode == MODE_WELCOME_MESSAGES);
                         if (pinnedTop) {
                             if (message.isImportedForward() || prevMessage.isImportedForward()) {

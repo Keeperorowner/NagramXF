@@ -1570,7 +1570,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private boolean widePostsHideAuxiliaryActions;
     private int widePostsParentWidth;
     private int measuredCellWidth;
-    private int wideFeedFileLayoutWidth;
+    private int widePostFileLayoutWidth;
     private int wideFeedTextLayoutWidth;
     private int wideFeedPhotoCaptionLayoutWidth;
     private boolean widePostsEmbeddedProfileAvatar;
@@ -8796,8 +8796,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 photoImage.setForcePreview(messageObject.needDrawBluredPreview());
                 boolean isSecretChat = (int) messageObject.getDialogId() == 0;
                 if (messageObject.type == MessageObject.TYPE_FILE) {
-                    final boolean wideFeedFile = isWideFeedFile(messageObject);
-                    if (wideFeedFile) {
+                    final boolean widePostFile = isWidePostFile(messageObject);
+                    if (widePostFile) {
+                        widePostFileLayoutWidth = measuredCellWidth;
                         backgroundWidth = getWidePostsBubbleWidth();
                     } else if (currentPosition == null) {
                         backgroundWidth = messageObject.getMaxMessageTextWidth();
@@ -8812,9 +8813,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                     }
                     int maxTextWidth = 0;
-                    int maxWidth = backgroundWidth - dp(86 + (currentPosition == null || wideFeedFile ? 0 : 52));
+                    int maxWidth = backgroundWidth - dp(86 + (currentPosition == null || widePostFile ? 0 : 52));
                     if (currentPosition == null) {
-                        captionFullWidth = wideFeedFile ? getWideFeedFileCaptionWidth() : backgroundWidth - getExtraTextX() * 2;
+                        captionFullWidth = widePostFile ? getWidePostFileCaptionWidth() : backgroundWidth - getExtraTextX() * 2;
                         currentCaption = messageObject.caption;
                         if (!TextUtils.isEmpty(currentCaption)) {
                             try {
@@ -8828,7 +8829,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         if (captionLayout != null) {
                             maxTextWidth = Math.max(captionLayout.textWidth, maxTextWidth);
                         }
-                        if (!wideFeedFile && maxWidth > maxTextWidth) {
+                        if (!widePostFile && maxWidth > maxTextWidth) {
                             maxWidth = Math.max(maxTextWidth, backgroundWidth - dp(86 + 52));
                         }
                     }
@@ -8856,7 +8857,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             maxTextWidth = Math.max(maxTextWidth, reactionsLayoutInBubble.width + dp(31));
                         }
                     }
-                    if (!wideFeedFile && maxTextWidth > backgroundWidth && currentPosition == null) {
+                    if (!widePostFile && maxTextWidth > backgroundWidth && currentPosition == null) {
                         backgroundWidth = maxTextWidth;
                         maxWidth = maxTextWidth - dp(31);
                     }
@@ -11456,8 +11457,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
     }
 
-    private boolean isWideFeedFile(MessageObject messageObject) {
-        return widePosts && messageObject.searchType == 4 && messageObject.type == MessageObject.TYPE_FILE;
+    private boolean isWidePostFile(MessageObject messageObject) {
+        return widePosts && messageObject.type == MessageObject.TYPE_FILE;
     }
 
     private int getDocumentButtonX(int cellWidth) {
@@ -11477,47 +11478,40 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return x;
     }
 
-    private int getWideFeedFileTextRight(int right) {
-        if (shouldDrawMenuDrawable()) {
-            final Drawable menu = currentMessageObject.isOutOwner() ? Theme.chat_msgOutMenuDrawable : Theme.chat_msgInMenuDrawable;
-            return getWideFeedFileMenuX(right, menu) - dp(4);
-        }
-        return right - dp(10);
+    private int getWidePostFileTextRight(int right, boolean drawMenu, Drawable menu) {
+        return drawMenu ? getWidePostFileMenuX(right, menu) - dp(4) : right - dp(10);
     }
 
-    private int getWideFeedFileMenuX(int right, Drawable menu) {
+    private int getWidePostFileMenuX(int right, Drawable menu) {
         return right - dp(8) - (menu != null ? menu.getIntrinsicWidth() : dp(16));
     }
 
-    private int getWideFeedFileContentRight(int width) {
+    private int getWidePostFileContentRight(int width) {
         return isCompactLayout()
                 ? width - dp(MessageObject.COMPACT_IN_HORIZONTAL_PADDING) - getCompactSideMenuWidth()
                 : Math.min(width, currentMessageObject.isOutOwner()
                         ? getBackgroundDrawableRight() + width - layoutWidth : getBackgroundDrawableRight());
     }
 
-    private int getWideFeedFileCaptionWidth() {
+    private int getWidePostFileCaptionWidth() {
         final int width = measuredCellWidth > 0 ? measuredCellWidth : getGroupPhotosWidth();
         final int left = getBackgroundDrawableLeft() + (currentMessageObject.isOutOwner() ? width - layoutWidth : 0);
         final int rightPadding = isCompactLayout() ? 0 : dp(11) + getExtraTextX();
-        return Math.max(1, getWideFeedFileContentRight(width) - rightPadding - left - getCaptionTextInset() - getExtraTextX());
+        return Math.max(1, getWidePostFileContentRight(width) - rightPadding - left - getCaptionTextInset() - getExtraTextX());
     }
 
-    private int getWideFeedFileTextWidth() {
-        wideFeedFileLayoutWidth = measuredCellWidth;
+    private int getWidePostFileTextWidth() {
         final int width = measuredCellWidth > 0 ? measuredCellWidth : getGroupPhotosWidth();
-        final int right = getWideFeedFileContentRight(width);
+        final int right = getWidePostFileContentRight(width);
         final int left;
         if (drawPhotoImage) {
-            // Reserve the thumbnail, gap and any leading avatar/side menu inset.
-            final int thumbnailLeft = isCompactLayout() ? getCompactLeft()
-                    : currentMessageObject.isOutOwner() ? width - backgroundWidth + dp(4)
-                    : dp(13) + dp(isSideMenuLeftMargin() ? ChatActivity.SIDE_MENU_WIDTH : isAvatarVisible ? 48 : 0);
+            final int thumbnailLeft = adjustMediaImageX(getMediaImageBaseX(width, backgroundWidth), isCompactLayout());
             left = thumbnailLeft + dp(86) + dp(10);
         } else {
             left = getDocumentButtonX(width) + dp(53);
         }
-        return Math.max(1, getWideFeedFileTextRight(right) - left);
+        final Drawable menu = currentMessageObject.isOutOwner() ? Theme.chat_msgOutMenuDrawable : Theme.chat_msgInMenuDrawable;
+        return Math.max(1, getWidePostFileTextRight(right, shouldDrawMenuDrawable(), menu) - left);
     }
 
     int createDocumentLayout(int maxWidth, MessageObject messageObject) {
@@ -11623,9 +11617,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return 0;
         } else {
             drawPhotoImage = documentAttach.mime_type != null && (documentAttach.mime_type.toLowerCase().startsWith("image/") || documentAttach.mime_type.toLowerCase().startsWith("video/mp4")) || MessageObject.isDocumentHasThumb(documentAttach);
-            final boolean wideFeedFile = isWideFeedFile(messageObject);
-            if (wideFeedFile) {
-                maxWidth = getWideFeedFileTextWidth();
+            final boolean widePostFile = isWidePostFile(messageObject);
+            if (widePostFile) {
+                maxWidth = getWidePostFileTextWidth();
             } else if (!drawPhotoImage) {
                 maxWidth += dp(30);
             }
@@ -11634,7 +11628,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (name.length() == 0) {
                 name = getString("AttachDocument", R.string.AttachDocument);
             }
-            if (wideFeedFile) {
+            if (widePostFile) {
                 docTitleLayout = StaticLayout.Builder.obtain(name, 0, name.length(), Theme.chat_docNamePaint, maxWidth)
                         .setIncludePad(false)
                         .setMaxLines(2)
@@ -11658,7 +11652,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
 
             String str = AndroidUtilities.formatFileSize(documentAttach.size) + " " + FileLoader.getDocumentExtension(documentAttach);
-            final int infoMaxWidth = wideFeedFile ? Math.max(1, maxWidth - dp(6)) : maxWidth - dp(30);
+            final int infoMaxWidth = widePostFile ? Math.max(1, maxWidth - dp(6)) : maxWidth - dp(30);
             infoWidth = Math.min(infoMaxWidth, (int) Math.ceil(Theme.chat_infoPaint.measureText("000.0 mm / " + AndroidUtilities.formatFileSize(documentAttach.size))));
             CharSequence str2 = TextUtils.ellipsize(str, Theme.chat_infoPaint, infoWidth, TextUtils.TruncateAt.END);
             try {
@@ -12448,16 +12442,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         widePostsParentWidth = getParentWidth();
         measuredCellWidth = MeasureSpec.getSize(widthMeasureSpec);
-        final boolean reflowFeedContent = attachedToWindow && !frozen && messageObjectToSet == null && currentMessageObject != null
+        final boolean reflowWidePostContent = attachedToWindow && !frozen && messageObjectToSet == null && currentMessageObject != null
                 && (isWideFeedText(currentMessageObject, currentMessagesGroup)
                         && wideFeedTextLayoutWidth != getWideFeedTextWidth(currentMessageObject, drawPinnedBottom)
-                    || isWideFeedFile(currentMessageObject) && wideFeedFileLayoutWidth != measuredCellWidth
+                    || isWidePostFile(currentMessageObject) && widePostFileLayoutWidth != measuredCellWidth
                     || isWideFeedPhoto() && currentCaption != null && wideFeedPhotoCaptionLayoutWidth != measuredCellWidth);
-        if (currentMessageObject != null && (currentMessageObject.checkLayout() || lastHeight != AndroidUtilities.displaySize.y || reflowFeedContent)) {
+        if (currentMessageObject != null && (currentMessageObject.checkLayout() || lastHeight != AndroidUtilities.displaySize.y || reflowWidePostContent)) {
             inLayout = true;
             MessageObject messageObject = currentMessageObject;
             currentMessageObject = null;
-            setMessageObject(messageObject, currentMessagesGroup, pinnedBottom, pinnedTop, firstInChat, reflowFeedContent && lastInChatList);
+            setMessageObject(messageObject, currentMessagesGroup, pinnedBottom, pinnedTop, firstInChat, reflowWidePostContent && lastInChatList);
             inLayout = false;
         }
         updateSelectionTextPosition();
@@ -12648,6 +12642,29 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         if (currentPosition != null && !currentPosition.edge) {
             x -= dp(10);
+        }
+        return x;
+    }
+
+    private int adjustMediaImageX(int x, boolean compactMediaX) {
+        if (currentPosition != null) {
+            if ((currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) == 0) {
+                x -= dp(2);
+            }
+            if (currentPosition.leftSpanOffset != 0) {
+                x += (int) Math.ceil(currentPosition.leftSpanOffset / 1000.0f * getGroupPhotosWidth());
+            }
+        }
+        if (currentMessageObject.type != MessageObject.TYPE_TEXT) {
+            x -= dp(2);
+        }
+        if (compactMediaX) {
+            // album items are placed in chat coordinates, this cell starts at its grid span
+            if (currentPosition == null || currentMessagesGroup == null || currentMessagesGroup.isDocuments) {
+                x = getCompactLeft();
+            } else if (isCompactAlbum()) {
+                x = (int) compactAlbumX;
+            }
         }
         return x;
     }
@@ -13037,25 +13054,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 x = getMediaImageBaseX(layoutWidth, backgroundWidth);
                 compactMediaX = isCompactLayout();
             }
-            if (currentPosition != null) {
-                if ((currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) == 0) {
-                    x -= dp(2);
-                }
-                if (currentPosition.leftSpanOffset != 0) {
-                    x += (int) Math.ceil(currentPosition.leftSpanOffset / 1000.0f * getGroupPhotosWidth());
-                }
-            }
-            if (currentMessageObject.type != MessageObject.TYPE_TEXT) {
-                x -= dp(2);
-            }
-            if (compactMediaX) {
-                // album items are placed in chat coordinates, this cell starts at its grid span
-                if (currentPosition == null || currentMessagesGroup == null || currentMessagesGroup.isDocuments) {
-                    x = getCompactLeft();
-                } else if (isCompactAlbum()) {
-                    x = (int) compactAlbumX;
-                }
-            }
+            x = adjustMediaImageX(x, compactMediaX);
             if (drawInstantViewType == 17) {
                 x += dp(10) + (instantWidth - photoImage.getImageWidth()) / 2;
             }
@@ -13763,9 +13762,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 menuDrawable = isDrawSelectionBackground() ? Theme.chat_msgInMenuSelectedDrawable : Theme.chat_msgInMenuDrawable;
             }
 
-            final boolean wideFeedFile = isWideFeedFile(currentMessageObject);
+            final boolean widePostFile = isWidePostFile(currentMessageObject);
             final boolean drawMenu = shouldDrawMenuDrawable();
-            final int fileRight = wideFeedFile
+            final int fileRight = widePostFile
                     ? Math.min(getWidth(), isCompactLayout() ? getCompactRight() : getCurrentBackgroundRight())
                     : 0;
             float x;
@@ -13837,8 +13836,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
             }
             if (drawMenu) {
-                if (wideFeedFile) {
-                    setDrawableBounds(menuDrawable, otherX = getWideFeedFileMenuX(fileRight, menuDrawable), otherY);
+                if (widePostFile) {
+                    setDrawableBounds(menuDrawable, otherX = getWidePostFileMenuX(fileRight, menuDrawable), otherY);
                 }
                 if (transitionParams.animateChangeProgress != 1f && transitionParams.animateShouldDrawMenuDrawable) {
                     menuDrawable.setAlpha((int) (255 * transitionParams.animateChangeProgress));
@@ -13849,9 +13848,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
             }
 
-            if (wideFeedFile) {
+            if (widePostFile) {
                 canvas.save();
-                final int textRight = drawMenu ? otherX - dp(4) : fileRight - dp(10);
+                final int textRight = getWidePostFileTextRight(fileRight, drawMenu, menuDrawable);
                 canvas.clipRect(x, -getHeight(), textRight, getHeight());
             }
             try {
@@ -13885,7 +13884,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             } catch (Exception e) {
                 FileLog.e(e);
             }
-            if (wideFeedFile) {
+            if (widePostFile) {
                 canvas.restore();
             }
         }
