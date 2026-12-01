@@ -18827,31 +18827,43 @@ public class MessagesStorage extends BaseController {
     }
 
     public TLRPC.User getUserSync(long userId) {
+        if (Thread.currentThread() == storageQueue) {
+            return getUser(userId);
+        }
         CountDownLatch countDownLatch = new CountDownLatch(1);
         TLRPC.User[] user = new TLRPC.User[1];
         storageQueue.postRunnable(() -> {
-            user[0] = getUser(userId);
-            countDownLatch.countDown();
+            try {
+                user[0] = getUser(userId);
+            } finally {
+                countDownLatch.countDown();
+            }
         });
         try {
             countDownLatch.await();
-        } catch (Exception e) {
-            checkSQLException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
         return user[0];
     }
 
     public TLRPC.Chat getChatSync(long chatId) {
+        if (Thread.currentThread() == storageQueue) {
+            return getChat(chatId);
+        }
         CountDownLatch countDownLatch = new CountDownLatch(1);
         TLRPC.Chat[] chat = new TLRPC.Chat[1];
         storageQueue.postRunnable(() -> {
-            chat[0] = getChat(chatId);
-            countDownLatch.countDown();
+            try {
+                chat[0] = getChat(chatId);
+            } finally {
+                countDownLatch.countDown();
+            }
         });
         try {
             countDownLatch.await();
-        } catch (Exception e) {
-            checkSQLException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
         return chat[0];
     }
