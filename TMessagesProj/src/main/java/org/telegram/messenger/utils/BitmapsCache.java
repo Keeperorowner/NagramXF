@@ -271,14 +271,7 @@ public class BitmapsCache {
                                 e.printStackTrace();
                             }
                         }
-                        if (bitmap[i] != null) {
-                            try {
-                                bitmap[i].recycle();
-                            } catch (Exception e) {
-
-                            }
-                            bitmap[i] = null;
-                        }
+                        // bitmaps belong to sharedTools and are reused by the next cache generation
                     }
                     randomAccessFile.close();
                     source.releaseForGenerateCache();
@@ -302,6 +295,7 @@ public class BitmapsCache {
                 RandomAccessFile finalRandomAccessFile1 = randomAccessFile;
                 bitmapCompressExecutor.execute(() -> {
                     if (cancelled.get() || closed.get()) {
+                        countDownLatch[finalIndex].countDown();
                         return;
                     }
 

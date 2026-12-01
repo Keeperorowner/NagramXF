@@ -138,7 +138,6 @@ import org.telegram.ui.Components.InviteLinkBottomSheet;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.MotionBackgroundDrawable;
 import org.telegram.ui.Components.PhonebookShareAlert;
-import org.telegram.ui.Components.PipRoundVideoView;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerAnimationScrollHelper;
 import org.telegram.ui.Components.RecyclerListView;
@@ -2562,7 +2561,7 @@ public void updateDrawState(@NonNull android.text.TextPaint ds) {
                 roundVideoContainer.setTranslationY(-AndroidUtilities.roundMessageSize - 100);
                 fragmentView.invalidate();
                 if (messageObject != null && messageObject.isRoundVideo()) {
-                    if (checkTextureViewPosition || PipRoundVideoView.getInstance() != null) {
+                    if (checkTextureViewPosition || MediaController.getInstance().isPiPShown()) {
                         MediaController.getInstance().setCurrentVideoVisible(false);
                     }
                 }

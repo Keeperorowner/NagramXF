@@ -11,8 +11,8 @@
 -keep class com.exteragram.messenger.utils.** { *; }
 -keep class org.telegram.tgnet.** { *; }
 -keep class org.telegram.ui.** { *; }
--keep class org.webrtc.* { *; }
--keep class org.webrtc.audio.* { *; }
+
+# org.webrtc and org.jni_zero: TMessagesProj_Modules/webrtc/consumer-rules.pro
 -keep class org.webrtc.voiceengine.* { *; }
 -keep class com.android.dx.** { *; }
 -keep class org.telegram.messenger.BuildVars { *; }
