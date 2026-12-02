@@ -77,13 +77,28 @@ jobs:
           cat gradle.properties
       - name: Canary Build
         env:
-          COMMIT_ID: ${{ github.event.head_commit.id }}
+          COMMIT_ID: ${{ github.sha }}
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
           export BUILD_TIMESTAMP=$(date +%s)
-          ./gradlew TMessagesProj:assembleNormalStaging
-      - uses: actions/upload-artifact@v4
+          ./gradlew -PcanaryApks=true :TMessagesProj:assemblePluginStaging :TMessagesProj:assembleNormalStaging
+      - name: Verify Canary APK contents and signatures
+        run: |
+          python -B Tools/check-canary-apks.py
+          for apk in TMessagesProj/build/outputs/apk/plugin/staging/*-full.apk TMessagesProj/build/outputs/apk/normal/staging/*-lite.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+          done
+      - name: Upload Full APK
+        uses: actions/upload-artifact@v4
         with:
-          name: normal-canary
-          path: TMessagesProj/build/outputs/apk/normal/staging/
+          name: full-canary
+          path: TMessagesProj/build/outputs/apk/plugin/staging/*-full.apk
           if-no-files-found: error
+          compression-level: 0
+      - name: Upload Lite APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lite-canary
+          path: TMessagesProj/build/outputs/apk/normal/staging/*-lite.apk
+          if-no-files-found: error
+          compression-level: 0

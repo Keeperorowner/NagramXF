@@ -75,9 +75,13 @@ alias = alias ?: System.getenv('ALIAS_NAME')
 pwd = pwd ?: System.getenv('ALIAS_PASS')
 
 def nativeTarget = System.getenv('NATIVE_TARGET') ?: ''
+def canaryApks = providers.gradleProperty('canaryApks').map { it.toBoolean() }.getOrElse(false)
+if (canaryApks && !nativeTarget.isBlank()) {
+    throw new GradleException('Canary APKs require all ABIs for each flavor; unset NATIVE_TARGET.')
+}
 // Plugin package is arm-only: shadowhook doesn't support x86.
 def pluginAbis = ['armeabi-v7a', 'arm64-v8a']
-def normalAbis = ['armeabi-v7a', 'arm64-v8a', 'x86_64']
+def normalAbis = canaryApks ? pluginAbis + ['x86', 'x86_64'] : pluginAbis + ['x86_64']
 // Java runtime classes come from src/plugin/java/com/chaquo (see README there).
 def chaquopyTargetVersion = '3.11.10-1'
 def chaquopyPluginVersion = '16.1.0'
@@ -155,13 +159,15 @@ android {
         aidl true
     }
 
-    // splits.abi is not flavor-aware; the plugin flavor prunes x86_64 and universal below.
-    splits {
-        abi {
-            enable = true
-            reset()
-            include(*(nativeTarget.isBlank() ? normalAbis : [nativeTarget]))
-            universalApk = nativeTarget.isBlank()
+    // Canary packages each flavor's ndk.abiFilters into one APK.
+    if (!canaryApks) {
+        splits {
+            abi {
+                enable = true
+                reset()
+                include(*(nativeTarget.isBlank() ? normalAbis : [nativeTarget]))
+                universalApk = nativeTarget.isBlank()
+            }
         }
     }
 
@@ -521,18 +527,21 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         boolean isPluginFlavor = variant.name.startsWith('plugin')
         variant.outputs.forEach { output ->
-            if (isPluginFlavor) {
-                def abi = output.filters.find { it.filterType.name() == 'ABI' }?.identifier
-                output.enabled.set(pluginAbis.contains(abi))
+            String first = "NagramXF-v${verName}(${verCode})"
+            if (canaryApks) {
+                output.outputFileName.set("${first}-${isPluginFlavor ? 'full' : 'lite'}.apk".toString())
+            } else {
+                if (isPluginFlavor) {
+                    def abi = output.filters.find { it.filterType.name() == 'ABI' }?.identifier
+                    output.enabled.set(pluginAbis.contains(abi))
+                }
+                output.outputFileName.set(
+                    output.outputFileName.get()
+                        .replace('TMessagesProj', first)
+                        .replace('-release', '')
+                        .replace('-staging', '')
+                )
             }
-            String gramName = 'NagramXF'
-            String first = String.format('%s-v%s(%s)', gramName, verName, verCode)
-            output.outputFileName.set(
-                output.outputFileName.get()
-                    .replace('TMessagesProj', first)
-                    .replace('-release', '')
-                    .replace('-staging', '')
-            )
         }
         if (isPluginFlavor) {
             // AGP 9 has no per-variant preBuild tasks; wire to the merge tasks instead.
