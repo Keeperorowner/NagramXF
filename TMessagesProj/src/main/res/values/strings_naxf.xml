@@ -368,4 +368,7 @@
     <string name="SwipeActionsReaction">Quick Reaction</string>
     <string name="AdaptiveChatTitleWidth">Adaptive Title Pill Width</string>
     <string name="AdaptiveChatTitleWidthInfo">Automatically fit the chat header glass background to the title length.</string>
+    <string name="DisableNewsFeed">Disable News feed</string>
+    <string name="DisableNewsFeedDesc">Turn off Telegram\'s official News feed for all accounts: channels show the regular Join and Mute buttons, and the Feed tab stays on the custom feed.</string>
+    <string name="FeedOfficialNewsDisabled">Turned off by Disable News feed.</string>
 </resources>
