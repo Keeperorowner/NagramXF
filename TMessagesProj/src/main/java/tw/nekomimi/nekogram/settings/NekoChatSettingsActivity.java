@@ -219,7 +219,6 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
 
     // Camera
     private final AbstractConfigCell headerCamera = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.VoipCamera)));
-    private final AbstractConfigCell cameraTypeRow = cellGroup.appendCell(new ConfigCellCustom("CameraType", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
     private final ConfigItem cameraDual = new ConfigItem("rounddual_available", ConfigItem.configTypeBool, false) {
         @Override
         public void saveConfig() {
@@ -550,28 +549,18 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
         addRowsToMap(cellGroup);
     }
 
-    private boolean isUsingCamera2Setting() {
-        return SharedConfig.isUsingCamera2(currentAccount);
-    }
-
     private Context getCameraCapabilityContext() {
         Context context = getContext();
         return context != null ? context : ApplicationLoader.applicationContext;
     }
 
     private void syncAyuCameraRows() {
-        boolean useCamera2 = isUsingCamera2Setting();
         Context context = getCameraCapabilityContext();
-        if (useCamera2 && !DualCameraView.dualAvailableStatic(context)) {
+        if (!DualCameraView.dualAvailableStatic(context)) {
             MessagesController.getGlobalMainSettings().edit().putBoolean("rounddual_available", false).apply();
         }
         cameraDual.changed(DualCameraView.roundDualAvailableStatic(context));
-        if (useCamera2) {
-            addAfterIfMissing(cameraExtensionsRow, cameraTypeRow);
-        } else {
-            removeCameraExtensionRows();
-            removeIfPresent(cameraExtensionsRow);
-        }
+        addAfterIfMissing(cameraExtensionsRow, headerCamera);
         if (NaConfig.INSTANCE.getCameraInVideoMessages().Int() != 2) {
             addAfterIfMissing(rememberLastUsedCameraRow, cameraInVideoMessages);
         } else {
@@ -616,41 +605,6 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             }
         }
         return count;
-    }
-
-    private void syncAyuCameraRowsAnimated() {
-        boolean useCamera2 = isUsingCamera2Setting();
-        Context context = getCameraCapabilityContext();
-        if (useCamera2 && !DualCameraView.dualAvailableStatic(context)) {
-            MessagesController.getGlobalMainSettings().edit().putBoolean("rounddual_available", false).apply();
-        }
-        cameraDual.changed(DualCameraView.roundDualAvailableStatic(context));
-
-        int cameraTypeIndex = cellGroup.rows.indexOf(cameraTypeRow);
-        boolean hasCameraSettings = cellGroup.rows.contains(cameraExtensionsRow);
-        if (useCamera2 && !hasCameraSettings) {
-            int insertIndex = cameraTypeIndex + 1;
-            cellGroup.rows.add(insertIndex, cameraExtensionsRow);
-            int inserted = 1;
-            if (cameraExtensionsRow instanceof ConfigCellTextCheck2 row && !row.isCollapsed()) {
-                inserted += insertCameraExtensionRows(insertIndex, row.getVisibleCheckBox());
-            }
-            addRowsToMap(cellGroup);
-            listAdapter.notifyItemChanged(cameraTypeIndex);
-            listAdapter.notifyItemRangeInserted(insertIndex, inserted);
-        } else if (!useCamera2 && hasCameraSettings) {
-            int removeIndex = cellGroup.rows.indexOf(cameraExtensionsRow);
-            int removed = 1 + getVisibleCameraExtensionRowsInListCount();
-            removeCameraExtensionRows();
-            removeIfPresent(cameraExtensionsRow);
-            addRowsToMap(cellGroup);
-            listAdapter.notifyItemChanged(cameraTypeIndex);
-            listAdapter.notifyItemRangeRemoved(removeIndex, removed);
-        } else {
-            syncAyuCameraRows();
-            addRowsToMap(cellGroup);
-            listAdapter.notifyItemChanged(cameraTypeIndex);
-        }
     }
 
     private void addAfterIfMissing(AbstractConfigCell row, AbstractConfigCell anchor) {
@@ -893,14 +847,6 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             });
             builder.setNegativeButton(getString(R.string.Cancel), null);
             showDialog(builder.create());
-        } else if (position == cellGroup.rows.indexOf(cameraTypeRow)) {
-            showSingleChoiceDialog(getParentActivity(), R.string.CameraType, new String[]{"Camera 1", "Camera 2"}, SharedConfig.isUsingCamera2(currentAccount) ? 1 : 0, getResourceProvider(), i -> {
-                boolean useCamera2 = i == 1;
-                if (SharedConfig.isUsingCamera2(currentAccount) != useCamera2) {
-                    SharedConfig.toggleUseCamera2(currentAccount);
-                }
-                syncAyuCameraRowsAnimated();
-            });
         } else if (position == cellGroup.rows.indexOf(emojiSetsRow)) {
             presentFragment(new NekoEmojiSettingsActivity());
         } else if (position == cellGroup.rows.indexOf(transcribeProviderCfCredentialsRow)) {
@@ -1134,12 +1080,6 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             if (holder.itemView instanceof TextSettingsCell textCell) {
                 if (position == cellGroup.rows.indexOf(maxRecentStickerCountRow)) {
                     textCell.setTextAndValue(getString(R.string.maxRecentStickerCount), String.valueOf(NekoConfig.maxRecentStickerCount.Int()), false, cellGroup.needSetDivider(maxRecentStickerCountRow));
-                } else if (position == cellGroup.rows.indexOf(cameraTypeRow)) {
-                    textCell.setTextAndValue(
-                            getString(R.string.CameraType),
-                            SharedConfig.isUsingCamera2(currentAccount) ? "Camera 2" : "Camera 1",
-                            true,
-                            cellGroup.needSetDivider(cameraTypeRow));
                 } else if (position == cellGroup.rows.indexOf(doubleTapActionRow)) {
                     textCell.setTextAndValue(getString(R.string.DoubleTapIncoming), DoubleTap.doubleTapActionMap.get(NaConfig.INSTANCE.getDoubleTapAction().Int()), true);
                 } else if (position == cellGroup.rows.indexOf(doubleTapActionOutRow)) {

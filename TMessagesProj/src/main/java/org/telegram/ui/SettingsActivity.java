@@ -1822,8 +1822,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 editor.apply();
             } else if (which == 7) { // Call settings
                 VoIPHelper.showCallDebugSettings(getParentActivity());
-            } else if (which == 8) { // ?
-                SharedConfig.toggleRoundCamera16to9();
             } else if (which == 9) { // Check app update
                 ((LaunchActivity) getParentActivity()).checkAppUpdate(true, null);
             } else if (which == 10) { // Read all chats
@@ -2002,8 +2000,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 });
                 builder2.setNegativeButton(getString("Cancel", R.string.Cancel), null);
                 builder2.show();
-            } else if (which == 22) {
-                SharedConfig.toggleRoundCamera();
             } else if (which == 23) {
                 boolean enabled = DualCameraView.dualAvailableStatic(getContext());
                 MessagesController.getGlobalMainSettings().edit().putBoolean("dual_available", !enabled).apply();
@@ -2022,8 +2018,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 SharedConfig.togglePaymentByInvoice();
             } else if (which == 27) {
                 getMediaDataController().loadAttachMenuBots(false, true);
-            } else if (which == 28) {
-                SharedConfig.toggleUseCamera2(currentAccount);
             } else if (which == 29) {
                 BotBiometry.clear();
                 BotLocation.clear();

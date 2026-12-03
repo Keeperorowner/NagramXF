@@ -17,6 +17,8 @@ import org.telegram.tgnet.tl.TL_feed;
 
 import java.util.ArrayList;
 
+import tw.nekomimi.nekogram.NekoConfig;
+
 public class NewsAds {
 
     /**
@@ -115,7 +117,7 @@ public class NewsAds {
 
         /** Asks for more ads, unless some wait, a request runs or the server had none this session. */
         public void load(int classGuid, Runnable onLoaded) {
-            if (loading || exhausted || !pending.isEmpty()) return;
+            if (NekoConfig.disableAds.Bool() || loading || exhausted || !pending.isEmpty()) return;
             loading = true;
             TL_feed.TL_feed_getSponsoredMessages req = new TL_feed.TL_feed_getSponsoredMessages();
             req.for_you = forYou;
@@ -175,6 +177,7 @@ public class NewsAds {
     // MARK: settings
 
     public static int getDesign() {
+        if (NekoConfig.disableAds.Bool()) return DESIGN_OFF;
         // The feed's ads wear Post only; Card and Banner stay in the code, out of the menu.
         return DESIGN_POST;
     }

@@ -9394,7 +9394,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 nextPromoInfoCheckTime = res.expires;
                 noDialog = true;
                 AndroidUtilities.runOnUIThread(() -> applyServerSuggestions(null, null, null));
-            } else if (response instanceof TLRPC.TL_help_promoData res && (!res.proxy || !NekoConfig.disableAds.Bool())) {
+            } else if (response instanceof TLRPC.TL_help_promoData res && res.proxy && NekoConfig.disableAds.Bool()) {
+                nextPromoInfoCheckTime = res.expires;
+                noDialog = true;
+                AndroidUtilities.runOnUIThread(() -> applyServerSuggestions(res.pending_suggestions, res.dismissed_suggestions, res.custom_pending_suggestion));
+            } else if (response instanceof TLRPC.TL_help_promoData res) {
                 long did;
                     if (res.peer == null) {
                         did = 0;

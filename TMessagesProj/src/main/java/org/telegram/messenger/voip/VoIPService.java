@@ -3349,7 +3349,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					broadcastUnknownParticipants(taskPtr, unknown);
 				});
 			}, conference != null, groupCall != null && groupCall.call != null && groupCall.call.rtmp_stream ? CallAudioDevice.getMediaMode() : CallAudioDevice.getMode(currentAccount), GroupCallEngine.isReference(currentAccount),
-				type == CAPTURE_DEVICE_SCREEN ? OpusDred.GroupSettings.NONE : OpusDred.forGroupCall(currentAccount));
+				type == CAPTURE_DEVICE_SCREEN || NekoConfig.customAudioBitrate.Int() != 32 ? OpusDred.GroupSettings.NONE : OpusDred.forGroupCall(currentAccount));
 			tgVoip[type].setOnStateUpdatedListener((state, inTransition) -> updateConnectionState(type, state, inTransition));
 			if (type == CAPTURE_DEVICE_CAMERA) {
 				tgVoip[type].setBroadcastStateCallback((playing, isUnified) -> AndroidUtilities.runOnUIThread(() -> onBroadcastStateChanged(playing, isUnified)));

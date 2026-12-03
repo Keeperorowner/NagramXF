@@ -11,27 +11,12 @@ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -ffunction-sections -fdata-sections -fvisibi
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ffunction-sections -fdata-sections -fvisibility=hidden -fvisibility-inlines-hidden -flto=full")
 #These link flags apply to the main ${NATIVE_LIB} only (see target_link_options below);
 #keeping them out of global CMAKE_SHARED_LINKER_FLAGS lets other shared targets
-#(e.g. aliuhook) link without requiring the tmessages static archives.
-set(TMESSAGES_EXCLUDE_LIBS "libtgvoip.a,libtgcalls.a,libtgcalls_tp.a,libtgnet.a,libsqlite.a,"
-        "${CMAKE_HOME_DIRECTORY}/prebuild/${ANDROID_ABI}/libtlottie.a,"
-        "${CMAKE_HOME_DIRECTORY}/ffmpeg/${ANDROID_ABI}/libswscale.a,"
-        "${CMAKE_HOME_DIRECTORY}/ffmpeg/${ANDROID_ABI}/libavformat.a,"
-        "${CMAKE_HOME_DIRECTORY}/ffmpeg/${ANDROID_ABI}/libavcodec.a,"
-        "${CMAKE_HOME_DIRECTORY}/ffmpeg/${ANDROID_ABI}/libavutil.a,"
-        "${CMAKE_HOME_DIRECTORY}/ffmpeg/${ANDROID_ABI}/libswresample.a,"
-        "${CMAKE_HOME_DIRECTORY}/ffmpeg/${ANDROID_ABI}/libvpx.a,"
-        "${CMAKE_HOME_DIRECTORY}/ffmpeg/${ANDROID_ABI}/libdav1d.a,"
-        "${CMAKE_HOME_DIRECTORY}/boringssl/lib/${ANDROID_ABI}/libssl.a,"
-        "${CMAKE_HOME_DIRECTORY}/boringssl/lib/${ANDROID_ABI}/libcrypto.a,"
-        "${CMAKE_HOME_DIRECTORY}/tde2e/${ANDROID_ABI}/libtde2e.a,"
-        "${CMAKE_HOME_DIRECTORY}/tde2e/${ANDROID_ABI}/libtdutils.a")
-string(CONCAT TMESSAGES_EXCLUDE_LIBS ${TMESSAGES_EXCLUDE_LIBS})
+#(e.g. aliuhook) link without -Bsymbolic.
 set(TMESSAGES_LINKER_FLAGS
         -flto=full
         -Wl,--gc-sections
         -Wl,--icf=safe
-        -Wl,-Bsymbolic
-        "-Wl,--exclude-libs,${TMESSAGES_EXCLUDE_LIBS}")
+        -Wl,-Bsymbolic)
 
 if (${ANDROID_ABI} STREQUAL "armeabi-v7a" OR ${ANDROID_ABI} STREQUAL "arm64-v8a")
     enable_language(ASM)

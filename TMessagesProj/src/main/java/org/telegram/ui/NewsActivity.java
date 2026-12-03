@@ -2781,8 +2781,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 return !searching;
             }
         });
-        view.addTab(0, 0, getString(R.string.NewsForYou), false, false, false);
-        view.addTab(1, 1, getString(R.string.Added), false, false, false);
+        view.addTab(0, 0, getString(R.string.NewsForYou), null, false, false, false);
+        view.addTab(1, 1, getString(R.string.Added), null, false, false, false);
         view.finishAddingTabs(false);
         view.selectTabWithId(0, 1f);
         return view;

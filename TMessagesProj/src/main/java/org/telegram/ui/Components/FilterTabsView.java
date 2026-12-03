@@ -1831,8 +1831,8 @@ public class FilterTabsView extends FrameLayout {
             final int width = MeasureSpec.getSize(widthMeasureSpec) - listViewPaddingH * 2;
             int trueTabsWidth;
             Tab firstTab = findDefaultTab();
-            if (firstTab != null) {
-                if (!NekoConfig.hideAllTab.Bool()) {
+            if (firstTab != null || extraTabWidth == 0) {
+                if (firstTab != null && !NekoConfig.hideAllTab.Bool()) {
                     firstTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
                     int tabWidth = firstTab.getWidth(false);
                     firstTab.setTitle(allTabsWidth > width ? LocaleController.getString(R.string.FilterAllChatsShort) : LocaleController.getString(R.string.FilterAllChats), null, false);
@@ -1865,6 +1865,7 @@ public class FilterTabsView extends FrameLayout {
                     ignoreLayout = false;
                 }
                 updateTabsWidths();
+                invalidated = false;
             }
         }
         final int height = getPaddingTop() + dp(TABS_HEIGHT_DP) + getPaddingBottom() + (int) getUnreadOnlyBannerHeight();

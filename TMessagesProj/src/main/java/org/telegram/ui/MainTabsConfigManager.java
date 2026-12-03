@@ -167,6 +167,11 @@ public class MainTabsConfigManager {
         return !isFeedTabEnabled() && MessagesController.getInstance(currentAccount).newsFeedAllowed();
     }
 
+    /** True when Telegram's official News feed tab is actually shown in the bottom bar. */
+    public static boolean isNewsTabShown(int currentAccount) {
+        return isTabEnabled(TabType.CONTACTS) && isNewsTabEnabled(currentAccount);
+    }
+
     /** True when the given tab slot should render the feed instead of contacts. */
     public static boolean rendersFeed(TabType type) {
         return type == TabType.CONTACTS && isFeedTabEnabled();

@@ -121,50 +121,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int DEFAULT_PAGER_POSITION = 0;
 
     public static final int TABS_COUNT = 4;
-    /**
-     * The first two pages follow the news_feed app config: News, Chats when it lets this user have News; Chats, Contacts
-     * when it doesn't. The app starts at Chats either way ({@link #getStartPosition}).
-     */
-    private int positionChats() {
-        return newsTabShown ? 1 : 0;
-    }
-    private int positionNewsOrContacts() {
-        return newsTabShown ? 0 : 1;
-    }
-    /** Settings, or Calls when the user asked for that tab; with News there is no Calls tab. */
-    private static final int POSITION_CALLS_OR_SETTINGS = 2;
-    private static final int POSITION_PROFILE = 3;
-
-    private static final int INDEX_CHATS = 0;
-    private static final int INDEX_NEWS = 1;
-    private static final int INDEX_CONTACTS = 2;
-    private static final int INDEX_SETTINGS = 3;
-    private static final int INDEX_CALLS = 4;
-    private static final int INDEX_PROFILE = 5;
-
-    /** The tabs left to right: News before Chats, Contacts after it (only one of the two is shown). */
-    private static final int[] TABS_ORDER = {INDEX_NEWS, INDEX_CHATS, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_PROFILE};
-
-    private int indexToPosition(int index) {
-        switch (index) {
-            case INDEX_CHATS: return positionChats();
-            case INDEX_NEWS:
-            case INDEX_CONTACTS: return positionNewsOrContacts();
-            case INDEX_SETTINGS:
-            case INDEX_CALLS: return POSITION_CALLS_OR_SETTINGS;
-            default: return POSITION_PROFILE;
-        }
-    }
-
-    /**
-     * What the first two pages and the page at {@link #POSITION_CALLS_OR_SETTINGS} are now. Known from the constructor on:
-     * {@link #prepareDialogsActivity} places Chats before the fragment is created.
-     */
-    private boolean newsTabShown, callsTabShown;
-    /** A News change came while the pager moved: it is applied at the scroll's end. */
-    private boolean optionalTabsPending;
-    /** Pages of a kind that is no longer theirs: each is dropped once the pager rests on another page, see {@link #checkReplacedFragments}. */
-    private final boolean[] replaceFragmentAtPosition = new boolean[TABS_COUNT];
 
     private static final int ANIMATOR_ID_TABS_VISIBLE = 0;
     private static final int ANIMATOR_ID_TABS_SCROLL_HIDE = 1;
@@ -186,7 +142,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private ArrayList<MainTabsConfigManager.TabState> configuredTabs = new ArrayList<>();
     private boolean lastBottomBarHidden = isBottomBarHidden();
     private boolean lastFeedTabEnabled = MainTabsConfigManager.isFeedTabEnabled();
-    private boolean lastNewsTabEnabled;
+    private boolean lastNewsTabShown;
+    private boolean newsTabChangePending;
 
     public MainTabsActivity() {
         super();
@@ -199,10 +156,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         iBlur3SourceColor = new GlassSourceColor();
-
-        // the pages are made by these two, and checkOptionalTabs() keeps them, the tabs and the pages together
-        newsTabShown = getMessagesController().newsFeedAllowed();
-        callsTabShown = getMessagesController().callsTabShown();
 
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
             @Override
@@ -751,6 +704,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 dropFragmentAtPosition(profileTabPosition);
             }
         }
+        if (newsTabChangePending) {
+            newsTabChangePending = false;
+            AndroidUtilities.runOnUIThread(this::checkNewsTabChanged);
+        }
     }
 
     @Override
@@ -994,9 +951,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             lastFeedTabEnabled = feedTabEnabled;
             layoutChanged = true;
         }
-        boolean newsTabEnabled = MainTabsConfigManager.isNewsTabEnabled(currentAccount);
-        if (lastNewsTabEnabled != newsTabEnabled) {
-            lastNewsTabEnabled = newsTabEnabled;
+        boolean newsTabShown = MainTabsConfigManager.isNewsTabShown(currentAccount);
+        if (lastNewsTabShown != newsTabShown) {
+            lastNewsTabShown = newsTabShown;
             layoutChanged = true;
         }
         boolean bottomBarHidden = isBottomBarHidden();
@@ -1242,10 +1199,31 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkNewsTabChanged() {
-        boolean newsTabEnabled = MainTabsConfigManager.isNewsTabEnabled(currentAccount);
-        if (lastNewsTabEnabled != newsTabEnabled) {
-            rebuildTabs();
+        if (destroyed) {
+            return;
         }
+        boolean newsTabShown = MainTabsConfigManager.isNewsTabShown(currentAccount);
+        if (lastNewsTabShown == newsTabShown) {
+            return;
+        }
+        if (viewPager != null && (viewPager.isTouch() || viewPager.isManualScrolling())) {
+            newsTabChangePending = true;
+            return;
+        }
+        lastNewsTabShown = newsTabShown;
+        int contactsPos = getTabIndex(MainTabsConfigManager.TabType.CONTACTS);
+        if (contactsPos < 0) {
+            return;
+        }
+        if (viewPager != null && viewPager.getCurrentPosition() == contactsPos) {
+            int chatsPos = getTabIndex(MainTabsConfigManager.TabType.CHATS);
+            if (chatsPos >= 0 && chatsPos != contactsPos) {
+                viewPager.setPosition(chatsPos);
+                selectTab(chatsPos, false);
+            }
+        }
+        dropFragmentAtPosition(contactsPos);
+        rebuildTabs();
     }
 
     private NotificationCenter.ObserversGroup observersGroup;
@@ -1272,7 +1250,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             .addGlobal(NotificationCenter.needSetDayNightTheme)
             .addGlobal(NotificationCenter.mainTabsLayoutChanged);
 
-        lastNewsTabEnabled = MainTabsConfigManager.isNewsTabEnabled(currentAccount);
+        lastNewsTabShown = MainTabsConfigManager.isNewsTabShown(currentAccount);
 
         return super.onFragmentCreate();
     }
