@@ -121,9 +121,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int DEFAULT_PAGER_POSITION = 0;
 
     public static final int TABS_COUNT = 4;
-    private static final int POSITION_CHATS = 0;
-    /** News, or Contacts as before them when the news_feed app config keeps News from this user. */
-    private static final int POSITION_NEWS_OR_CONTACTS = 1;
+    /**
+     * The first two pages follow the news_feed app config: News, Chats when it lets this user have News; Chats, Contacts
+     * when it doesn't. The app starts at Chats either way ({@link #getStartPosition}).
+     */
+    private int positionChats() {
+        return newsTabShown ? 1 : 0;
+    }
+    private int positionNewsOrContacts() {
+        return newsTabShown ? 0 : 1;
+    }
     /** Settings, or Calls when the user asked for that tab; with News there is no Calls tab. */
     private static final int POSITION_CALLS_OR_SETTINGS = 2;
     private static final int POSITION_PROFILE = 3;
@@ -135,19 +142,27 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int INDEX_CALLS = 4;
     private static final int INDEX_PROFILE = 5;
 
-    private static int indexToPosition(int index) {
+    /** The tabs left to right: News before Chats, Contacts after it (only one of the two is shown). */
+    private static final int[] TABS_ORDER = {INDEX_NEWS, INDEX_CHATS, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_PROFILE};
+
+    private int indexToPosition(int index) {
         switch (index) {
-            case INDEX_CHATS: return POSITION_CHATS;
+            case INDEX_CHATS: return positionChats();
             case INDEX_NEWS:
-            case INDEX_CONTACTS: return POSITION_NEWS_OR_CONTACTS;
+            case INDEX_CONTACTS: return positionNewsOrContacts();
             case INDEX_SETTINGS:
             case INDEX_CALLS: return POSITION_CALLS_OR_SETTINGS;
             default: return POSITION_PROFILE;
         }
     }
 
-    /** What the pages at {@link #POSITION_NEWS_OR_CONTACTS} and {@link #POSITION_CALLS_OR_SETTINGS} are now. */
+    /**
+     * What the first two pages and the page at {@link #POSITION_CALLS_OR_SETTINGS} are now. Known from the constructor on:
+     * {@link #prepareDialogsActivity} places Chats before the fragment is created.
+     */
     private boolean newsTabShown, callsTabShown;
+    /** A News change came while the pager moved: it is applied at the scroll's end. */
+    private boolean optionalTabsPending;
     /** Pages of a kind that is no longer theirs: each is dropped once the pager rests on another page, see {@link #checkReplacedFragments}. */
     private final boolean[] replaceFragmentAtPosition = new boolean[TABS_COUNT];
 
@@ -184,6 +199,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         iBlur3SourceColor = new GlassSourceColor();
+
+        // the pages are made by these two, and checkOptionalTabs() keeps them, the tabs and the pages together
+        newsTabShown = getMessagesController().newsFeedAllowed();
+        callsTabShown = getMessagesController().callsTabShown();
 
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
             @Override
@@ -299,7 +318,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return ColorUtils.blendARGB(
                 getThemedColor(Theme.key_windowBackgroundGray),
                 getThemedColor(Theme.key_windowBackgroundWhite),
-                viewPager != null ? viewPager.getPositionVisibility(0) : 1);
+                viewPager != null ? viewPager.getPositionVisibility(getPreferredStartPosition()) : 1);
     }
 
     /** The fade over the content behind the tabs; a menu's item lifted out of the content passes under it too. */
@@ -851,6 +870,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return createFragmentForTab(MainTabsConfigManager.TabType.CHATS);
     }
 
+    /** [NEWS-PREVIEW] A tab (News) hides the tab bar while its preview stands over the blurred screen. */
+    public void setTabsVisibleByTab(boolean visible) {
+        animatorTabsVisible.setValue(visible, true);
+    }
+
     public DialogsActivity getDialogsActivity() {
         return dialogsActivity;
     }
@@ -1253,8 +1277,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return super.onFragmentCreate();
     }
 
+    private boolean destroyed;
+
     @Override
     public void onFragmentDestroy() {
+        destroyed = true;
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
 
