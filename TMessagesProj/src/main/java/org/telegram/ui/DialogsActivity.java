@@ -390,9 +390,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private boolean wasDrawn;
     public boolean hasMainTabs;
 
-    /** [NEWS-FIRST] With the News tab, folders switch by a tap only: horizontal swipes walk the main tabs. */
+    /** [NEWS-FIRST] With the News tab, folders switch by a tap only unless folder swiping is explicitly restored. */
     private boolean foldersTapOnly() {
-        return hasMainTabs && MainTabsConfigManager.isNewsTabShown(currentAccount);
+        return hasMainTabs
+                && MainTabsConfigManager.isNewsTabShown(currentAccount)
+                && !NaConfig.INSTANCE.getNewsSwipeFolders().Bool();
     }
 
     public MessagesStorage.TopicKey getOpenedDialogId() {

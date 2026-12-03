@@ -206,7 +206,7 @@ public class MainTabsConfigManager {
                 resourceProvider,
                 GlassTabView.TabAnimation.FEED,
                 R.string.Feed
-            ) : (!fromSettings && isNewsTabEnabled(currentAccount) ? GlassTabView.createMainTab(
+            ) : (isNewsTabEnabled(currentAccount) ? GlassTabView.createMainTab(
                 context,
                 resourceProvider,
                 GlassTabView.TabAnimation.NEWS,

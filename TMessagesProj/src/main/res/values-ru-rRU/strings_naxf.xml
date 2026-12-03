@@ -393,4 +393,7 @@
     <string name="AIChatProtocolOpenAi">Совместимо с OpenAI</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
+    <string name="DisableNewsFeed">Отключить ленту новостей</string>
+    <string name="NewsSwipeFolders">Свайп между папками</string>
+    <string name="DisableNewsFeedDesc">Отключает официальную ленту новостей Telegram (оставляет «Контакты» и обычные кнопки подписки и звука в каналах). Когда новости включены, можно выбрать, что переключает горизонтальный свайп в чатах — папки или основные разделы.</string>
 </resources>

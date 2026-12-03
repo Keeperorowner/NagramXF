@@ -68,8 +68,12 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell forceOpenChatsDividerRow = cellGroup.appendCell(new ConfigCellDivider());
     private final AbstractConfigCell forceOpenChatsRow = cellGroup.appendCell(new ConfigCellCustom("MainTabsForceOpenChats", CellGroup.ITEM_TYPE_TEXT_CHECK, true));
     private final AbstractConfigCell forceOpenChatsInfoRow = cellGroup.appendCell(new ConfigCellCustom("MainTabsForceOpenChatsDesc", CellGroup.ITEM_TYPE_TEXT, false));
+    private final AbstractConfigCell disableNewsFeedRow = cellGroup.appendCell(new ConfigCellCustom("DisableNewsFeed", CellGroup.ITEM_TYPE_TEXT_CHECK, true, R.string.DisableNewsFeed));
+    private final AbstractConfigCell newsSwipeFoldersRow = cellGroup.appendCell(new ConfigCellCustom("NewsSwipeFolders", CellGroup.ITEM_TYPE_TEXT_CHECK, true, R.string.NewsSwipeFolders));
+    private final AbstractConfigCell disableNewsFeedInfoRow = cellGroup.appendCell(new ConfigCellCustom("DisableNewsFeedDesc", CellGroup.ITEM_TYPE_TEXT, false));
 
     public MainTabsCustomizeActivity() {
+        checkNewsSwipeRow();
         addRowsToMap(cellGroup);
     }
 
@@ -129,7 +133,51 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
             if (view instanceof TextCheckCell textCheckCell) {
                 textCheckCell.setChecked(checked);
             }
+        } else if (row == disableNewsFeedRow) {
+            boolean checked = NaConfig.INSTANCE.getDisableNewsFeed().toggleConfigBool();
+            if (view instanceof TextCheckCell textCheckCell) {
+                textCheckCell.setChecked(checked);
+                textCheckCell.setDivider(!checked);
+                textCheckCell.requestLayout();
+                textCheckCell.invalidate();
+            }
+            checkNewsSwipeRow();
+            if (previewCell != null) {
+                previewCell.refreshTabs(getContext());
+            }
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
+        } else if (row == newsSwipeFoldersRow) {
+            boolean checked = NaConfig.INSTANCE.getNewsSwipeFolders().toggleConfigBool();
+            if (view instanceof TextCheckCell textCheckCell) {
+                textCheckCell.setChecked(checked);
+            }
         }
+    }
+
+    private void checkNewsSwipeRow() {
+        boolean disableNews = NaConfig.INSTANCE.getDisableNewsFeed().Bool();
+        if (listAdapter == null) {
+            if (disableNews) {
+                cellGroup.rows.remove(newsSwipeFoldersRow);
+            }
+            return;
+        }
+        if (!disableNews) {
+            if (!cellGroup.rows.contains(newsSwipeFoldersRow)) {
+                int index = cellGroup.rows.indexOf(disableNewsFeedRow);
+                if (index >= 0) {
+                    cellGroup.rows.add(index + 1, newsSwipeFoldersRow);
+                    listAdapter.notifyItemInserted(index + 1);
+                }
+            }
+        } else {
+            int rowIndex = cellGroup.rows.indexOf(newsSwipeFoldersRow);
+            if (rowIndex != -1) {
+                cellGroup.rows.remove(rowIndex);
+                listAdapter.notifyItemRemoved(rowIndex);
+            }
+        }
+        addRowsToMap(cellGroup);
     }
 
     @Override
@@ -249,6 +297,16 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
             } else if (row == forceOpenChatsInfoRow) {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                 cell.setText(getString(R.string.MainTabsForceOpenChatsDesc));
+                cell.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
+            } else if (row == disableNewsFeedRow) {
+                TextCheckCell cell = (TextCheckCell) holder.itemView;
+                cell.setTextAndCheck(getString(R.string.DisableNewsFeed), NaConfig.INSTANCE.getDisableNewsFeed().Bool(), !NaConfig.INSTANCE.getDisableNewsFeed().Bool());
+            } else if (row == newsSwipeFoldersRow) {
+                TextCheckCell cell = (TextCheckCell) holder.itemView;
+                cell.setTextAndCheck(getString(R.string.NewsSwipeFolders), NaConfig.INSTANCE.getNewsSwipeFolders().Bool(), false);
+            } else if (row == disableNewsFeedInfoRow) {
+                TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
+                cell.setText(getString(R.string.DisableNewsFeedDesc));
                 cell.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
             }
         }

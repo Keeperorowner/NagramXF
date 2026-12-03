@@ -952,10 +952,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             layoutChanged = true;
         }
         boolean newsTabShown = MainTabsConfigManager.isNewsTabShown(currentAccount);
-        if (lastNewsTabShown != newsTabShown) {
-            lastNewsTabShown = newsTabShown;
-            layoutChanged = true;
-        }
+        boolean newsTabChanged = lastNewsTabShown != newsTabShown;
+        lastNewsTabShown = newsTabShown;
         boolean bottomBarHidden = isBottomBarHidden();
         boolean hiddenStateChanged = lastBottomBarHidden != bottomBarHidden;
         lastBottomBarHidden = bottomBarHidden;
@@ -971,6 +969,18 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (layoutChanged || hiddenStateChanged) {
                 dropAllTabFragments();
                 viewPager.rebuild(false);
+            } else if (newsTabChanged) {
+                int contactsPos = getTabIndex(MainTabsConfigManager.TabType.CONTACTS);
+                if (contactsPos >= 0) {
+                    if (viewPager.getCurrentPosition() == contactsPos) {
+                        int chatsPos = getTabIndex(MainTabsConfigManager.TabType.CHATS);
+                        if (chatsPos >= 0 && chatsPos != contactsPos) {
+                            targetPosition = chatsPos;
+                            viewPager.setPosition(chatsPos);
+                        }
+                    }
+                    dropFragmentAtPosition(contactsPos);
+                }
             }
             if (viewPager.getCurrentPosition() != targetPosition) {
                 viewPager.setPosition(targetPosition);
