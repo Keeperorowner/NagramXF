@@ -12621,13 +12621,27 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (isCompactLayout()) {
             return Math.max(1, cellWidth - getCompactLeft() * 2 - getCompactSideMenuWidth()) + getExtraTextX() * 2;
         }
-        final boolean outgoing = currentMessageObject.isOutOwner();
-        final int photoLeft = getMediaImageBaseX(cellWidth, getWidePostsBubbleWidth()) - dp(2);
-        final int bubbleRight = outgoing
-                ? cellWidth - (mediaBackground ? dp(9) : dp(3) + (drawPinnedBottom ? dp(6) : 0))
-                : getWidePostsBubbleTargetRight(currentMessageObject);
-        final int photoRight = Math.min(photoLeft + getWidePostsImageWidth(currentMessageObject), Math.min(cellWidth, bubbleRight - dp(2)));
-        return Math.max(1 + getExtraTextX() * 2, photoRight - photoLeft - dp(5) * 2);
+        final int bubbleWidth = getWidePostsBubbleWidth();
+        final int photoWidth = Math.min(getWidePostsImageWidth(currentMessageObject),
+                getWideMediaRight(cellWidth, bubbleWidth) - getWideMediaLeft(cellWidth, bubbleWidth));
+        return Math.max(1 + getExtraTextX() * 2, photoWidth - dp(5) * 2);
+    }
+
+    // Keep the same padding on both sides of the visible bubble body, not its tail bounds.
+    private int getWideMediaLeft(int cellWidth, int bubbleWidth) {
+        if (isCompactLayout()) {
+            return Math.min(cellWidth, getCompactLeft());
+        }
+        final boolean tailOnLeft = !mediaBackground && !drawPinnedBottom && !currentMessageObject.isOutOwner();
+        return Math.min(cellWidth, Math.max(0, getBackgroundDrawableLeft(cellWidth, bubbleWidth) + dp(tailOnLeft ? 8 : 2) + dp(2)));
+    }
+
+    private int getWideMediaRight(int cellWidth, int bubbleWidth) {
+        if (isCompactLayout()) {
+            return cellWidth - getCompactLeft() - getCompactSideMenuWidth();
+        }
+        final boolean tailOnRight = !mediaBackground && !drawPinnedBottom && currentMessageObject.isOutOwner();
+        return Math.min(cellWidth, getBackgroundDrawableLeft(cellWidth, bubbleWidth) + getBackgroundDrawableWidth(bubbleWidth) - dp(tailOnRight ? 8 : 2) - dp(2));
     }
 
     private int getMediaImageBaseX(int cellWidth, int bubbleWidth) {
@@ -13062,8 +13076,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 transitionParams.updatePhotoImageX = false;
                 float imageWidth = photoImage.getImageWidth();
                 if (drawBackground && isWidePostsImageMessage() && WidePosts.isExpandableMedia(currentMessageObject)) {
-                    final int mediaRight = isCompactLayout() ? getCompactRight() : getBackgroundDrawableRight() - dp(2);
-                    imageWidth = Math.min(imageWidth, Math.max(0, Math.min(layoutWidth, mediaRight) - x));
+                    final int mediaLeft = getWideMediaLeft(layoutWidth, backgroundWidth);
+                    final int availableWidth = Math.max(0, getWideMediaRight(layoutWidth, backgroundWidth) - mediaLeft);
+                    imageWidth = Math.min(imageWidth, availableWidth);
+                    x = mediaLeft + (int) ((availableWidth - imageWidth) / 2);
                 }
                 photoImage.setImageCoords((float) x, photoImage.getImageY(), imageWidth, photoImage.getImageHeight());
             }
@@ -20060,12 +20076,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public int getBackgroundDrawableLeft() {
+        return getBackgroundDrawableLeft(layoutWidth, backgroundWidth);
+    }
+
+    private int getBackgroundDrawableLeft(int cellWidth, int bubbleWidth) {
         MessageObject messageObject = getMessageObject();
         if (messageObject != null && messageObject.isOutOwner()) {
             if (isRoundVideo) {
-                return layoutWidth - backgroundWidth - (int) ((1f - getVideoTranscriptionProgress()) * dp(9));
+                return cellWidth - bubbleWidth - (int) ((1f - getVideoTranscriptionProgress()) * dp(9));
             }
-            return layoutWidth - backgroundWidth - (!mediaBackground ? 0 : dp(9));
+            return cellWidth - bubbleWidth - (!mediaBackground ? 0 : dp(9));
         } else {
             int r;
             if (isRoundVideo) {
@@ -20092,22 +20112,22 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public int getBackgroundDrawableRight() {
-        int right = backgroundWidth;
+        return getBackgroundDrawableLeft() + getBackgroundDrawableWidth(backgroundWidth);
+    }
+
+    private int getBackgroundDrawableWidth(int width) {
         if (isRoundVideo) {
-            right -= (int) (getVideoTranscriptionProgress() * dp(3));
-            if (drawPinnedBottom && (currentMessageObject != null && currentMessageObject.isOutOwner())) {
-                right -= dp(6) * (1f - getVideoTranscriptionProgress());
+            width -= (int) (getVideoTranscriptionProgress() * dp(3));
+            if (drawPinnedBottom) {
+                width -= dp(6) * (1f - getVideoTranscriptionProgress());
             }
-            if (drawPinnedBottom && !(currentMessageObject != null && currentMessageObject.isOutOwner())) {
-                right -= dp(6) * (1f - getVideoTranscriptionProgress());
+        } else if (!mediaBackground) {
+            width -= dp(3);
+            if (drawPinnedBottom) {
+                width -= dp(6);
             }
-            return getBackgroundDrawableLeft() + right;
         }
-        right -= (mediaBackground ? 0 : dp(3));
-        if (!mediaBackground && drawPinnedBottom) {
-            right -= dp(6);
-        }
-        return getBackgroundDrawableLeft() + right;
+        return width;
     }
 
     public int getBackgroundDrawableTop() {
