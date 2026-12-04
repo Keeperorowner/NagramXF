@@ -11,9 +11,20 @@
 -keep class com.exteragram.messenger.utils.** { *; }
 -keep class org.telegram.tgnet.** { *; }
 -keep class org.telegram.ui.** { *; }
--keep class org.webrtc.* { *; }
--keep class org.webrtc.audio.* { *; }
--keep class org.webrtc.voiceengine.* { *; }
+
+# R8 removes the constructor call of an unused library object but keeps its new-instance.
+# ART registers the finalizer at allocation, so such a Path is finalized with mNativePath == 0,
+# and on Android 6-7.1 the native Path finalizer dereferences it (SIGSEGV in FinalizerDaemon).
+# Calls to kept constructors are never dropped, and kept Path fields keep their constructed values.
+-keepclassmembers class * extends android.graphics.Path {
+    <init>(...);
+}
+-keepclassmembers,allowobfuscation class * {
+    android.graphics.Path *;
+    android.graphics.Path[] *;
+}
+
+# org.webrtc and org.jni_zero: TMessagesProj_Modules/webrtc/consumer-rules.pro
 -keep class com.android.dx.** { *; }
 -keep class org.telegram.messenger.BuildVars { *; }
 -keep class org.telegram.messenger.BuildConfig { *; }

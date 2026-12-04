@@ -121,20 +121,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int DEFAULT_PAGER_POSITION = 0;
 
     public static final int TABS_COUNT = 4;
-    private static final int POSITION_CHATS = 0;
-    private static final int POSITION_CONTACTS = 1;
-    private static final int POSITION_CALLS_OR_SETTINGS = 2;
-    private static final int POSITION_PROFILE = 3;
-
-    private static final int INDEX_CHATS = 0;
-    private static final int INDEX_CONTACTS = 1;
-    private static final int INDEX_SETTINGS = 2;
-    private static final int INDEX_CALLS = 3;
-    private static final int INDEX_PROFILE = 4;
-
-    private static int indexToPosition(int index) {
-        return index > 2 ? index - 1 : index;
-    }
 
     private static final int ANIMATOR_ID_TABS_VISIBLE = 0;
     private static final int ANIMATOR_ID_TABS_SCROLL_HIDE = 1;
@@ -144,7 +130,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         this, CubicBezierInterpolator.EASE_OUT_QUINT, 300, false);
 
     private IUpdateLayout updateLayout;
-    private boolean dropCallsFragmentAfterPageScroll;
 
     private UpdateLayoutWrapper updateLayoutWrapper;
     private FrameLayout tabsViewWrapper;
@@ -157,6 +142,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private ArrayList<MainTabsConfigManager.TabState> configuredTabs = new ArrayList<>();
     private boolean lastBottomBarHidden = isBottomBarHidden();
     private boolean lastFeedTabEnabled = MainTabsConfigManager.isFeedTabEnabled();
+    private boolean lastNewsTabShown;
+    private boolean newsTabChangePending;
 
     public MainTabsActivity() {
         super();
@@ -284,7 +271,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return ColorUtils.blendARGB(
                 getThemedColor(Theme.key_windowBackgroundGray),
                 getThemedColor(Theme.key_windowBackgroundWhite),
-                viewPager != null ? viewPager.getPositionVisibility(0) : 1);
+                viewPager != null ? viewPager.getPositionVisibility(getPreferredStartPosition()) : 1);
     }
 
     /** The fade over the content behind the tabs; a menu's item lifted out of the content passes under it too. */
@@ -310,6 +297,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         blur3_updateColors();
         checkContactsTabBadge();
         checkUnreadCount(true);
+        checkNewsTabChanged();
 
         showAccountChangeHint();
     }
@@ -320,6 +308,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         int contactsTabIndex = getTabIndex(MainTabsConfigManager.TabType.CONTACTS);
         if (tabsView == null || tabs == null || contactsTabIndex < 0 || contactsTabIndex >= tabs.length || tabs[contactsTabIndex] == null) {
+            return;
+        }
+        if (MainTabsConfigManager.isNewsTabEnabled(currentAccount)) {
+            tabs[contactsTabIndex].setCounter(null, true, false);
             return;
         }
         final boolean hasPermission = ContactsController.hasContactsPermission();
@@ -707,17 +699,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
-            if (dropCallsFragmentAfterPageScroll) {
-                int callsTabPosition = getTabIndex(MainTabsConfigManager.TabType.CALLS);
-                if (callsTabPosition >= 0 && currentPosition != callsTabPosition) {
-                    dropFragmentAtPosition(callsTabPosition);
-                    dropCallsFragmentAfterPageScroll = false;
-                }
-            }
             int profileTabPosition = getTabIndex(MainTabsConfigManager.TabType.PROFILE);
             if (profileTabPosition >= 0 && currentPosition != profileTabPosition) {
                 dropFragmentAtPosition(profileTabPosition);
             }
+        }
+        if (newsTabChangePending) {
+            newsTabChangePending = false;
+            AndroidUtilities.runOnUIThread(this::checkNewsTabChanged);
         }
     }
 
@@ -800,6 +789,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     args.putBoolean("hasMainTabs", shouldUseMainTabsPadding());
                     return new FeedActivity(args);
                 }
+                if (MainTabsConfigManager.isNewsTabEnabled(currentAccount)) {
+                    return new NewsActivity();
+                }
                 args.putBoolean("needPhonebook", true);
                 args.putBoolean("needFinishFragment", false);
                 args.putBoolean("hasMainTabs", shouldUseMainTabsPadding());
@@ -835,6 +827,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return createFragmentForTab(MainTabsConfigManager.TabType.CHATS);
     }
 
+    /** [NEWS-PREVIEW] A tab (News) hides the tab bar while its preview stands over the blurred screen. */
+    public void setTabsVisibleByTab(boolean visible) {
+        animatorTabsVisible.setValue(visible, true);
+    }
+
     public DialogsActivity getDialogsActivity() {
         return dialogsActivity;
     }
@@ -842,7 +839,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void clearViews() {
         configuredTabs = MainTabsConfigManager.getEnabledTabs();
-        dropCallsFragmentAfterPageScroll = false;
         super.clearViews();
     }
 
@@ -953,6 +949,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         boolean feedTabEnabled = MainTabsConfigManager.isFeedTabEnabled();
         if (lastFeedTabEnabled != feedTabEnabled) {
             lastFeedTabEnabled = feedTabEnabled;
+            layoutChanged = true;
+        }
+        boolean newsTabShown = MainTabsConfigManager.isNewsTabShown(currentAccount);
+        if (lastNewsTabShown != newsTabShown) {
+            lastNewsTabShown = newsTabShown;
             layoutChanged = true;
         }
         boolean bottomBarHidden = isBottomBarHidden();
@@ -1178,7 +1179,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             clearAllHiddenFragments();
         } else if (id == NotificationCenter.callTabsVisibleToggled) {
-            checkUi_callTabVisible(getUserConfig().showCallsTab, true);
+            rebuildTabs();
         } else if (id == NotificationCenter.mainUserInfoChanged) {
             int profileTabIndex = getTabIndex(MainTabsConfigManager.TabType.PROFILE);
             if (tabs != null && profileTabIndex >= 0 && profileTabIndex < tabs.length && tabs[profileTabIndex] != null) {
@@ -1192,7 +1193,37 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             checkFeedTabUnread();
         } else if (id == NotificationCenter.feedTabVisibleToggled) {
             rebuildTabs();
+        } else if (id == NotificationCenter.appConfigUpdated || id == NotificationCenter.currentUserPremiumStatusChanged) {
+            checkNewsTabChanged();
         }
+    }
+
+    private void checkNewsTabChanged() {
+        if (destroyed) {
+            return;
+        }
+        boolean newsTabShown = MainTabsConfigManager.isNewsTabShown(currentAccount);
+        if (lastNewsTabShown == newsTabShown) {
+            return;
+        }
+        if (viewPager != null && (viewPager.isTouch() || viewPager.isManualScrolling())) {
+            newsTabChangePending = true;
+            return;
+        }
+        lastNewsTabShown = newsTabShown;
+        int contactsPos = getTabIndex(MainTabsConfigManager.TabType.CONTACTS);
+        if (contactsPos < 0) {
+            return;
+        }
+        if (viewPager != null && viewPager.getCurrentPosition() == contactsPos) {
+            int chatsPos = getTabIndex(MainTabsConfigManager.TabType.CHATS);
+            if (chatsPos >= 0 && chatsPos != contactsPos) {
+                viewPager.setPosition(chatsPos);
+                selectTab(chatsPos, false);
+            }
+        }
+        dropFragmentAtPosition(contactsPos);
+        rebuildTabs();
     }
 
     private NotificationCenter.ObserversGroup observersGroup;
@@ -1206,22 +1237,29 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             .add(NotificationCenter.fileLoadFailed)
             .add(NotificationCenter.notificationsCountUpdated)
             .add(NotificationCenter.updateInterfaces)
-            .add(NotificationCenter.callTabsVisibleToggled)
             .add(NotificationCenter.mainUserInfoChanged)
             .add(NotificationCenter.contactsPermissionBadgeCheck)
             .add(NotificationCenter.didReceiveNewMessages)
             .add(NotificationCenter.feedNeedReload)
             .add(NotificationCenter.feedTabVisibleToggled)
+            .add(NotificationCenter.appConfigUpdated)
+            .add(NotificationCenter.currentUserPremiumStatusChanged)
+            .add(NotificationCenter.callTabsVisibleToggled)
             .addGlobal(NotificationCenter.appUpdateAvailable)
             .addGlobal(NotificationCenter.appUpdateLoading)
             .addGlobal(NotificationCenter.needSetDayNightTheme)
             .addGlobal(NotificationCenter.mainTabsLayoutChanged);
 
+        lastNewsTabShown = MainTabsConfigManager.isNewsTabShown(currentAccount);
+
         return super.onFragmentCreate();
     }
 
+    private boolean destroyed;
+
     @Override
     public void onFragmentDestroy() {
+        destroyed = true;
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
 
@@ -1305,10 +1343,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setEnabled(combinedFactor > 0.5f);
         tabsView.setAlpha(combinedFactor);
         tabsView.setVisibility(combinedFactor > 0 ? View.VISIBLE : View.GONE);
-    }
-
-    private void checkUi_callTabVisible(boolean callTabsVisible, boolean animated) {
-        rebuildTabs();
     }
 
     @Override
@@ -1515,6 +1549,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (getContext() == null || getParentActivity() == null) return false;
         if (MainTabsConfigManager.isFeedTabEnabled()) {
             return openFeedSelector(anchor);
+        }
+        if (MainTabsConfigManager.isNewsTabEnabled(currentAccount)) {
+            return false;
         }
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
         o.add(R.drawable.msg_contact_add, getString(R.string.NewContact), () -> {
