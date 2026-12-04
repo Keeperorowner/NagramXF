@@ -365,6 +365,7 @@
     <string name="AyuRelativeLastSeen">상대적 마지막 접속</string>
     <string name="AyuLastSeenAgo">%1$s 전</string>
     <string name="CopyVideoFrame">프레임 복사</string>
+    <string name="OpenFileInOtherApp">다른 앱에서 열기</string>
     <string name="SetLocalName">로컬 이름 설정</string>
     <string name="DeleteChatForBothSides">기본적으로 \"상대방에게도 삭제\" 사용</string>
     <string name="BackAnimationStyle">탐색 애니메이션</string>

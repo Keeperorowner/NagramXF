@@ -105,6 +105,7 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
+import android.webkit.MimeTypeMap;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -1499,6 +1500,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int OPTION_COPY_PHOTO = 150;
     private final static int OPTION_COPY_PHOTO_AS_STICKER = 151;
     private final static int OPTION_COPY_FRAME = 152;
+    private final static int OPTION_OPEN_FILE_IN_OTHER_APP = 153;
     public final static int OPTION_VIEW_STATISTICS = 115;
     public final static int OPTION_WELCOME_REVERT = 116;
     public final static int OPTION_SEND_MONEY = 117;
@@ -36843,6 +36845,73 @@ public class ChatActivity extends BaseFragment implements
         MediaController.saveFile(path, getParentActivity(), messageObject.isVideo() ? 1 : 0, null, null);
     }
 
+    private File getFileForExternalOpen(MessageObject message) {
+        if (chatMode == MODE_SCHEDULED || currentEncryptedChat != null || message.isSecret()
+                || message.isEphemeral() || message.isAyuDeleted() || message.isSending() || message.isEditing()
+                || message.messageOwner.noforwards || isPeerNoForwards() || (currentChat != null && currentChat.noforwards)
+                || message.getDialogId() == UserObject.VERIFY || message.isPaidSuggestedPostProtected()
+                || (message.isHiddenSensitive() && !message.isMediaSpoilersRevealed)
+                || !(message.messageOwner.media instanceof TLRPC.TL_messageMediaDocument media) || media.ttl_seconds != 0
+                || message.getDocument() == null || message.isAnyKindOfSticker()) {
+            return null;
+        }
+        long messageDialogId = message.getDialogId();
+        MessagesController controller = MessagesController.getInstance(message.currentAccount);
+        if (DialogObject.isChatDialog(messageDialogId)) {
+            TLRPC.Chat sourceChat = controller.getChat(-messageDialogId);
+            if (sourceChat != null && sourceChat.noforwards) {
+                return null;
+            }
+        } else if (controller.isUserNoForwards(messageDialogId)) {
+            return null;
+        }
+        if (!TextUtils.isEmpty(message.messageOwner.attachPath)) {
+            File file = new File(message.messageOwner.attachPath);
+            if (file.isFile()) {
+                return file;
+            }
+        }
+        if (message.mediaExists()) {
+            File file = FileLoader.getInstance(message.currentAccount).getPathToMessage(message.messageOwner);
+            if (file.isFile()) {
+                return file;
+            }
+        }
+        return null;
+    }
+
+    private void openFileInOtherApp(MessageObject message) {
+        File file = getFileForExternalOpen(message);
+        if (file == null) {
+            BulletinFactory.of(this).createErrorBulletin(getString(R.string.UnsupportedAttachment), themeDelegate).show();
+            return;
+        }
+        Activity activity = getParentActivity();
+        String fileName = message.getDocumentName();
+        int dot = fileName.lastIndexOf('.');
+        String mimeType = dot >= 0 ? MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substring(dot + 1).toLowerCase(Locale.ROOT)) : null;
+        if (TextUtils.isEmpty(mimeType)) {
+            mimeType = message.getDocument().mime_type;
+        }
+        if (TextUtils.isEmpty(mimeType)) {
+            mimeType = "application/octet-stream";
+        }
+        if ("application/vnd.android.package-archive".equals(mimeType) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !activity.getPackageManager().canRequestPackageInstalls()) {
+            AlertsCreator.createApkRestrictedDialog(activity, themeDelegate).show();
+            return;
+        }
+        try {
+            Uri uri = FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", file);
+            Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            activity.startActivity(Intent.createChooser(intent, getString(R.string.OpenFileInOtherApp)));
+        } catch (RuntimeException e) {
+            FileLog.e(e);
+            BulletinFactory.of(this).createErrorBulletin(LocaleController.formatString("NoHandleAppInstalled", R.string.NoHandleAppInstalled, mimeType), themeDelegate).show();
+        }
+    }
+
     public void processSelectedOption(int option) {
         if (selectedObject == null || getParentActivity() == null) {
             return;
@@ -37246,6 +37315,9 @@ public class ChatActivity extends BaseFragment implements
                 }
                 break;
             }
+            case OPTION_OPEN_FILE_IN_OTHER_APP:
+                openFileInOtherApp(selectedObject);
+                break;
             case OPTION_SHARE: {
                 if (SystemAiServiceHelper.INSTANCE.isSystemAiAvailable(getContext()) && selectedObject != null && selectedObject.isPhoto()) {
                     String imagePath = selectedObject.messageOwner.attachPath;
@@ -51856,6 +51928,11 @@ public class ChatActivity extends BaseFragment implements
                         options.add(OPTION_GIFT_ONCHAIN_OFFER_DECLINE);
                         icons.add(R.drawable.msg_cancel);
                     }
+                }
+                if (NekoConfig.showOpenFileInOtherApp.Bool() && getFileForExternalOpen(message) != null) {
+                    items.add(getString(R.string.OpenFileInOtherApp));
+                    options.add(OPTION_OPEN_FILE_IN_OTHER_APP);
+                    icons.add(R.drawable.msg_openin);
                 }
                 final boolean canForward = !selectedObject.isSponsored()
                     && !isQuickRepliesOrWelcomeMessagesMode()

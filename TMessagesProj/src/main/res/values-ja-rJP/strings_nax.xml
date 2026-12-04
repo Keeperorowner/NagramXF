@@ -358,6 +358,7 @@
     <string name="AyuRelativeLastSeen">相対的な最終オンライン</string>
     <string name="AyuLastSeenAgo">%1$s前</string>
     <string name="CopyVideoFrame">フレームをコピー</string>
+    <string name="OpenFileInOtherApp">別のアプリで開く</string>
     <string name="SetLocalName">表示名を変更</string>
     <string name="DeleteChatForBothSides">デフォルトで「相手側も削除」を使用</string>
     <string name="BackAnimationStyle">画面遷移アニメーション</string>

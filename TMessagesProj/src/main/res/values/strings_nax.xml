@@ -385,6 +385,7 @@
     <string name="AyuRelativeLastSeen">Relative Last Seen</string>
     <string name="AyuLastSeenAgo">%1$s ago</string>
     <string name="CopyVideoFrame">Copy Frame</string>
+    <string name="OpenFileInOtherApp">Open in Another App</string>
     <string name="SetLocalName">Set Local Name</string>
     <string name="DeleteChatForBothSides">Use \"Also delete for\" by Default</string>
     <string name="BackAnimationStyle">Navigation Animation</string>

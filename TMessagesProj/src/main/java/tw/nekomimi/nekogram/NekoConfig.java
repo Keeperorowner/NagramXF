@@ -92,15 +92,16 @@ public class NekoConfig {
     public static ConfigItem mapPreviewProvider = addConfig("MapPreviewProvider", configTypeInt, 0);
     public static ConfigItem hideProxySponsorChannel = addConfig("HideProxySponsorChannel", configTypeBool, false);
     public static ConfigItem disableAds = addConfig("DisableAds", configTypeBool, false);
-    public static ConfigItem showAddToSavedMessages = addConfig("showAddToSavedMessages", configTypeBool, true);
+    public static ConfigItem showAddToSavedMessages = addConfig("showAddToSavedMessages", configTypeBool, false);
     public static ConfigItem showReport = addConfig("showReport", configTypeBool, false);
-    public static ConfigItem showViewHistory = addConfig("showViewHistory", configTypeBool, true);
-    public static ConfigItem showAdminActions = addConfig("showAdminActions", configTypeBool, true);
-    public static ConfigItem showChangePermissions = addConfig("showChangePermissions", configTypeBool, true);
+    public static ConfigItem showViewHistory = addConfig("showViewHistory", configTypeBool, false);
+    public static ConfigItem showAdminActions = addConfig("showAdminActions", configTypeBool, false);
+    public static ConfigItem showChangePermissions = addConfig("showChangePermissions", configTypeBool, false);
     public static ConfigItem showDeleteDownloadedFile = addConfig("showDeleteDownloadedFile", configTypeBool, true);
-    public static ConfigItem showMessageDetails = addConfig("showMessageDetails", configTypeBool, true);
-    public static ConfigItem showTranslate = addConfig("showTranslate", configTypeBool, true);
-    public static ConfigItem showRepeat = addConfig("showRepeat", configTypeBool, true);
+    public static ConfigItem showOpenFileInOtherApp = addConfig("showOpenFileInOtherApp", configTypeBool, true);
+    public static ConfigItem showMessageDetails = addConfig("showMessageDetails", configTypeBool, false);
+    public static ConfigItem showTranslate = addConfig("showTranslate", configTypeBool, false);
+    public static ConfigItem showRepeat = addConfig("showRepeat", configTypeBool, false);
     public static ConfigItem showShareMessages = addConfig("showShareMessages", configTypeBool, false);
     public static ConfigItem showMessageHide = addConfig("showMessageHide", configTypeBool, false);
 

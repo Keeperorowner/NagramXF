@@ -360,6 +360,7 @@
     <string name="AyuRelativeLastSeen">相對最後上線</string>
     <string name="AyuLastSeenAgo">%1$s前</string>
     <string name="CopyVideoFrame">複製影格</string>
+    <string name="OpenFileInOtherApp">使用其他應用程式開啟</string>
     <string name="SetLocalName">設定備註</string>
     <string name="DeleteChatForBothSides">預設使用“同時為對方刪除”</string>
     <string name="BackAnimationStyle">導航動畫</string>

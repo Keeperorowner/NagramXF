@@ -385,6 +385,7 @@
     <string name="AyuRelativeLastSeen">Відносний «був(ла) у мережі»</string>
     <string name="AyuLastSeenAgo">%1$s тому</string>
     <string name="CopyVideoFrame">Копіювати кадр</string>
+    <string name="OpenFileInOtherApp">Відкрити в іншому застосунку</string>
     <string name="SetLocalName">Встановити локальне ім’я</string>
     <string name="DeleteChatForBothSides">Опція «Також видалити для...» за замовчуванням</string>
     <string name="BackAnimationStyle">Анімація навігації</string>

@@ -360,6 +360,7 @@
     <string name="AyuRelativeLastSeen">Относительное «был(а) в сети»</string>
     <string name="AyuLastSeenAgo">%1$s назад</string>
     <string name="CopyVideoFrame">Копировать кадр</string>
+    <string name="OpenFileInOtherApp">Открыть в другом приложении</string>
     <string name="SetLocalName">Установить локальное имя</string>
     <string name="DeleteChatForBothSides">Использовать «Также удалить для» по умолчанию</string>
     <string name="BackAnimationStyle">Анимация навигации</string>
