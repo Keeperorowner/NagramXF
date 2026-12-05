@@ -56,6 +56,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.GalleryAlbums;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessagesController;
@@ -78,6 +79,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.ShadowSectionCell;
+import org.telegram.utils.gallery.GalleryStore;
 import org.telegram.ui.Cells.SharedDocumentCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.CombinedDrawable;
@@ -527,7 +529,9 @@ public class DocumentSelectActivity extends BaseFragment {
                     HashMap<Object, Object> selectedPhotos = new HashMap<>();
                     ArrayList<Object> selectedPhotosOrder = new ArrayList<>();
 
-                    PhotoPickerActivity fragment = new PhotoPickerActivity(0, MediaController.allMediaAlbumEntry, selectedPhotos, selectedPhotosOrder, 0, chatActivity != null, chatActivity, false);
+                    final GalleryAlbums albums = new GalleryAlbums();
+                    albums.update(GalleryStore.peek() != null ? GalleryStore.peek().snapshot() : null, entry -> false);
+                    PhotoPickerActivity fragment = new PhotoPickerActivity(0, albums.allMedia, selectedPhotos, selectedPhotosOrder, 0, chatActivity != null, chatActivity, false);
                     fragment.setDocumentsPicker(true);
                     fragment.setDelegate(new PhotoPickerActivity.PhotoPickerActivityDelegate() {
                         @Override

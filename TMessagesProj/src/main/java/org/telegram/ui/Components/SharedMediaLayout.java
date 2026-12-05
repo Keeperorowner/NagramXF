@@ -1027,7 +1027,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             }
                             parentFragment.getMediaDataController().loadMedia(did, lastLoadMediaCount[a] == -1 ? 30 : 20, 0, 0, type, topicId, 1, parentFragment.getClassGuid(), sharedMediaData[a].requestIndex, null, null);
                             lastLoadMediaCount[a] = mediaCount[a];
-                        } else if (did == mergeDialogId && lastMediaCount[a] != 0 && lastLoadMergeMediaCount[a] != mediaMergeCount[a]) {
+                        } else if (did == mergeDialogId && lastMediaCount[a] != 0 && lastLoadMergeMediaCount[a] != mediaMergeCount[a] && sharedMediaData[a].endReached[0]) {
                             int type = a;
                             if (type == 0) {
                                 if (sharedMediaData[0].filterType == FILTER_PHOTOS_ONLY) {
@@ -1136,6 +1136,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     ArrayList<MessageObject> arr = (ArrayList<MessageObject>) args[2];
                     boolean enc = DialogObject.isEncryptedDialog(did);
                     int loadIndex = did == dialogId ? 0 : 1;
+                    int loadType = type;
                     if (type == 0 || type == 6 || type == 7) {
                         if (type != sharedMediaData[0].filterType) {
                             return;
@@ -1149,6 +1150,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     for (int a = 0; a < arr.size(); a++) {
                         MessageObject message = arr.get(a);
                         sharedMediaData[type].addMessage(message, loadIndex, false, enc);
+                    }
+                    if (loadIndex == 0 && sharedMediaData[type].endReached[0] && mergeDialogId != 0 && mediaMergeCount[type] > 0 && lastLoadMergeMediaCount[type] != mediaMergeCount[type]) {
+                        parentFragment.getMediaDataController().loadMedia(mergeDialogId, 30, 0, 0, loadType, topicId, 1, parentFragment.getClassGuid(), sharedMediaData[type].requestIndex, null, null);
+                        lastLoadMergeMediaCount[type] = mediaMergeCount[type];
                     }
                 }
             } else if (id == NotificationCenter.messagesDeleted) {
@@ -3058,7 +3063,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         progressDialog.showDelayed(200);
                         messagesController.getContentSettings(settings -> {
                             progressDialog.dismissUnless(200);
-                            final boolean needsVerification = messagesController.config.needAgeVideoVerification.get() && !TextUtils.isEmpty(messagesController.verifyAgeBotUsername);
+                            final boolean needsVerification = messagesController.config.needAgeVideoVerification.get() && !TextUtils.isEmpty(messagesController.config.verifyAgeBotUsername.get());
                             final boolean cannotView = !(settings != null && settings.sensitive_can_change) && needsVerification;
                             boolean[] always = new boolean[1];
                             FrameLayout frameLayout = new FrameLayout(context);
@@ -5380,13 +5385,13 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (storiesAdapter == null || storiesAdapter.storiesList == null)
             return;
 
-        if (pin && ids.size() > profileActivity.getMessagesController().storiesPinnedToTopCountMax) {
-            BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.chats_infotip, AndroidUtilities.replaceTags(formatPluralString("StoriesPinLimit", profileActivity.getMessagesController().storiesPinnedToTopCountMax))).show();
+        if (pin && ids.size() > profileActivity.getMessagesController().config.storiesPinnedToTopCountMax.get()) {
+            BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.chats_infotip, AndroidUtilities.replaceTags(formatPluralString("StoriesPinLimit", profileActivity.getMessagesController().config.storiesPinnedToTopCountMax.get()))).show();
             return;
         }
 
         if (storiesAdapter.storiesList.updatePinned(ids, pin)) {
-            BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.chats_infotip, AndroidUtilities.replaceTags(formatPluralString("StoriesPinLimit", profileActivity.getMessagesController().storiesPinnedToTopCountMax))).show();
+            BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.chats_infotip, AndroidUtilities.replaceTags(formatPluralString("StoriesPinLimit", profileActivity.getMessagesController().config.storiesPinnedToTopCountMax.get()))).show();
         } else {
             if (pin) {
                 BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.ic_pin, AndroidUtilities.replaceTags(formatPluralString("StoriesPinned", ids.size())), formatPluralString("StoriesPinnedText", ids.size())).show();
@@ -10241,7 +10246,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     onPremiumClick.run();
                 }
             });
-            SpannableString count = new SpannableString("" + MessagesController.getInstance(currentAccount).recommendedChannelsLimitPremium);
+            SpannableString count = new SpannableString("" + MessagesController.getInstance(currentAccount).config.recommendedChannelsLimitPremium.get());
             count.setSpan(new TypefaceSpan(AndroidUtilities.bold()), 0, count.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             textView.setText(AndroidUtilities.replaceCharSequence("%s", text, count));
             addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 24, 96, 24, 12));
@@ -11766,9 +11771,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         final float n;
         if (isUpload) {
-            n = MessagesController.getInstance(currentAccount).uploadPremiumSpeedupUpload;
+            n = (float) MessagesController.getInstance(currentAccount).config.uploadPremiumSpeedupUpload.get();
         } else {
-            n = MessagesController.getInstance(currentAccount).uploadPremiumSpeedupDownload;
+            n = (float) MessagesController.getInstance(currentAccount).config.uploadPremiumSpeedupDownload.get();
         }
         SpannableString boldN = new SpannableString(Double.toString(Math.round(n * 10) / 10.0).replaceAll("\\.0$", ""));
         boldN.setSpan(new TypefaceSpan(AndroidUtilities.bold()), 0, boldN.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -12957,7 +12962,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         if (tab == TAB_BOT_PREVIEWS && user != null && user.bot && user.bot_has_main_app && user.bot_can_edit && botPreviewsContainer != null) {
             final int count = botPreviewsContainer.getItemsCount();
-            if (count < profileActivity.getMessagesController().botPreviewMediasMax) {
+            if (count < profileActivity.getMessagesController().config.botPreviewMediasMax.get()) {
                 o.add(R.drawable.msg_addbot, getString(R.string.ProfileBotAddPreview), false, true, () -> {
                     StoryRecorder.getInstance(profileActivity.getParentActivity(), profileActivity.getCurrentAccount()).openBot(dialog_id, botPreviewsContainer.getCurrentLang(), null);
                 });

@@ -10,7 +10,6 @@ import org.telegram.chaquopy.ChaquopyPipDownload
 
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android' version '2.3.0'
     id 'com.google.gms.google-services'
     id 'com.google.firebase.crashlytics'
     id 'org.telegram.build-plugin'
@@ -30,8 +29,9 @@ idea {
             file('jni/third_party/libvpx'),
             file('jni/third_party/libyuv'),
             file('jni/third_party/openh264'),
+            file('jni/third_party/libsrtp'),
+            file('jni/third_party/sframe'),
             file('jni/third_party/xiph'),
-            file('jni/third_party/wamr'),
             file('jni/third_party/libprisma'),
             file('jni/third_party/boost-regex'),
             file('jni/tgcalls'),
@@ -157,6 +157,7 @@ android {
 
     buildFeatures {
         aidl true
+        buildConfig true
     }
 
     // Canary packages each flavor's ndk.abiFilters into one APK.
@@ -569,6 +570,9 @@ configurations.configureEach {
 dependencies {
     // official
     implementation 'androidx.core:core-ktx:1.18.0' // 1.10.1
+    // Used directly (MutableIntList etc.). Since AGP 9 the compile classpath is no longer aligned
+    // with the runtime one, so the version that ships in the APK has to be declared here.
+    implementation 'androidx.collection:collection:1.4.2'
     implementation 'androidx.palette:palette-ktx:1.0.0'
     implementation 'androidx.exifinterface:exifinterface:1.4.2' // 1.3.6
     implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
@@ -578,13 +582,17 @@ dependencies {
     implementation 'androidx.car.app:app:1.7.0'
     implementation 'androidx.sharetarget:sharetarget:1.2.0'
     implementation 'androidx.interpolator:interpolator:1.0.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.0.0'
     implementation 'androidx.biometric:biometric:1.1.0'
     implementation 'androidx.webkit:webkit:1.14.0'
-    implementation project(':TMessagesProj_Modules:media3:media-lib-exoplayer')
-    implementation project(':TMessagesProj_Modules:media3:media-lib-exoplayer-dash')
-    implementation project(':TMessagesProj_Modules:media3:media-lib-exoplayer-hls')
-    implementation project(':TMessagesProj_Modules:media3:media-lib-decoder-ffmpeg')
-    implementation project(':TMessagesProj_Modules:media3:media-lib-session')
+    // Built from TMessagesProj_Modules/media (included build, see settings.gradle).
+    def media3Version = '1.11.1'
+    implementation "androidx.media3:media3-exoplayer:$media3Version"
+    implementation "androidx.media3:media3-exoplayer-dash:$media3Version"
+    implementation "androidx.media3:media3-exoplayer-hls:$media3Version"
+    implementation "androidx.media3:media3-decoder-ffmpeg:$media3Version"
+    implementation "androidx.media3:media3-session:$media3Version"
+    implementation project(':TMessagesProj_Modules:webrtc')
     // vendored zxing sources were removed upstream; QR now goes through the maven artifact
     implementation 'com.google.zxing:core:3.5.4'
     implementation 'com.neovisionaries:nv-websocket-client:2.14'

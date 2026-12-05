@@ -6,19 +6,6 @@ plugins {
 }
 
 subprojects {
-    if (path.startsWith(':TMessagesProj_Modules:media3:')) {
-        plugins.withId('com.android.library') {
-            androidComponents.finalizeDsl { androidDsl ->
-                if (androidDsl.namespace == null) {
-                    def manifestFile = file('src/main/AndroidManifest.xml')
-                    if (manifestFile.exists()) {
-                        androidDsl.namespace = new groovy.xml.XmlSlurper().parse(manifestFile).@package.text()
-                    }
-                }
-            }
-        }
-    }
-
     afterEvaluate {
         if (plugins.hasPlugin("com.android.library") || plugins.hasPlugin("com.android.application")) {
             android {
@@ -40,7 +27,9 @@ subprojects {
 
                 defaultConfig {
                     minSdk = 27
-                    targetSdk = 36
+                    if (plugins.hasPlugin("com.android.application")) {
+                        targetSdk = 36
+                    }
                 }
 
                 buildFeatures.buildConfig = true

@@ -12,6 +12,7 @@ import android.content.pm.PackageManager;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.os.Build;
+import android.text.TextUtils;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.WebStorage;
@@ -34,6 +35,8 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SharedPrefsHelper;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.voip.CallAudioDevice;
+import org.telegram.messenger.voip.GroupCallEngine;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -41,7 +44,6 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
 import org.telegram.ui.Components.HintsController;
-import org.telegram.ui.Components.InstantCameraView;
 import org.telegram.ui.Components.Paint.PersistColorPalette;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ShareAlert;
@@ -82,13 +84,11 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_REMOVE_PREMIUM_SUGGESTIONS = 19;
     private static final int ID_SHARE_DEVICE_INFO = 20;
     private static final int ID_PERFORMANCE_CLASS = 21;
-    private static final int ID_BIG_ROUND_CAMERA = 22;
     private static final int ID_DUAL_CAMERA = 23;
     private static final int ID_SURFACE_IN_STORIES = 24;
     private static final int ID_PHOTOVIEWER_BLUR = 25;
     private static final int ID_INVOICE_PAYMENT = 26;
     private static final int ID_UPDATE_ATTACH_BOTS = 27;
-    private static final int ID_CAMERA2 = 28;
     private static final int ID_CLEAR_MINIAPPS = 29;
     private static final int ID_CLEAR_LOGIN_TOKENS = 30;
     private static final int ID_NEW_BLUR = 31;
@@ -106,6 +106,16 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_WIDGET_STATIC_LAYERS = 44;
     private static final int ID_FORGET_HINTS = 45;
     private static final int ID_COMPACT_MODE = 46;
+    private static final int ID_CALL_AUDIO_DEVICE = 47;
+    private static final int ID_GROUP_CALL_ENGINE = 48;
+    private static final int ID_SHOW_MIGRATION_HINT = 49;
+    private static final int ID_MTPROTO_RUST_ENGINE = 50;
+
+    @Override
+    public boolean onFragmentCreate() {
+        org.telegram.ui.Dictation.DictationLid.forgetLanguage(); // [DICTATION] the last sure language of a dictation
+        return super.onFragmentCreate();
+    }
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -151,6 +161,7 @@ public class DebugSettingsActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_FORGET_HINTS, "Forget all hints"));
         items.add(UItem.asButton(ID_RELOAD_APP_CONFIG, "Reload app config"));
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
+            items.add(UItem.asButton(ID_SHOW_MIGRATION_HINT, "Show database migration hint"));
             items.add(UItem.asButton(ID_RESET_SUGGESTIONS, "Reset suggestions"));
             items.add(UItem.asButton(ID_REMOVE_PREMIUM_SUGGESTIONS, "Force remove premium suggestions"));
             items.add(UItem.asButton(ID_UPDATE_ATTACH_BOTS, "Update Attach Bots"));
@@ -208,21 +219,27 @@ public class DebugSettingsActivity extends UniversalFragment {
 
         items.add(UItem.asHeader("Camera and media"));
         items.add(UItem.asCheck(ID_INAPP_CAMERA, getString(R.string.DebugMenuEnableCamera)).setChecked(SharedConfig.inappCamera));
-        items.add(UItem.asCheck(ID_CAMERA2, "Use Camera 2 API").setChecked(SharedConfig.isUsingCamera2(currentAccount)));
         items.add(UItem.asCheck(ID_DUAL_CAMERA, getString(R.string.DebugMenuDualOn)).setChecked(DualCameraView.dualAvailableStatic(getContext())));
-        if (BuildVars.DEBUG_PRIVATE_VERSION && !InstantCameraView.allowBigSizeCameraDebug()) {
-            items.add(UItem.asCheck(ID_BIG_ROUND_CAMERA, "Big camera for round").setChecked(SharedConfig.bigCameraForRound));
-        }
         if (BuildVars.DEBUG_VERSION) {
             items.add(UItem.asCheck(ID_SURFACE_IN_STORIES, "SurfaceView in stories").setChecked(SharedConfig.useSurfaceInStories));
         }
         items.add(UItem.asCheck(ID_VIDEO_QUALITIES, "Video qualities debug").setChecked(SharedConfig.debugVideoQualities));
         items.add(UItem.asShadow(null));
 
+        if (BuildVars.DEBUG_PRIVATE_VERSION) {
+            items.add(UItem.asHeader("Network"));
+            items.add(UItem.asCheck(ID_MTPROTO_RUST_ENGINE, "MTProto engine: Rust").setChecked(SharedSettings.mtprotoRustEngine.get()));
+            items.add(UItem.asShadow(null));
+        }
+
         items.add(UItem.asHeader("Calls"));
         items.add(UItem.asButton(ID_CALL_SETTINGS, getString(R.string.DebugMenuCallSettings)));
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asCheck(ID_VOIP_AUDIO_EFFECTS, "VoIP audio effects").setChecked(!SharedConfig.disableVoiceAudioEffects));
+            final String audioDeviceOverride = CallAudioDevice.getDebugOverride();
+            items.add(UItem.asButton(ID_CALL_AUDIO_DEVICE, "Call audio device", TextUtils.isEmpty(audioDeviceOverride) ? "server: " + CallAudioDevice.getModeName(currentAccount) : audioDeviceOverride));
+            final String groupEngineOverride = GroupCallEngine.getDebugOverride();
+            items.add(UItem.asButton(ID_GROUP_CALL_ENGINE, "Group call engine", TextUtils.isEmpty(groupEngineOverride) ? "server: " + GroupCallEngine.getName(currentAccount) : groupEngineOverride));
         }
         items.add(UItem.asShadow(null));
 
@@ -293,6 +310,36 @@ public class DebugSettingsActivity extends UniversalFragment {
             case ID_VOIP_AUDIO_EFFECTS:
                 SharedConfig.toggleDisableVoiceAudioEffects();
                 break;
+            case ID_CALL_AUDIO_DEVICE: {
+                // server value -> java -> opensles -> auto -> server value
+                final String[] values = {"", CallAudioDevice.NAME_JAVA, CallAudioDevice.NAME_OPENSLES, CallAudioDevice.NAME_AUTO};
+                final String current = CallAudioDevice.getDebugOverride();
+                int index = 0;
+                for (int i = 0; i < values.length; i++) {
+                    if (values[i].equals(current)) {
+                        index = i;
+                        break;
+                    }
+                }
+                CallAudioDevice.setDebugOverride(values[(index + 1) % values.length]);
+                listView.adapter.update(true);
+                break;
+            }
+            case ID_GROUP_CALL_ENGINE: {
+                // server value -> reference -> custom -> server value
+                final String[] values = {"", GroupCallEngine.NAME_REFERENCE, GroupCallEngine.NAME_CUSTOM};
+                final String current = GroupCallEngine.getDebugOverride();
+                int index = 0;
+                for (int i = 0; i < values.length; i++) {
+                    if (values[i].equals(current)) {
+                        index = i;
+                        break;
+                    }
+                }
+                GroupCallEngine.setDebugOverride(values[(index + 1) % values.length]);
+                listView.adapter.update(true);
+                break;
+            }
             case ID_CLEAN_APP_UPDATE:
                 SharedConfig.pendingAppUpdate = null;
                 SharedConfig.saveConfig();
@@ -362,9 +409,6 @@ public class DebugSettingsActivity extends UniversalFragment {
             case ID_PERFORMANCE_CLASS:
                 showPerformanceClassDialog();
                 break;
-            case ID_BIG_ROUND_CAMERA:
-                SharedConfig.toggleRoundCamera();
-                break;
             case ID_DUAL_CAMERA: {
                 boolean enabled = DualCameraView.dualAvailableStatic(getContext());
                 MessagesController.getGlobalMainSettings().edit().putBoolean("dual_available", !enabled).apply();
@@ -389,9 +433,6 @@ public class DebugSettingsActivity extends UniversalFragment {
             case ID_UPDATE_ATTACH_BOTS:
                 getMediaDataController().loadAttachMenuBots(false, true);
                 break;
-            case ID_CAMERA2:
-                SharedConfig.toggleUseCamera2(currentAccount);
-                break;
             case ID_CLEAR_MINIAPPS:
                 BotBiometry.clear();
                 BotLocation.clear();
@@ -415,6 +456,11 @@ public class DebugSettingsActivity extends UniversalFragment {
                 break;
             case ID_RELOAD_APP_CONFIG:
                 MessagesController.getInstance(currentAccount).loadAppConfig(true);
+                break;
+            case ID_SHOW_MIGRATION_HINT:
+                // The hint lives on the chat list: show it for 15 seconds, the database is not touched.
+                MessagesStorage.getInstance(currentAccount).debugShowMigrationHint(15000);
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, "Go back to the chat list: the hint stays for 15 seconds").show();
                 break;
             case ID_FORCE_FORUM_TABS:
                 SharedConfig.toggleForceForumTabs();
@@ -450,6 +496,12 @@ public class DebugSettingsActivity extends UniversalFragment {
                 // Frames drawn from now on follow it; one already in a layer keeps it until the next frame.
                 SharedConfig.toggleWidgetStaticLayers();
                 break;
+            case ID_MTPROTO_RUST_ENGINE: {
+                // tgnet reads it when an account's network starts: the running process keeps its engine.
+                boolean rust = SharedSettings.mtprotoRustEngine.toggle();
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, rust ? "Rust MTProto engine after a restart" : "tgnet sessions after a restart").show();
+                break;
+            }
             default:
                 return;
         }
@@ -467,6 +519,7 @@ public class DebugSettingsActivity extends UniversalFragment {
         getMessagesStorage().clearSentMedia();
         ChatThemeController.getInstance(currentAccount).clearCache();
         getMessagesController().getMainSettings().edit().remove("peerColors").remove("profilePeerColors").apply();
+        org.telegram.ui.Dictation.DictationLid.forgetLanguage(); // [DICTATION]
     }
 
     private void forgetAllHints() {
@@ -475,6 +528,7 @@ public class DebugSettingsActivity extends UniversalFragment {
         editor.remove("archivehint").remove("proximityhint").remove("archivehint_l").remove("searchpostsnew").remove("speedhint").remove("gifhint").remove("reminderhint").remove("soundHint").remove("themehint").remove("bganimationhint").remove("filterhint").remove("n_0").remove("storyprvhint").remove("storyhint").remove("storyhint2").remove("storydualhint").remove("storysvddualhint").remove("stories_camera").remove("dualcam").remove("dualmatrix").remove("dual_available").remove("archivehint").remove("askNotificationsAfter").remove("askNotificationsDuration").remove("viewoncehint").remove("voicepausehint").remove("taptostorysoundhint").remove("nothanos").remove("voiceoncehint").remove("savedhint").remove("savedsearchhint").remove("savedsearchtaghint").remove("newppsms").remove("monetizationadshint").remove("seekSpeedHintShowed").remove("unsupport_video/av01").remove("statusgiftpage").remove("multistorieshint").remove("trimvoicehint").remove("taptostoryhighlighthint").remove("proxycheckstatusip").remove("callmiconstart").remove("showchattagsinfo").remove("aihintshown").remove("savedmsgschatshint").remove("walletcardstickerhint");
         LocaleController.clearLanguageSuggestionHistory(editor).apply();
         HintsController.resetAll();
+        org.telegram.ui.Dictation.DictationLid.forgetLanguage(); // [DICTATION]
         SharedPrefsHelper.cleanupAccount(currentAccount);
         MessagesController.getEmojiSettings(currentAccount).edit().remove("featured_hidden").remove("emoji_featured_hidden").commit();
         MessagesController.getGlobalNotificationsSettings().edit().remove("disable_sharing_learn").remove("askedAboutFSILockscreen").apply();

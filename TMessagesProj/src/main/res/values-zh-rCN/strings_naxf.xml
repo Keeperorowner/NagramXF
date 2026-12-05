@@ -312,4 +312,7 @@
     <string name="AIChatProtocolOpenAi">OpenAI 兼容</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
+    <string name="DisableNewsFeed">禁用新闻订阅</string>
+    <string name="NewsSwipeFolders">滑动切换文件夹</string>
+    <string name="DisableNewsFeedDesc">关闭 Telegram 官方新闻订阅（保留联系人标签页和常规频道加入/静音按钮）。开启新闻订阅时，可选择聊天列表左右滑动切换文件夹或主标签页。</string>
 </resources>

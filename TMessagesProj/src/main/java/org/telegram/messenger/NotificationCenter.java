@@ -62,6 +62,7 @@ public class NotificationCenter {
     public static final int contactsDidLoad = totalEvents++;
     public static final int contactsImported = totalEvents++;
     public static final int hasNewContactsToImport = totalEvents++;
+    public static final int channelNewsUpdated = totalEvents++;
     public static final int chatDidCreated = totalEvents++;
     public static final int chatDidFailCreate = totalEvents++;
     public static final int chatInfoDidLoad = totalEvents++;
@@ -218,8 +219,6 @@ public class NotificationCenter {
     public static final int recordPaused = totalEvents++;
     public static final int recordResumed = totalEvents++;
     public static final int screenshotTook = totalEvents++;
-    public static final int albumsDidLoad = totalEvents++;
-
     public static final int beforeAudioDidSent = totalEvents++;
     public static final int audioDidSent = totalEvents++;
     public static final int audioRecordTooShort = totalEvents++;
@@ -323,6 +322,7 @@ public class NotificationCenter {
     public static final int joinedGroup = totalEvents++;
     public static final int walletUpdate = totalEvents++;
     public static final int walletTransactionsUpdate = totalEvents++;
+    public static final int walletStakingUpdate = totalEvents++;
 
     //global
     public static final int pushMessagesUpdated = totalEvents++;

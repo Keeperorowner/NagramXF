@@ -1665,6 +1665,18 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val disableNewsFeed =
+        addConfig(
+            "DisableNewsFeed",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val newsSwipeFolders =
+        addConfig(
+            "NewsSwipeFolders",
+            ConfigItem.configTypeBool,
+            false
+        )
     val showTextMonoCode =
         addConfig(
             "TextMonoCode",

@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 
 import com.exteragram.messenger.ExteraConfig;
 
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.glass.GlassTabView;
@@ -161,6 +162,16 @@ public class MainTabsConfigManager {
         return ExteraConfig.getShowFeedTab();
     }
 
+    /** Whether Telegram's official News feed replaces the contacts slot. */
+    public static boolean isNewsTabEnabled(int currentAccount) {
+        return !isFeedTabEnabled() && MessagesController.getInstance(currentAccount).newsFeedAllowed();
+    }
+
+    /** True when Telegram's official News feed tab is actually shown in the bottom bar. */
+    public static boolean isNewsTabShown(int currentAccount) {
+        return isTabEnabled(TabType.CONTACTS) && isNewsTabEnabled(currentAccount);
+    }
+
     /** True when the given tab slot should render the feed instead of contacts. */
     public static boolean rendersFeed(TabType type) {
         return type == TabType.CONTACTS && isFeedTabEnabled();
@@ -195,12 +206,17 @@ public class MainTabsConfigManager {
                 resourceProvider,
                 GlassTabView.TabAnimation.FEED,
                 R.string.Feed
+            ) : (isNewsTabEnabled(currentAccount) ? GlassTabView.createMainTab(
+                context,
+                resourceProvider,
+                GlassTabView.TabAnimation.NEWS,
+                R.string.NewsTitle
             ) : GlassTabView.createMainTab(
                 context,
                 resourceProvider,
                 GlassTabView.TabAnimation.CONTACTS,
                 R.string.MainTabsContacts
-            );
+            ));
             case SETTINGS -> GlassTabView.createMainTab(
                 context,
                 resourceProvider,

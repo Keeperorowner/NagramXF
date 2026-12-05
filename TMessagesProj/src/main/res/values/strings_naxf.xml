@@ -320,4 +320,7 @@
     <string name="AIChatProtocolOpenAi">OpenAI compatible</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
+    <string name="DisableNewsFeed">Disable News feed</string>
+    <string name="NewsSwipeFolders">Swipe between folders</string>
+    <string name="DisableNewsFeedDesc">Turn off Telegram\'s official News feed (keeps Contacts and regular channel Join/Mute buttons). With News enabled, choose whether horizontal swiping in Chats switches folders or main tabs.</string>
 </resources>
