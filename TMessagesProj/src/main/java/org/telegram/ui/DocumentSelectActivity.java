@@ -56,6 +56,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.GalleryAlbums;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessagesController;
@@ -87,6 +88,8 @@ import org.telegram.ui.Components.FragmentFloatingButton;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
+import org.telegram.utils.gallery.GallerySnapshot;
+import org.telegram.utils.gallery.GalleryStore;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -173,6 +176,7 @@ public class DocumentSelectActivity extends BaseFragment {
     }
 
     private boolean allowPhoto = true;
+    private GalleryStore.Listener pendingGalleryOpen;
 
     private boolean searching;
     private boolean searchWas;
@@ -229,11 +233,21 @@ public class DocumentSelectActivity extends BaseFragment {
     public boolean onFragmentCreate() {
         sortByName = SharedConfig.sortFilesByName;
         loadRecentFiles();
+        if (allowPhoto && GalleryStore.getInstance().snapshot() == null) {
+            MediaController.loadGalleryPhotosAlbums(classGuid);
+        }
         return super.onFragmentCreate();
     }
 
     @Override
+    public void onPause() {
+        cancelPendingGalleryOpen();
+        super.onPause();
+    }
+
+    @Override
     public void onFragmentDestroy() {
+        cancelPendingGalleryOpen();
         if (commentTextView != null) {
             commentTextView.onDestroy();
         }
@@ -524,38 +538,7 @@ public class DocumentSelectActivity extends BaseFragment {
             File file = item.file;
             if (file == null) {
                 if (item.icon == R.drawable.files_gallery) {
-                    HashMap<Object, Object> selectedPhotos = new HashMap<>();
-                    ArrayList<Object> selectedPhotosOrder = new ArrayList<>();
-
-                    PhotoPickerActivity fragment = new PhotoPickerActivity(0, MediaController.allMediaAlbumEntry, selectedPhotos, selectedPhotosOrder, 0, chatActivity != null, chatActivity, false);
-                    fragment.setDocumentsPicker(true);
-                    fragment.setDelegate(new PhotoPickerActivity.PhotoPickerActivityDelegate() {
-                        @Override
-                        public void selectedPhotosChanged() {
-
-                        }
-
-                        @Override
-                        public void actionButtonPressed(boolean canceled, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
-                            removeSelfFromStack();
-                            if (!canceled) {
-                                sendSelectedPhotos(selectedPhotos, selectedPhotosOrder, notify, scheduleDate);
-                            }
-                        }
-
-                        @Override
-                        public void onCaptionChanged(CharSequence text) {
-
-                        }
-
-                        @Override
-                        public void onOpenInPressed() {
-                            removeSelfFromStack();
-                            delegate.startDocumentSelectActivity();
-                        }
-                    });
-                    fragment.setMaxSelectedPhotos(maxSelectedFiles, false);
-                    presentFragment(fragment);
+                    openGallery();
                 } else if (item.icon == R.drawable.files_music) {
                     if (delegate != null) {
                         delegate.startMusicSelectActivity(this);
@@ -997,6 +980,77 @@ public class DocumentSelectActivity extends BaseFragment {
                 selectedCountView.setPivotY(0);
             }
         }
+    }
+
+    private void openGallery() {
+        final GalleryStore store = GalleryStore.getInstance();
+        final GallerySnapshot snapshot = store.snapshot();
+        if (snapshot != null) {
+            cancelPendingGalleryOpen();
+            openGallery(snapshot);
+            return;
+        }
+        if (pendingGalleryOpen != null) {
+            return;
+        }
+        pendingGalleryOpen = GalleryStore.weakListener(this, DocumentSelectActivity::onGalleryLoaded);
+        store.addListener(pendingGalleryOpen);
+        store.load(classGuid);
+    }
+
+    private void onGalleryLoaded(GallerySnapshot snapshot, int[] guids) {
+        for (int guid : guids) {
+            if (guid == classGuid) {
+                cancelPendingGalleryOpen();
+                if (!isPaused() && !isFinished) {
+                    openGallery(snapshot);
+                }
+                return;
+            }
+        }
+    }
+
+    private void cancelPendingGalleryOpen() {
+        if (pendingGalleryOpen != null) {
+            GalleryStore.getInstance().removeListener(pendingGalleryOpen);
+            pendingGalleryOpen = null;
+        }
+    }
+
+    private void openGallery(GallerySnapshot snapshot) {
+        final HashMap<Object, Object> selectedPhotos = new HashMap<>();
+        final ArrayList<Object> selectedPhotosOrder = new ArrayList<>();
+        final GalleryAlbums albums = new GalleryAlbums();
+        albums.update(snapshot, entry -> false);
+        final MediaController.AlbumEntry album = albums.allMedia != null ? albums.allMedia
+                : new MediaController.AlbumEntry(0, LocaleController.getString(R.string.AllMedia), null);
+        final PhotoPickerActivity fragment = new PhotoPickerActivity(0, album, selectedPhotos, selectedPhotosOrder, 0, chatActivity != null, chatActivity, false);
+        fragment.setDocumentsPicker(true);
+        fragment.setDelegate(new PhotoPickerActivity.PhotoPickerActivityDelegate() {
+            @Override
+            public void selectedPhotosChanged() {
+            }
+
+            @Override
+            public void actionButtonPressed(boolean canceled, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
+                removeSelfFromStack();
+                if (!canceled) {
+                    sendSelectedPhotos(selectedPhotos, selectedPhotosOrder, notify, scheduleDate);
+                }
+            }
+
+            @Override
+            public void onCaptionChanged(CharSequence text) {
+            }
+
+            @Override
+            public void onOpenInPressed() {
+                removeSelfFromStack();
+                delegate.startDocumentSelectActivity();
+            }
+        });
+        fragment.setMaxSelectedPhotos(maxSelectedFiles, false);
+        presentFragment(fragment);
     }
 
     private void sendSelectedPhotos(HashMap<Object, Object> photos, ArrayList<Object> order, boolean notify, int scheduleDate) {

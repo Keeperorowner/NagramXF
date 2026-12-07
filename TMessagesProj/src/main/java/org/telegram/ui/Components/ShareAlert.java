@@ -131,7 +131,6 @@ import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.Stories.DarkThemeResourceProvider;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
-import org.telegram.utils.glass.positions.GlassPositionsMerger;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1883,7 +1882,6 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
         glassEngine.setRoot(containerView);
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
-        glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
 
         AndroidUtilities.updateViewVisibilityAnimated(gridView, true, 1f, false);
         AndroidUtilities.updateViewVisibilityAnimated(searchGridView, false, 1f, false);
@@ -3336,7 +3334,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         }
                     }
 
-                    cursor = MessagesStorage.getInstance(currentAccount).getDatabase().queryFinalized("SELECT u.data, u.status, u.name, u.uid FROM users as u INNER JOIN contacts as c ON u.uid = c.uid");
+                    cursor = MessagesStorage.getInstance(currentAccount).getDatabase().queryFinalized("SELECT u.data, u.status, u.name, u.uid FROM contacts as c CROSS JOIN users as u ON u.uid = c.uid");
                     while (cursor.next()) {
                         long uid = cursor.longValue(3);
                         if (dialogsResult.indexOfKey(uid) >= 0) {

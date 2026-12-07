@@ -139,13 +139,20 @@ public class VoiceLiveOverlay extends View {
     }
     private final String LISTENING = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextListening);
     private String placeholder = LISTENING;
+    private String customPlaceholder;
+    private org.telegram.ui.Dictation.FitHintText fitHint;
 
     /** [VOICE-LIVE-LANG] the text shown before any words; null: "Listening…" (e.g. "Downloading model… 20 / 30 MB") */
     public void setPlaceholder(String text) {
-        if (text == null) text = LISTENING;
-        if (text.equals(placeholder)) return;
-        placeholder = text;
-        if (layoutWidth > 0) placeholderLayout = buildLayout(placeholder, placeholderPaint);
+        if (java.util.Objects.equals(text, customPlaceholder)) return;
+        customPlaceholder = text;
+        final String shownText = text != null ? text : LISTENING;
+        if (fitHint == null) {
+            fitHint = new org.telegram.ui.Dictation.FitHintText(this, placeholderPaint.getTextSize());
+            fitHint.setText(shownText, false);
+        } else {
+            fitHint.setText(shownText, true);
+        }
         invalidate();
     }
 
@@ -157,6 +164,13 @@ public class VoiceLiveOverlay extends View {
     private final RectF langRect = new RectF(), langMainRect = new RectF(), gearRect = new RectF();
     private Drawable globeIcon, gearIcon;
     private boolean langHidden;
+
+    private String[] detected; // debugging: tinylid's last verdict, a pill above the language pill
+
+    public void setDetected(String[] lines) {
+        detected = lines;
+        invalidate();
+    }
 
     /** the language's name, or null: "Detecting…" */
     public void setLanguage(CharSequence name) {
@@ -318,7 +332,9 @@ public class VoiceLiveOverlay extends View {
         langLabelW = 0;
         langHidden = false;
         langRect.setEmpty();
-        setPlaceholder(null);
+        customPlaceholder = null;
+        if (fitHint == null) fitHint = new org.telegram.ui.Dictation.FitHintText(this, placeholderPaint.getTextSize());
+        fitHint.setText(LISTENING, false);
         showing = true;
         flying = false;
         shownAt = SystemClock.uptimeMillis();
@@ -580,7 +596,7 @@ public class VoiceLiveOverlay extends View {
         topInWindow = -1;
         if (getParent() instanceof View) { // self-check: the layer must cover the whole chat (top 0, the parent's height)
             final View p = (View) getParent();
-            android.util.Log.d(VoiceLive.TAG, "overlay bounds top=" + getTop() + " h=" + h + " parent h=" + p.getHeight()
+            org.telegram.messenger.FileLog.d("VoiceLive: overlay bounds top=" + getTop() + " h=" + h + " parent h=" + p.getHeight()
                 + (getTop() != 0 || h != p.getHeight() ? "  ← NOT full-screen: a strip stays unblurred" : " (full-screen ok)"));
         }
     }
@@ -790,12 +806,16 @@ public class VoiceLiveOverlay extends View {
                 // letters, lifted (brighter by night / deeper by day) and more saturated: its colour always belongs to
                 // what's behind instead of a fixed gradient laid over it
                 final float pa = (dark ? .9f : .85f) * (1f - hasTextT);
+                if (fitHint == null) {
+                    fitHint = new org.telegram.ui.Dictation.FitHintText(this, placeholderPaint.getTextSize());
+                    fitHint.setText(customPlaceholder != null ? customPlaceholder : LISTENING, false);
+                }
+                fitHint.shown();
                 if (backdrop != null && Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated()) {
                     final int mask = canvas.saveLayer(-colLeft, scroll - top - textDy, getWidth() - colLeft, scroll - top - textDy + getHeight(), null);
                     placeholderPaint.setShader(null);
-                    placeholderPaint.setColor(0xFFFFFFFF);
-                    placeholderPaint.setAlpha((int) (255 * pa));
-                    placeholderLayout.draw(canvas);
+                    fitHint.draw(canvas, 0, layoutWidth, placeholderLayout.getHeight() / 2f,
+                        placeholderPaint.getTextSize(), 0xFFFFFFFF, null, (int) (255 * pa));
                     if (vibrantPaint == null || vibrantDark != dark) {
                         vibrantDark = dark;
                         final android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
@@ -818,8 +838,9 @@ public class VoiceLiveOverlay extends View {
                     canvas.restoreToCount(mask);
                 } else {
                     placeholderPaint.setShader(null);
-                    placeholderPaint.setColor(Theme.multAlpha(textColor, (dark ? .42f : .36f) * (1f - hasTextT)));
-                    placeholderLayout.draw(canvas);
+                    final float fallbackA = (dark ? .42f : .36f) * (1f - hasTextT);
+                    fitHint.draw(canvas, 0, layoutWidth, placeholderLayout.getHeight() / 2f,
+                        placeholderPaint.getTextSize(), textColor | 0xFF000000, null, (int) (255 * fallbackA));
                 }
             }
             // (the old text and its dust are drawn at their own place below, outside this clip)
@@ -1184,6 +1205,7 @@ public class VoiceLiveOverlay extends View {
         final float alpha = vText;
         if (alpha <= 0.001f) return;
         final int fg = dark ? 0xFFFFFFFF : textColor;
+        org.telegram.ui.Dictation.DictationOverlay.drawDetectedPill(canvas, detected, left, top - dp(8), fg, dark, alpha);
         final float press = Math.max(pressT[4], pressT[5]);
         canvas.save();
         canvas.translate(0, -dp(6) * (1f - vText));

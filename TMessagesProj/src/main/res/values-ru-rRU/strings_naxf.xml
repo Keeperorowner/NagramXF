@@ -393,4 +393,9 @@
     <string name="AIChatProtocolOpenAi">Совместимо с OpenAI</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
+    <string name="FeedUseOfficialNews">Использовать официальные News во вкладке ленты</string>
+    <string name="FeedUseOfficialNewsInfo">Показывать Telegram News вместо пользовательской ленты.</string>
+    <string name="FeedOfficialNewsAccountUnavailable">У этого аккаунта пока нет доступа.</string>
+    <string name="FeedSwitchToOfficialNews">Переключить на официальные News</string>
+    <string name="FeedSwitchToCustom">Переключить на свою ленту</string>
 </resources>

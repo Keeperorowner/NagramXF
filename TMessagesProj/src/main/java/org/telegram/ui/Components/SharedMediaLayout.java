@@ -118,6 +118,7 @@ import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.SimpleActionBar;
+import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
 import org.telegram.ui.ActionBar.Theme;
@@ -1027,7 +1028,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             }
                             parentFragment.getMediaDataController().loadMedia(did, lastLoadMediaCount[a] == -1 ? 30 : 20, 0, 0, type, topicId, 1, parentFragment.getClassGuid(), sharedMediaData[a].requestIndex, null, null);
                             lastLoadMediaCount[a] = mediaCount[a];
-                        } else if (did == mergeDialogId && lastMediaCount[a] != 0 && lastLoadMergeMediaCount[a] != mediaMergeCount[a]) {
+                        } else if (did == mergeDialogId && lastMediaCount[a] != 0 && lastLoadMergeMediaCount[a] != mediaMergeCount[a] && sharedMediaData[a].endReached[0]) {
                             int type = a;
                             if (type == 0) {
                                 if (sharedMediaData[0].filterType == FILTER_PHOTOS_ONLY) {
@@ -1136,6 +1137,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     ArrayList<MessageObject> arr = (ArrayList<MessageObject>) args[2];
                     boolean enc = DialogObject.isEncryptedDialog(did);
                     int loadIndex = did == dialogId ? 0 : 1;
+                    int loadType = type;
                     if (type == 0 || type == 6 || type == 7) {
                         if (type != sharedMediaData[0].filterType) {
                             return;
@@ -1149,6 +1151,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     for (int a = 0; a < arr.size(); a++) {
                         MessageObject message = arr.get(a);
                         sharedMediaData[type].addMessage(message, loadIndex, false, enc);
+                    }
+                    if (loadIndex == 0 && sharedMediaData[type].endReached[0] && mergeDialogId != 0 && mediaMergeCount[type] > 0 && lastLoadMergeMediaCount[type] != mediaMergeCount[type]) {
+                        parentFragment.getMediaDataController().loadMedia(mergeDialogId, 30, 0, 0, loadType, topicId, 1, parentFragment.getClassGuid(), sharedMediaData[type].requestIndex, null, null);
+                        lastLoadMergeMediaCount[type] = mediaMergeCount[type];
                     }
                 }
             } else if (id == NotificationCenter.messagesDeleted) {
@@ -2321,7 +2327,13 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     return startedTrackingX;
                 }
             };
-        } else if (profileActivity instanceof ProfileActivity) {
+        } else if (profileActivity instanceof ProfileActivity && simpleActionBar != null) {
+            // the glass header has its own confirm button: shown only while reordering
+            reorderDoneButton = simpleActionBar.createDoneButton(REORDER_DONE_BUTTON_ID, getString(R.string.Save));
+            reorderDoneButton.setActive(true, false);
+            reorderDoneButton.setShown(false, false);
+        }
+        if (profileActivity instanceof ProfileActivity && saveItem == null && reorderDoneButton == null && actionBar != null) {
             saveItem = new TextView(context);
             saveItem.setText(getString(R.string.Save).toUpperCase());
             saveItem.setTypeface(AndroidUtilities.bold());
@@ -2330,22 +2342,17 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             saveItem.setGravity(Gravity.CENTER);
             ThemeBind.selectorBackground(saveItem, Theme.createSelectorDrawable(Theme.multAlpha(getThemedColor(Theme.key_featuredStickers_addButton), .15f), Theme.RIPPLE_MASK_CIRCLE_TO_BOUND_EDGE), null, ThemeBind.multAlpha(Theme.key_featuredStickers_addButton, .15f), resourcesProvider);
             saveItem.setPadding(dp(19), 0, dp(19), 0);
-            // the glass header covers the old action bar and takes its touches: the button goes into its row
-            final FrameLayout saveParent = simpleActionBar != null ? simpleActionBar : actionBar;
-            saveParent.addView(saveItem, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 56, Gravity.RIGHT | Gravity.BOTTOM));
+            actionBar.addView(saveItem, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 56, Gravity.RIGHT | Gravity.BOTTOM));
             saveItem.setOnClickListener(view -> {
                 if (saveItem.getAlpha() < 0.1f) return;
-                if (giftsContainer != null && giftsContainer.isReordering()) {
-                    giftsContainer.resetReordering();
-                }
-                if (storiesContainer != null && storiesContainer.isReordering()) {
-                    saveAndStopAlbumsReorder();
-                }
+                onReorderSavePressed();
             });
             saveItem.setVisibility(View.GONE);
             saveItem.setAlpha(0.0f);
             saveItem.setScaleX(0.4f);
             saveItem.setScaleY(0.4f);
+        }
+        if (profileActivity instanceof ProfileActivity) {
 
             giftsContainer = new ProfileGiftsContainer(profileActivity, context, profileActivity.getCurrentAccount(), ((ProfileActivity) profileActivity).getDialogId(), resourcesProvider, iBlur3FactoryLiquidGlass) {
                 @Override
@@ -2354,15 +2361,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 }
                 @Override
                 protected void updatedReordering(boolean reordering) {
-                    saveItem.setVisibility(VISIBLE);
-                    saveItem.animate()
-                        .alpha(reordering ? 1.0f : 0.0f)
-                        .scaleX(reordering ? 1.0f : 0.4f)
-                        .scaleY(reordering ? 1.0f : 0.4f)
-                        .withEndAction(() -> {
-                            if (!reordering) saveItem.setVisibility(GONE);
-                        })
-                        .start();
+                    setReorderSaveShown(reordering);
                     updateOptionsSearch(true);
                     onReorderingChanged();
                 }
@@ -2442,15 +2441,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
                 @Override
                 protected void updatedReordering(boolean reordering) {
-                    saveItem.setVisibility(VISIBLE);
-                    saveItem.animate()
-                            .alpha(reordering ? 1.0f : 0.0f)
-                            .scaleX(reordering ? 1.0f : 0.4f)
-                            .scaleY(reordering ? 1.0f : 0.4f)
-                            .withEndAction(() -> {
-                                if (!reordering) saveItem.setVisibility(GONE);
-                            })
-                            .start();
+                    setReorderSaveShown(reordering);
                     updateOptionsSearch(true);
                     onReorderingChanged();
                 }
@@ -3058,7 +3049,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         progressDialog.showDelayed(200);
                         messagesController.getContentSettings(settings -> {
                             progressDialog.dismissUnless(200);
-                            final boolean needsVerification = messagesController.config.needAgeVideoVerification.get() && !TextUtils.isEmpty(messagesController.verifyAgeBotUsername);
+                            final boolean needsVerification = messagesController.config.needAgeVideoVerification.get() && !TextUtils.isEmpty(messagesController.config.verifyAgeBotUsername.get());
                             final boolean cannotView = !(settings != null && settings.sensitive_can_change) && needsVerification;
                             boolean[] always = new boolean[1];
                             FrameLayout frameLayout = new FrameLayout(context);
@@ -4392,34 +4383,80 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
         if (data.adapter != null) {
             data.adapter.setInAlbumStoriesReorder(true);
+            albumStoriesSnapshot = data.adapter.getStoryIds();
         }
         updateOptionsSearch(true);
     }
 
+    /** The order of the album's stories when its reordering started: sent by Save only when it changed. */
+    private ArrayList<Integer> albumStoriesSnapshot;
+
+    private StoriesAdapter getReorderingAlbumAdapter() {
+        final StoryAlbumData data = storyAlbums_getByAlbumId(storyAlbums_getAlbumIdByTabType(getClosestTab()));
+        return data != null ? data.adapter : null;
+    }
+
+    /** Whether the order of the gifts, their collections, the story albums or an album's stories was changed in this reordering. */
+    public boolean hasReorderChanges() {
+        if (giftsContainer != null && giftsContainer.isReordering()) {
+            return giftsContainer.hasReorderChanges();
+        }
+        if (storiesContainer != null && storiesContainer.isReordering()) {
+            if (storiesContainer.hasReorderChanges()) {
+                return true;
+            }
+            final StoriesAdapter adapter = getReorderingAlbumAdapter();
+            return adapter != null && albumStoriesSnapshot != null && !albumStoriesSnapshot.equals(adapter.getStoryIds());
+        }
+        return false;
+    }
+
+    /** Ends the reordering with the order it started with, sending nothing. */
+    public void discardReorder() {
+        if (giftsContainer != null && giftsContainer.isReordering()) {
+            giftsContainer.discardReordering();
+        }
+        if (storiesContainer != null && storiesContainer.isReordering()) {
+            stopAlbumsReorder(false);
+        }
+    }
+
     public void saveAndStopAlbumsReorder() {
-        int currentTab = getClosestTab();
-        int albumId = storyAlbums_getAlbumIdByTabType(currentTab);
-        final StoryAlbumData data = storyAlbums_getByAlbumId(albumId);
-        if (data == null) {
-            return;
-        }
+        stopAlbumsReorder(true);
+    }
 
-        final MediaPage page = getMediaPage(data.tabType);
-        if (page == null) {
-            return;
-        }
-
-
-        storiesContainer.resetReordering();
-        RecyclerView listView = page.listView;
-        for (int i = 0; i < listView.getChildCount(); ++i) {
-            final View child = listView.getChildAt(i);
-            if (child instanceof SharedPhotoVideoCell2) {
-                ((SharedPhotoVideoCell2) child).setReordering(false, true);
+    /** Ends the reordering of the story albums and of the open album's stories, sending the new order or bringing back the old one. */
+    private void stopAlbumsReorder(boolean save) {
+        final StoryAlbumData data = storyAlbums_getByAlbumId(storyAlbums_getAlbumIdByTabType(getClosestTab()));
+        final StoriesAdapter adapter = data != null ? data.adapter : null;
+        if (adapter != null && adapter.storiesList != null) {
+            final ArrayList<Integer> ids = adapter.getStoryIds();
+            final boolean changed = albumStoriesSnapshot != null && !albumStoriesSnapshot.equals(ids);
+            if (save && (albumStoriesSnapshot == null || changed)) {
+                adapter.storiesList.updatePinnedOrder(ids, true);
+            } else if (!save && changed) {
+                adapter.storiesList.updatePinnedOrder(albumStoriesSnapshot, false);
+                adapter.notifyDataSetChanged();
             }
         }
-        if (data.adapter != null) {
-            data.adapter.setInAlbumStoriesReorder(false);
+        albumStoriesSnapshot = null;
+        if (save) {
+            storiesContainer.resetReordering();
+        } else {
+            storiesContainer.discardReordering();
+        }
+        final MediaPage page = data != null ? getMediaPage(data.tabType) : null;
+        if (page != null) {
+            final RecyclerView listView = page.listView;
+            for (int i = 0; i < listView.getChildCount(); ++i) {
+                final View child = listView.getChildAt(i);
+                if (child instanceof SharedPhotoVideoCell2) {
+                    ((SharedPhotoVideoCell2) child).setReordering(false, true);
+                }
+            }
+        }
+        if (adapter != null) {
+            adapter.setInAlbumStoriesReorder(false);
         }
     }
 
@@ -4758,6 +4795,39 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         return saveItem;
     }
 
+    /** The id the header's confirm button reports to the fragment's menu listener while reordering. */
+    public static final int REORDER_DONE_BUTTON_ID = 0x5EED_0D0E;
+    private SimpleActionBarDoneButton reorderDoneButton;
+
+    /** Ends the reordering of the gifts, their collections or the story albums, sending the new order. */
+    public void onReorderSavePressed() {
+        if (giftsContainer != null && giftsContainer.isReordering()) {
+            giftsContainer.resetReordering();
+        }
+        if (storiesContainer != null && storiesContainer.isReordering()) {
+            saveAndStopAlbumsReorder();
+        }
+    }
+
+    private void setReorderSaveShown(boolean shown) {
+        if (reorderDoneButton != null) {
+            reorderDoneButton.setShown(shown, true);
+            return;
+        }
+        if (saveItem == null) {
+            return;
+        }
+        saveItem.setVisibility(VISIBLE);
+        saveItem.animate()
+            .alpha(shown ? 1.0f : 0.0f)
+            .scaleX(shown ? 1.0f : 0.4f)
+            .scaleY(shown ? 1.0f : 0.4f)
+            .withEndAction(() -> {
+                if (!shown) saveItem.setVisibility(GONE);
+            })
+            .start();
+    }
+
     public boolean isSearchItemVisible() {
         return isSearchItemVisible(mediaPages[0].selectedType);
     }
@@ -4848,6 +4918,18 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     /** Gifts or story albums are being reordered: the Save button takes the right of the header. */
+    /**
+     * Whether the items can be dragged now: the gifts, their collections, the story albums, or the own stories
+     * while selected. The profile then gives its touches to the media and keeps them pinned to the top.
+     */
+    public boolean isDragMode() {
+        if (isReordering()) {
+            return true;
+        }
+        final int tab = getClosestTab();
+        return canEditStories() && isActionModeShown() && (tab == TAB_STORIES || tab == TAB_BOT_PREVIEWS || isStoryAlbumPageType(tab));
+    }
+
     public boolean isReordering() {
         return giftsContainer != null && giftsContainer.isReordering() || storiesContainer != null && storiesContainer.isReordering();
     }
@@ -5380,13 +5462,13 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (storiesAdapter == null || storiesAdapter.storiesList == null)
             return;
 
-        if (pin && ids.size() > profileActivity.getMessagesController().storiesPinnedToTopCountMax) {
-            BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.chats_infotip, AndroidUtilities.replaceTags(formatPluralString("StoriesPinLimit", profileActivity.getMessagesController().storiesPinnedToTopCountMax))).show();
+        if (pin && ids.size() > profileActivity.getMessagesController().config.storiesPinnedToTopCountMax.get()) {
+            BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.chats_infotip, AndroidUtilities.replaceTags(formatPluralString("StoriesPinLimit", profileActivity.getMessagesController().config.storiesPinnedToTopCountMax.get()))).show();
             return;
         }
 
         if (storiesAdapter.storiesList.updatePinned(ids, pin)) {
-            BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.chats_infotip, AndroidUtilities.replaceTags(formatPluralString("StoriesPinLimit", profileActivity.getMessagesController().storiesPinnedToTopCountMax))).show();
+            BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.chats_infotip, AndroidUtilities.replaceTags(formatPluralString("StoriesPinLimit", profileActivity.getMessagesController().config.storiesPinnedToTopCountMax.get()))).show();
         } else {
             if (pin) {
                 BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.ic_pin, AndroidUtilities.replaceTags(formatPluralString("StoriesPinned", ids.size())), formatPluralString("StoriesPinnedText", ids.size())).show();
@@ -5870,6 +5952,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             return;
         }
         isActionModeShowed = show;
+        onReorderingChanged();
         if (simpleActionBar != null) {
             if (show) {
                 updateStoriesPinButton();
@@ -10241,7 +10324,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     onPremiumClick.run();
                 }
             });
-            SpannableString count = new SpannableString("" + MessagesController.getInstance(currentAccount).recommendedChannelsLimitPremium);
+            SpannableString count = new SpannableString("" + MessagesController.getInstance(currentAccount).config.recommendedChannelsLimitPremium.get());
             count.setSpan(new TypefaceSpan(AndroidUtilities.bold()), 0, count.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             textView.setText(AndroidUtilities.replaceCharSequence("%s", text, count));
             addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 24, 96, 24, 12));
@@ -10839,10 +10922,25 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             return true;
         }
 
+        public ArrayList<Integer> getStoryIds() {
+            final ArrayList<Integer> ids = new ArrayList<>();
+            if (storiesList != null) {
+                for (int i = 0; i < storiesList.messageObjects.size(); ++i) {
+                    ids.add(storiesList.messageObjects.get(i).getId());
+                }
+            }
+            return ids;
+        }
+
         public void reorderDone() {
             if (isArchive) return;
             if (storiesList == null) return;
             if (!applyingReorder) return;
+            if (inAlbumStoriesReorder) {
+                // the album's reordering is sent by Save: the back may still discard it
+                applyingReorder = false;
+                return;
+            }
 
             ArrayList<Integer> ids;
             if (storiesList instanceof StoriesController.BotPreviewsList || albumId > 0) {
@@ -11766,9 +11864,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         final float n;
         if (isUpload) {
-            n = MessagesController.getInstance(currentAccount).uploadPremiumSpeedupUpload;
+            n = (float) MessagesController.getInstance(currentAccount).config.uploadPremiumSpeedupUpload.get();
         } else {
-            n = MessagesController.getInstance(currentAccount).uploadPremiumSpeedupDownload;
+            n = (float) MessagesController.getInstance(currentAccount).config.uploadPremiumSpeedupDownload.get();
         }
         SpannableString boldN = new SpannableString(Double.toString(Math.round(n * 10) / 10.0).replaceAll("\\.0$", ""));
         boldN.setSpan(new TypefaceSpan(AndroidUtilities.bold()), 0, boldN.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -12957,7 +13055,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         if (tab == TAB_BOT_PREVIEWS && user != null && user.bot && user.bot_has_main_app && user.bot_can_edit && botPreviewsContainer != null) {
             final int count = botPreviewsContainer.getItemsCount();
-            if (count < profileActivity.getMessagesController().botPreviewMediasMax) {
+            if (count < profileActivity.getMessagesController().config.botPreviewMediasMax.get()) {
                 o.add(R.drawable.msg_addbot, getString(R.string.ProfileBotAddPreview), false, true, () -> {
                     StoryRecorder.getInstance(profileActivity.getParentActivity(), profileActivity.getCurrentAccount()).openBot(dialog_id, botPreviewsContainer.getCurrentLang(), null);
                 });

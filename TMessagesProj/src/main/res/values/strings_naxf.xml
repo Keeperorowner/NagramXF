@@ -320,4 +320,9 @@
     <string name="AIChatProtocolOpenAi">OpenAI compatible</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
+    <string name="FeedUseOfficialNews">Use Telegram News in Feed tab</string>
+    <string name="FeedUseOfficialNewsInfo">Show Telegram News instead of the custom feed.</string>
+    <string name="FeedOfficialNewsAccountUnavailable">This account has not been granted access.</string>
+    <string name="FeedSwitchToOfficialNews">Switch to Telegram News</string>
+    <string name="FeedSwitchToCustom">Switch to Custom Feed</string>
 </resources>

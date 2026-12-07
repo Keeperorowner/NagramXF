@@ -393,4 +393,9 @@
     <string name="AIChatProtocolOpenAi">OpenAI 互換</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
+    <string name="FeedUseOfficialNews">フィードタブで公式 News を使用</string>
+    <string name="FeedUseOfficialNewsInfo">カスタムフィードの代わりに公式 News を表示します。</string>
+    <string name="FeedOfficialNewsAccountUnavailable">このアカウントには利用権限がありません。</string>
+    <string name="FeedSwitchToOfficialNews">公式 News に切り替え</string>
+    <string name="FeedSwitchToCustom">カスタムフィードに切り替え</string>
 </resources>

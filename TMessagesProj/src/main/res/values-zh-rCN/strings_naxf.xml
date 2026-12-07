@@ -312,4 +312,9 @@
     <string name="AIChatProtocolOpenAi">OpenAI 兼容</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
+    <string name="FeedUseOfficialNews">在订阅页使用官方 News</string>
+    <string name="FeedUseOfficialNewsInfo">用官方 News 替换自定义信息流。</string>
+    <string name="FeedOfficialNewsAccountUnavailable">当前账号未获批使用</string>
+    <string name="FeedSwitchToOfficialNews">切换为官方 News</string>
+    <string name="FeedSwitchToCustom">切换为自定义订阅流</string>
 </resources>

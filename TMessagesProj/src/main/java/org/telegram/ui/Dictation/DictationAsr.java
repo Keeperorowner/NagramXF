@@ -4,8 +4,8 @@
 // any downloaded model it no longer lists. Their files (~35 MB each, + the 2.3 MB VAD) are not in the APK: they come
 // from the server as Documents — from the speech settings (SpeechSettingsActivity),
 // or when a voice recording starts in their languages — kept in the app's files, their updates checked for at most once
-// a day (a model the compiled code can't read is rejected by tinyasr_load). Dictation in their languages runs on them alone; other
-// languages go to the system's speech service only with "Fallback to Google" on. Voice messages can be transcribed
+// a day (a model the compiled code can't read is rejected by tinyasr_load). Dictation runs on them alone: no system / network
+// speech service is ever used. Voice messages can be transcribed
 // with them too ("Transcribe voice messages locally"), with word timings. Models load on their own thread; each
 // dictation / transcription runs on a thread of its own.
 package org.telegram.ui.Dictation;
@@ -13,12 +13,12 @@ package org.telegram.ui.Dictation;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.text.TextUtils;
-import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLRPC;
@@ -32,7 +32,6 @@ import java.util.concurrent.Executors;
 
 public final class DictationAsr {
 
-    private static final String TAG = "Dictation";
     private static final String VAD_FILE = "silero_vad.onnx";
     private static final long VAD_BYTES = 2_300_000L; // until the server says (gzipped: less)
     private static final long UPDATE_CHECK_PERIOD = 24 * 60 * 60 * 1000L;
@@ -52,6 +51,7 @@ public final class DictationAsr {
         private boolean loadStarted, downloading;
         private volatile float progress;
         private final ArrayList<Ready> waiting = new ArrayList<>();
+        private final java.util.HashSet<String> requestedLangs = new java.util.HashSet<>();
 
         Model(String name, String[] langs, String[] tags, long bytes) {
             this.name = name;
@@ -60,20 +60,45 @@ public final class DictationAsr {
             this.bytes = bytes;
         }
 
-        /** The codes of base language {@code lang} (its variants): the one in the language's usual script first
-         *  ({@link #usual}), then the model's order; empty: none. */
+        /** The codes of base language {@code lang} (its variants), as the loaded file spells them (else the server's):
+         *  in the server's order, then any of the file's the server doesn't list; when the server lists none of the
+         *  file's, the one in the language's usual script first ({@link #usual}), then the file's order. A language in
+         *  {@link #FIXED_ORDER} in that order instead. Empty: none. */
         public String[] variants(String lang) {
-            final String[] all = fileTags != null ? fileTags : tags;
-            final ArrayList<String> out = new ArrayList<>();
-            for (String t : all) {
-                if (base(t).equals(lang)) out.add(t);
-            }
-            final String u = usual(out);
-            if (u != null) {
-                out.remove(u);
-                out.add(0, u);
+            final ArrayList<String> out = listed(lang);
+            for (String[] order : FIXED_ORDER) {
+                if (!base(order[0]).equals(lang)) continue;
+                java.util.Collections.sort(out, (a, b) -> Integer.compare(indexOf(order, a), indexOf(order, b))); // stable
+                break;
             }
             return out.toArray(new String[0]);
+        }
+
+        private ArrayList<String> listed(String lang) {
+            final String[] server = tags, file = fileTags;
+            final ArrayList<String> out = new ArrayList<>();
+            for (String t : file != null ? file : server) {
+                if (base(t).equals(lang)) out.add(t);
+            }
+            if (file == null) return out; // the server's own, in its order
+            final ArrayList<String> ordered = new ArrayList<>(out.size());
+            for (String s : server) {
+                for (String t : out) { // BCP 47 codes: any case (the server may lower them)
+                    if (t.equalsIgnoreCase(s) && !ordered.contains(t)) ordered.add(t);
+                }
+            }
+            if (ordered.isEmpty()) {
+                final String u = usual(out);
+                if (u != null) {
+                    out.remove(u);
+                    out.add(0, u);
+                }
+                return out;
+            }
+            for (String t : out) {
+                if (!ordered.contains(t)) ordered.add(t);
+            }
+            return ordered;
         }
 
         /** {@code langs} ("uz,en") in the file's codes: each language as its chosen variant ({@link #variant}). */
@@ -153,6 +178,8 @@ public final class DictationAsr {
         // [ASR-VARIANTS] a model none of whose languages is its own best is skipped: another model has each of them, and
         // one in more or more concrete variants (version 2's en-ru-uz "uz", still listed, next to the Uzbek model's
         // "uz-Latn" / "uz-Latin-Russian" / "uz-Cyrl"; its en and ru are en-ru-uk's)
+        // — or one other model has all of its languages, as well, and more of them ("id", still listed or downloaded, next
+        // to "id-ms")
         for (boolean changed = true; changed; ) {
             changed = false;
             for (Model m : out) {
@@ -168,6 +195,13 @@ public final class DictationAsr {
                         break;
                     }
                     worse |= best > q;
+                }
+                // a model another one holds whole, and more ("id" next to "id-ms"): the larger one alone
+                for (Model o : out) {
+                    if (worse || o == m || o.langs.length <= m.langs.length) continue;
+                    boolean holds = true;
+                    for (String l : m.langs) holds &= quality(o, l) >= quality(m, l);
+                    if (holds) covered = worse = true;
                 }
                 if (covered && worse) {
                     out.remove(m);
@@ -228,6 +262,19 @@ public final class DictationAsr {
         return parts;
     }
 
+    /** Variants shown in this order whatever the server's (it sends each model's codes sorted, lowercased); the first is
+     *  the default. Codes not here go after them. */
+    private static final String[][] FIXED_ORDER = {
+        {"uz-Latn", "uz-Latin-Russian", "uz-Cyrl"}, // TODO: the server's order, once it keeps it
+    };
+
+    private static int indexOf(String[] order, String code) {
+        for (int i = 0; i < order.length; i++) {
+            if (order[i].equalsIgnoreCase(code)) return i;
+        }
+        return order.length;
+    }
+
     /** A code's base language: "uz-Latin-Russian" → "uz". */
     public static String base(String tag) {
         final int i = tag.indexOf('-');
@@ -253,11 +300,17 @@ public final class DictationAsr {
         return v[0];
     }
 
-    /** Of one language's codes, the one in its usual script with nothing more ("uz": Latin, CLDR's likely subtags →
-     *  "uz-Latn", not "uz-Latin-Russian"); null: none, or no way to tell. */
+    /** Of one language's codes, the plain one if the model has it ("hi" of "hi", "hi-Deva": the model's own default);
+     *  else the one in its usual script with nothing more ("uz": Latin, CLDR's likely subtags → "uz-Latn", not
+     *  "uz-Latin-Russian"); null: none, or no way to tell. */
     private static String usual(List<String> codes) {
-        if (codes.size() < 2 || android.os.Build.VERSION.SDK_INT < 24) return null;
-        final String script = android.icu.util.ULocale.addLikelySubtags(new android.icu.util.ULocale(base(codes.get(0)))).getScript();
+        if (codes.size() < 2) return null;
+        final String lang = base(codes.get(0));
+        for (String c : codes) {
+            if (c.equalsIgnoreCase(lang)) return c;
+        }
+        if (android.os.Build.VERSION.SDK_INT < 24) return null;
+        final String script = android.icu.util.ULocale.addLikelySubtags(new android.icu.util.ULocale(lang)).getScript();
         if (TextUtils.isEmpty(script)) return null;
         for (String c : codes) {
             final String[] p = c.split("-");
@@ -306,6 +359,16 @@ public final class DictationAsr {
         prefs().edit().putBoolean("asr_auto", on).apply();
     }
 
+    /** Betas, for debugging (the speech settings' "Show Detected Languages", off by default): a dictation shows
+     *  tinylid's last verdict — its top languages, how sure, and how much speech it heard — above its buttons. */
+    public static boolean isShowDetected() {
+        return (org.telegram.messenger.BuildVars.DEBUG_VERSION || org.telegram.messenger.BuildVars.isBetaApp()) && prefs().getBoolean("asr_show_detected", false);
+    }
+
+    public static void setShowDetected(boolean on) {
+        prefs().edit().putBoolean("asr_show_detected", on).apply();
+    }
+
     /** The server has speech models: without them none of the speech features (dictation, the voice recording's live
      *  transcript, call captions, local transcription, the speech settings) is shown. */
     public static boolean isSupported() {
@@ -339,33 +402,23 @@ public final class DictationAsr {
         return isAllowed(account) && DictationModels.hasModels();
     }
 
-    /** One setting for Premium (default off: the server transcribes), one without (default on), so buying or losing
-     *  Premium switches to the other's. */
-    private static String localTranscriptionKey(int account) {
-        return org.telegram.messenger.UserConfig.getInstance(account).isPremium() ? "asr_local_premium" : "asr_local_free";
-    }
-
+    /** Premium picks (default off: the server transcribes); without Premium it's always on the device (Cloud-based is
+     *  Premium's), so buying or losing Premium switches to the other's. */
     public static boolean isLocalTranscription(int account) {
-        return prefs().getBoolean(localTranscriptionKey(account), !org.telegram.messenger.UserConfig.getInstance(account).isPremium());
+        if (!org.telegram.messenger.UserConfig.getInstance(account).isPremium()) return true;
+        return prefs().getBoolean("asr_local_premium", false);
     }
 
     public static void setLocalTranscription(int account, boolean on) {
-        prefs().edit().putBoolean(localTranscriptionKey(account), on).apply();
-    }
-
-    public static boolean isGoogleFallback() {
-        return prefs().getBoolean("asr_google", false);
-    }
-
-    public static void setGoogleFallback(boolean on) {
-        prefs().edit().putBoolean("asr_google", on).apply();
+        if (!org.telegram.messenger.UserConfig.getInstance(account).isPremium()) return;
+        prefs().edit().putBoolean("asr_local_premium", on).apply();
     }
 
     /** Without Auto-Detect: the language is one dictation picks from (picked by hand — its model downloading if it
      *  isn't there yet —, or, none picked, a downloaded one). */
     public static boolean isLanguageEnabled(String lang) {
         final String set = prefs().getString("asr_langs", null);
-        return set == null ? isLanguageDownloaded(lang) : ("," + set + ",").contains("," + lang + ",");
+        return set == null ? isLanguageUserDownloaded(lang) : ("," + set + ",").contains("," + lang + ",");
     }
 
     /** Without Auto-Detect and with exactly one language picked: that language (nothing to detect); else null. */
@@ -454,10 +507,34 @@ public final class DictationAsr {
         return false;
     }
 
+    /** A language the user explicitly downloaded or selected (and whose model is on the device). */
+    public static boolean isLanguageUserDownloaded(String lang) {
+        return lang != null && isLanguageDownloaded(lang) && prefs().getBoolean("tinyasr_user_lang_" + lang, false);
+    }
+
+    /** Remembers that the user downloaded or selected {@code lang}. */
+    public static void markLanguageDownloaded(String lang) {
+        if (lang == null) return;
+        prefs().edit().putBoolean("tinyasr_user_lang_" + lang, true).apply();
+    }
+
     /** A model with the language is downloading; its progress (the furthest of them) in {@link #languageProgress}. */
     public static boolean isLanguageDownloading(String lang) {
         for (Model m : models()) {
             if (m.has(lang) && isDownloading(m)) return true;
+        }
+        return false;
+    }
+
+    /** A model with {@code lang} is downloading because the user requested {@code lang} specifically. */
+    public static boolean isLanguageUserDownloading(String lang) {
+        if (lang == null) return false;
+        for (Model m : models()) {
+            if (m.has(lang) && isDownloading(m)) {
+                synchronized (m.requestedLangs) {
+                    if (m.requestedLangs.contains(lang)) return true;
+                }
+            }
         }
         return false;
     }
@@ -470,9 +547,29 @@ public final class DictationAsr {
         return p;
     }
 
+    public static float userLanguageProgress(String lang) {
+        if (lang == null) return 0;
+        float p = 0;
+        for (Model m : models()) {
+            if (m.has(lang) && isDownloading(m)) {
+                synchronized (m.requestedLangs) {
+                    if (m.requestedLangs.contains(lang)) p = Math.max(p, m.progress);
+                }
+            }
+        }
+        return p;
+    }
+
     public static boolean anyDownloaded() {
         for (Model m : models()) {
             if (isDownloaded(m)) return true;
+        }
+        return false;
+    }
+
+    public static boolean anyManualDownloaded() {
+        for (Model m : models()) {
+            if (isDownloaded(m) && isManual(m)) return true;
         }
         return false;
     }
@@ -510,10 +607,41 @@ public final class DictationAsr {
         return !missing.isEmpty();
     }
 
-    /** From the settings: download {@code m} now. */
+    /** From the settings: download {@code m} now (along with Silero VAD and tinylid). */
     public static void download(Model m) {
-        if (m == null || isDownloaded(m)) return;
+        download(m, (String) null);
+    }
+
+    /** From the settings or language menu: download {@code m} for {@code lang} (tracking {@code lang} as user-downloaded). */
+    public static void download(Model m, String lang) {
+        if (m == null) return;
+        if (isDownloaded(m)) {
+            if (lang != null) {
+                markLanguageDownloaded(lang);
+                changed();
+            }
+            return;
+        }
+        prefs().edit().putBoolean("tinyasr_manual_" + m.name, true).apply();
+        if (lang != null) {
+            synchronized (m.requestedLangs) {
+                m.requestedLangs.add(lang);
+            }
+            if (m.downloading) {
+                changed();
+                return;
+            }
+        }
         download(m, false);
+        DictationLid.ensureManual(ApplicationLoader.applicationContext);
+    }
+
+    /** {@code m} was asked for by hand (Download in the settings, a language picked in a dictation's menu), not downloaded
+     *  by itself (a keyboard's language, tinylid's verdict on a voice message or in a call): only such a model gives a
+     *  dictation's Auto-Detect languages beyond the keyboard's; one that came by itself serves voice messages and
+     *  captions. One downloaded before this was remembered counts as come by itself. */
+    public static boolean isManual(Model m) {
+        return m != null && prefs().getBoolean("tinyasr_manual_" + m.name, false);
     }
 
     /** A downloaded model (or the VAD it runs with) has a newer file on the server, not downloaded by itself (off Wi-Fi
@@ -529,6 +657,7 @@ public final class DictationAsr {
     public static void update(Model m) {
         if (m == null || !isDownloaded(m)) return;
         download(m, true);
+        DictationLid.ensureManual(ApplicationLoader.applicationContext);
     }
 
     /** A downloaded model with the language has an update (see {@link #hasUpdate}); null: none. */
@@ -539,7 +668,7 @@ public final class DictationAsr {
         return null;
     }
 
-    /** Betas: removes the downloaded files (models in use are freed once nothing runs on them). */
+    /** Removes the downloaded files (models in use are freed once nothing runs on them). */
     public static void deleteAll() {
         for (Model m : models()) {
             synchronized (m) {
@@ -553,6 +682,9 @@ public final class DictationAsr {
                 }
                 m.loadStarted = false;
             }
+            synchronized (m.requestedLangs) {
+                m.requestedLangs.clear();
+            }
         }
         final File[] files = dir().listFiles();
         if (files != null) {
@@ -561,12 +693,12 @@ public final class DictationAsr {
         DictationLid.delete(ApplicationLoader.applicationContext);
         final SharedPreferences.Editor e = prefs().edit();
         for (String key : prefs().getAll().keySet()) {
-            if (key.startsWith("tinyasr_etag_") || key.startsWith("tinyasr_checked_")) e.remove(key);
+            if (key.startsWith("tinyasr_etag_") || key.startsWith("tinyasr_checked_") || key.startsWith("tinyasr_manual_") || key.startsWith("tinyasr_user_lang_")) e.remove(key);
         }
         e.apply();
         DictationModels.forgetAll();
         rebuildModels(); // the ones only the files kept go
-        Log.d(TAG, "tinyasr: models, VAD and tinylid deleted");
+        FileLog.d("Dictation: tinyasr: models, VAD and tinylid deleted");
         changed();
     }
 
@@ -603,10 +735,9 @@ public final class DictationAsr {
 
     /**
      * Dictation: with Auto-Detect, the candidates' languages (app, keyboard, device…) of the model of the first one tinyasr
-     * knows; without it, the languages switched on in the settings. Null: the system's speech service — only with
-     * {@code allowFallback} and "Fallback to Google" on, when the first candidate is a language tinyasr doesn't know.
+     * knows; without it, the languages switched on in the settings. Null: the server's model list isn't known yet.
      */
-    public static Route route(List<String> candidates, boolean allowFallback) {
+    public static Route route(List<String> candidates) {
         final ArrayList<String> cand = new ArrayList<>();
         if (candidates != null) {
             for (String c : candidates) {
@@ -630,7 +761,6 @@ public final class DictationAsr {
                 return route(first, enabled, cand);
             }
         }
-        if (allowFallback && isGoogleFallback() && (cand.isEmpty() || !supported(cand.get(0)))) return null;
         for (String c : cand) {
             if (supported(c)) return route(c, cand, cand);
         }
@@ -639,13 +769,17 @@ public final class DictationAsr {
             DictationModels.refresh(); // none known yet: maybe next time
             return null;
         }
-        Model m = all[0];
+        Model m = null;
         for (Model d : all) {
-            if (isDownloaded(d)) {
+            if (isDownloaded(d) && isManual(d)) { // one asked for by hand before one that came by itself
                 m = d;
                 break;
             }
         }
+        for (Model d : all) {
+            if (m == null && isDownloaded(d)) m = d;
+        }
+        if (m == null) m = all[0];
         return new Route(m, TextUtils.join(",", m.langs), cand);
     }
 
@@ -677,14 +811,20 @@ public final class DictationAsr {
     /**
      * The model tinylid's language {@code lang} would be recognized with, from {@code base} on: {@code base}'s if it has it,
      * else a downloaded one with it (Auto-Detect uses any downloaded language, not only the candidates), else — for one of
-     * the candidates (app, keyboard…), or with {@code fetch} (tinylid is sure of it) — the one to download. Null: no
-     * model, or one that isn't downloaded for a language nobody asked for, or one {@link #allowed} rules out.
+     * the candidates (app, keyboard…), or with {@code fetch} (tinylid is sure of it; never in a dictation: there only the
+     * keyboard's languages and the models already downloaded) — the one to download. Null: no model, or one that isn't
+     * downloaded for a language nobody asked for, or one {@link #allowed} rules out.
+     * A dictation (not {@code file}, no {@code fetch}) takes a downloaded model only if it was downloaded by hand (see
+     * isManual), or for a candidate, or for a language switched on in the settings: one that came by itself (for a
+     * voice message, a call's captions) doesn't add its languages to the user's own speech.
      */
     private static Model modelFor(String lang, Route base, boolean file, boolean fetch) {
         final List<String> cand = file ? null : base.candidates; // a voice message: not the keyboard's, no sibling rule
         if (base.model.has(lang) && allowed(lang, base.model, cand)) return base.model;
+        final boolean dictation = !file && !fetch;
+        final boolean asked = !dictation || cand != null && cand.contains(lang) || !isAutoDetect() && isLanguageEnabled(lang);
         for (Model c : models()) {
-            if (c.has(lang) && isDownloaded(c) && allowed(lang, c, cand)) return c;
+            if (c.has(lang) && isDownloaded(c) && (asked || isManual(c)) && allowed(lang, c, cand)) return c;
         }
         final Model m = modelOf(lang);
         if (m == null) return null;
@@ -706,9 +846,40 @@ public final class DictationAsr {
         return true;
     }
 
-    /** tinylid's sure language {@code lang}: its route from {@code base} on (see modelFor), or null to stay. */
+    /** A dictation, tinylid's sure language {@code lang}: its route from {@code base} on (see modelFor) — a candidate's
+     *  model or a downloaded one, never one to download for a language the keyboard doesn't have — or null to stay. */
     public static Route routeFor(String lang, Route base) {
+        final Model m = modelFor(lang, base, false, false);
+        return m == null ? null : new Route(m, lang, base.candidates);
+    }
+
+    /** Call captions (someone else's speech), tinylid's sure language {@code lang}: as {@link #routeFor}, but a model
+     *  that isn't downloaded may be (whenReady: with auto-download on). */
+    public static Route routeForCaptions(String lang, Route base) {
         return routeFor(lang, base, false);
+    }
+
+    /** All base languages supported by any server model (for tinylid when no model is downloaded yet). */
+    public static String allSupportedLidLanguages() {
+        final String[] all = languages();
+        return all.length == 0 ? null : TextUtils.join(",", all);
+    }
+
+    /**
+     * The languages tinylid picks among in a dictation on {@code base} (for DictationLid.predict): the candidates (app,
+     * keyboard…) and those of {@code lidLangs} with a route from here (see modelFor): the route's model's and the
+     * downloaded models' — not a language whose model would have to be downloaded. The rest gives its probability to
+     * its closest one of these (uk heard on an en, ru keyboard: ru), else to "other".
+     */
+    public static String lidLanguages(String[] lidLangs, Route base) {
+        final java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        if (base.candidates != null) out.addAll(base.candidates);
+        if (lidLangs != null) {
+            for (String l : lidLangs) {
+                if (!out.contains(l) && modelFor(l, base, false, false) != null) out.add(l);
+            }
+        }
+        return TextUtils.join(",", out);
     }
 
     private static Route routeFor(String lang, Route base, boolean file) {
@@ -775,11 +946,16 @@ public final class DictationAsr {
 
     /** {@code ready} once {@code m} is loaded (at once if it is), downloading it first when it is missing. */
     public static void whenReady(Model m, Ready ready) {
+        whenReady(m, false, ready);
+    }
+
+    /** {@link #whenReady}; {@code force}: the user asked for it — a missing model downloads on any network. */
+    public static void whenReady(Model m, boolean force, Ready ready) {
         if (m.handle != 0) {
             ready.done(true);
             return;
         }
-        if (!isDownloaded(m) && !DictationModels.canAutoDownload()) { // auto-download off: not by itself
+        if (!isDownloaded(m) && !force && !DictationModels.canAutoDownload()) { // auto-download off: not by itself
             ready.done(false);
             return;
         }
@@ -813,7 +989,7 @@ public final class DictationAsr {
         try {
             final long h = nativeLoad(asr.getAbsolutePath(), vad.getAbsolutePath());
             if (h == 0) {
-                Log.e(TAG, "tinyasr: " + m.name + " rejected (" + asr.length() + " + " + vad.length() + " bytes)");
+                FileLog.e("Dictation: tinyasr: " + m.name + " rejected (" + asr.length() + " + " + vad.length() + " bytes)");
                 // corrupt or from an incompatible version: downloaded again next time
                 asr.delete();
                 DictationModels.forget(asr);
@@ -836,10 +1012,10 @@ public final class DictationAsr {
                     }
                 }
             }
-            Log.d(TAG, "tinyasr: " + m.name + " loaded in " + (SystemClock.elapsedRealtime() - t0) + " ms");
+            FileLog.d("Dictation: tinyasr: " + m.name + " loaded in " + (SystemClock.elapsedRealtime() - t0) + " ms");
             notifyReady(m, true);
         } catch (Throwable e) {
-            Log.e(TAG, "tinyasr: load failed", e); // no native part on this build
+            FileLog.e("Dictation: tinyasr: load failed", e); // no native part on this build
             m.loadStarted = false;
             notifyReady(m, false);
         }
@@ -874,10 +1050,17 @@ public final class DictationAsr {
             }
             m.downloading = false;
             if (ok) prefs().edit().putLong("tinyasr_checked_" + m.name, System.currentTimeMillis()).apply();
-            if (isDownloaded(m) && (changed || m.handle == 0)) {
+            final boolean nowDownloaded = isDownloaded(m);
+            synchronized (m.requestedLangs) {
+                if (nowDownloaded) {
+                    for (String l : m.requestedLangs) markLanguageDownloaded(l);
+                }
+                m.requestedLangs.clear();
+            }
+            if (nowDownloaded && (changed || m.handle == 0)) {
                 m.loadStarted = true;
                 executor.execute(() -> load(m));
-            } else if (!isDownloaded(m)) {
+            } else if (!nowDownloaded) {
                 notifyReady(m, false);
             }
             changed();
@@ -887,7 +1070,7 @@ public final class DictationAsr {
     /** @return 1 downloaded, 0 up to date, -1 failed. A model's progress goes to {@code m}. */
     private static int downloadFile(String file, TLRPC.TL_transcriptionModel entry, Model m, boolean update) {
         final File f = new File(dir(), file);
-        if (entry == null && !f.exists()) Log.d(TAG, "tinyasr: " + file + " isn't on the server");
+        if (entry == null && !f.exists()) FileLog.d("Dictation: tinyasr: " + file + " isn't on the server");
         final long[] lastNotify = {0};
         try {
             return DictationModels.download(entry, f, update, (read, total) -> {
@@ -932,6 +1115,18 @@ public final class DictationAsr {
             void onText(String committed, String partial, boolean join, int openLen);
         }
 
+        public static final class Snapshot {
+            public final String text;
+            public final int[] timings;
+            public final int pos;
+
+            Snapshot(String text, int[] timings, int pos) {
+                this.text = text;
+                this.timings = timings;
+                this.pos = pos;
+            }
+        }
+
         private static final int BYTES_PER_MS = DictationAudio.SAMPLE_RATE * 2 / 1000;
         private static final int MAX_PUSH = 320 * BYTES_PER_MS; // a replay goes in pieces, so the text keeps coming
 
@@ -943,6 +1138,8 @@ public final class DictationAsr {
         // [VOICE-FIELD] the committed words' timings (4 ints a word, see appendWords), for the voice field's trim
         private final ArrayList<Integer> commitTimes = new ArrayList<>();
         private volatile int[] uiTimes;
+        private Snapshot uiSnapshot;
+        private int timeOffsetMs;
         private String partial = "";
         private int partialOpen; // [DICT-DRAFT] chars of partial from the second pass
         private boolean partialJoin;
@@ -952,10 +1149,27 @@ public final class DictationAsr {
         private Runnable finished;
 
         public Session(DictationAudio audio, Route route, Listener listener) {
+            this(audio, route, null, listener);
+        }
+
+        public Session(DictationAudio audio, Route route, Snapshot restore, Listener listener) {
             this.audio = audio;
             this.model = route.model;
             this.langs = route.langs;
             this.listener = listener;
+            if (restore != null && !TextUtils.isEmpty(restore.text)) {
+                committed.append(restore.text);
+                if (restore.timings != null) {
+                    for (int t : restore.timings) commitTimes.add(t);
+                }
+                uiTimes = restore.timings;
+                uiSnapshot = restore;
+                readPos = restore.pos;
+            }
+        }
+
+        public Snapshot snapshot() {
+            return uiSnapshot;
         }
 
         public void start(int from) {
@@ -988,6 +1202,8 @@ public final class DictationAsr {
         }
 
         private void run(int from) {
+            timeOffsetMs = from / BYTES_PER_MS;
+            if (committed.length() > 0) post(null);
             final long m = acquire(model);
             if (m == 0) {
                 post(finished);
@@ -1001,8 +1217,8 @@ public final class DictationAsr {
             }
             final String codes = model.codes(langs); // the file's own codes: "uz" → the variant picked ("uz-Cyrl")
             final String start = codes.split(",")[0];
-            final long s = nativeSessionNew(m, codes, start, beam());
-            Log.d(TAG, "tinyasr: session " + model.name + " in " + codes + " (from " + start + "), audio from " + (from / BYTES_PER_MS) + " ms");
+            final long s = nativeSessionNew(m, codes, start, beam(), !isHighPerformance());
+            FileLog.d("Dictation: tinyasr: session " + model.name + " in " + codes + " (from " + start + "), audio from " + (from / BYTES_PER_MS) + " ms");
             int pos = from;
             long busy = 0;
             final long t0 = SystemClock.elapsedRealtime();
@@ -1014,15 +1230,16 @@ public final class DictationAsr {
                         final int n = Math.min(MAX_PUSH, (size - pos) & ~1);
                         final byte[] pcm = audio.copy(pos, pos + n);
                         final long p0 = SystemClock.elapsedRealtime();
-                        handle(nativeSessionPush(s, pcm, 0, pcm.length));
+                        final String events = nativeSessionPush(s, pcm, 0, pcm.length);
                         busy += SystemClock.elapsedRealtime() - p0;
                         pos += n;
                         readPos = pos;
+                        handle(events);
                         continue;
                     }
                     if (stop) {
                         handle(nativeSessionFinish(s));
-                        Log.d(TAG, "tinyasr: finished, " + ((pos - from) / BYTES_PER_MS) + " ms of audio, " + busy + " ms busy, "
+                        FileLog.d("Dictation: tinyasr: finished, " + ((pos - from) / BYTES_PER_MS) + " ms of audio, " + busy + " ms busy, "
                             + (SystemClock.elapsedRealtime() - t0) + " ms in all");
                         break;
                     }
@@ -1030,6 +1247,10 @@ public final class DictationAsr {
                 }
             } catch (InterruptedException ignore) {
             } finally {
+                if (cancelled) {
+                    FileLog.d("Dictation: tinyasr: cancelled, " + ((pos - from) / BYTES_PER_MS) + " ms of audio, " + busy + " ms busy, "
+                        + (SystemClock.elapsedRealtime() - t0) + " ms in all");
+                }
                 nativeSessionFree(s);
                 release(model);
             }
@@ -1040,6 +1261,14 @@ public final class DictationAsr {
             final long t0 = SystemClock.elapsedRealtime();
             final byte[] pcm16 = audio.copy(from, audio.size());
             readPos = from + pcm16.length;
+            if (pcm16.length < 2) {
+                release(model);
+                try {
+                    while (!stopping && !cancelled) Thread.sleep(10);
+                } catch (InterruptedException ignore) {}
+                post(finished);
+                return;
+            }
             final float[] pcm = new float[pcm16.length / 2];
             for (int i = 0; i < pcm.length; i++) pcm[i] = (short) ((pcm16[2 * i] & 0xff) | (pcm16[2 * i + 1] << 8)) / 32768f;
             final long f = nativeFileNew(m, pcm, model.codes(langs), beam());
@@ -1050,11 +1279,11 @@ public final class DictationAsr {
                     try {
                         appendWords(committed, new JSONArray(piece), null);
                     } catch (Exception e) {
-                        Log.e(TAG, "tinyasr: words " + piece, e);
+                        FileLog.e("Dictation: tinyasr: unreadable words (" + (piece != null ? piece.length() : 0) + " chars): " + e.getClass().getSimpleName());
                     }
                     post(null);
                 }
-                Log.d(TAG, "tinyasr: file pass in " + langs + ", " + (pcm.length / 16) + " ms of audio in " + (SystemClock.elapsedRealtime() - t0) + " ms");
+                FileLog.d("Dictation: tinyasr: file pass in " + langs + ", " + (pcm.length / 16) + " ms of audio in " + (SystemClock.elapsedRealtime() - t0) + " ms");
             } finally {
                 if (f != 0) nativeFileFree(f);
                 release(model);
@@ -1069,11 +1298,16 @@ public final class DictationAsr {
             final String c = committed.toString(), p = partial;
             final boolean j = partialJoin;
             final int o = partialOpen;
+            final int snapPos = Math.max(0, readPos);
+            final String snapText = concat(c, p, j);
             final int[] tm = new int[commitTimes.size()];
             for (int k = 0; k < tm.length; k++) tm[k] = commitTimes.get(k);
             AndroidUtilities.runOnUIThread(() -> {
                 if (cancelled) return;
                 uiTimes = tm;
+                if (snapPos > 0 && !snapText.isEmpty()) {
+                    uiSnapshot = new Snapshot(snapText, tm, snapPos);
+                }
                 listener.onText(c, p, j, o);
                 if (done != null) done.run();
             });
@@ -1088,7 +1322,7 @@ public final class DictationAsr {
                     final JSONObject e = events.getJSONObject(i);
                     switch (e.optString("type")) {
                         case "commit":
-                            appendWords(committed, e.optJSONArray("words"), commitTimes);
+                            appendWords(committed, e.optJSONArray("words"), commitTimes, timeOffsetMs);
                             changed = true;
                             break;
                         case "partial": {
@@ -1103,14 +1337,14 @@ public final class DictationAsr {
                         }
                         case "language": {
                             final String lang = e.optString("lang");
-                            Log.d(TAG, "tinyasr: language → " + lang);
+                            FileLog.d("Dictation: tinyasr: language → " + lang);
                             if (!TextUtils.isEmpty(lang)) heardLanguage = base(lang); // the file's code → the language
                             break;
                         }
                     }
                 }
             } catch (Exception e) {
-                Log.e(TAG, "tinyasr: unreadable events (" + (json != null ? json.length() : 0) + " chars)", e);
+                FileLog.e("Dictation: tinyasr: unreadable events (" + (json != null ? json.length() : 0) + " chars): " + e.getClass().getSimpleName());
             }
             if (changed) post(null);
         }
@@ -1145,7 +1379,7 @@ public final class DictationAsr {
             if (m == 0) return null;
             final Stream s = new Stream(route, listener);
             final String codes = route.model.codes(route.langs);
-            s.session = nativeSessionNew(m, codes, codes.split(",")[0], beam());
+            s.session = nativeSessionNew(m, codes, codes.split(",")[0], beam(), !isHighPerformance());
             if (s.session == 0) {
                 release(route.model);
                 return null;
@@ -1211,7 +1445,7 @@ public final class DictationAsr {
                     }
                 }
             } catch (Exception e) {
-                Log.e(TAG, "tinyasr: unreadable events (" + (json != null ? json.length() : 0) + " chars)", e);
+                FileLog.e("Dictation: tinyasr: unreadable events (" + (json != null ? json.length() : 0) + " chars): " + e.getClass().getSimpleName());
             }
             if (changed) listener.onText(committed.toString(), partial, partialJoin);
             endPending = ended && !partial.isEmpty();
@@ -1237,6 +1471,10 @@ public final class DictationAsr {
     /** Appends the words, space-separated (none before a word with "join": a Khmer syllable); with {@code timings}: char
      *  start, char end, start ms, end ms of each. */
     private static void appendWords(StringBuilder out, JSONArray words, ArrayList<Integer> timings) {
+        appendWords(out, words, timings, 0);
+    }
+
+    private static void appendWords(StringBuilder out, JSONArray words, ArrayList<Integer> timings, int timeOffsetMs) {
         if (words == null) return;
         for (int i = 0; i < words.length(); i++) {
             final JSONObject w = words.optJSONObject(i);
@@ -1246,8 +1484,8 @@ public final class DictationAsr {
             if (timings != null) {
                 timings.add(out.length());
                 timings.add(out.length() + text.length());
-                timings.add(Math.round((float) w.optDouble("start") * 1000));
-                timings.add(Math.round((float) w.optDouble("end") * 1000));
+                timings.add(timeOffsetMs + Math.round((float) w.optDouble("start") * 1000));
+                timings.add(timeOffsetMs + Math.round((float) w.optDouble("end") * 1000));
             }
             out.append(text);
         }
@@ -1264,6 +1502,22 @@ public final class DictationAsr {
         default void onModelMissing() {
             onText(null, null, true);
         }
+
+        /** {@link #onModelMissing} with the detected language code (e.g. "ru"), so settings can highlight its row. */
+        default void onModelMissing(String language) {
+            onModelMissing();
+        }
+
+        /** On the main thread: not transcribed here — tinylid heard a language it doesn't know ("other") or one no
+         *  tinyasr model has; in the model's languages the text would be nonsense. */
+        default void onUnknownLanguage() {
+            onText(null, null, true);
+        }
+
+        /** On the main thread: the model {@code language} is recognized with isn't here and is downloading now (with
+         *  what it needs beside it: the VAD) — {@code read} / {@code total} bytes; {@code downloading} false: it's no
+         *  longer waited for (downloaded and loading, failed, or the transcription cancelled). */
+        default void onDownload(String language, boolean downloading, long read, long total) {}
     }
 
     /** {@code m} can't be had now: not loaded, not on the device, and auto-download is off for this network —
@@ -1273,18 +1527,48 @@ public final class DictationAsr {
     }
 
     /**
-     * An .ogg (Opus) voice message → its text, piece by piece; returns a cancel. tinylid hears the message's first 30 s
+     * A voice message (.ogg, Opus) or a round video message (.mp4) → its text, piece by piece; returns a cancel. tinylid hears the message's first 30 s
      * of speech and picks the language (unsure: the languages it considers likely, tinyasr chooses) — whatever the
      * languages picked in the settings (those are the user's own; a message may be in another, its model downloading);
-     * without a verdict, {@code route}.
+     * without a verdict (no tinylid here, too little speech), {@code route}. A language tinylid doesn't know, or one no
+     * model has, isn't transcribed: {@link FileListener#onUnknownLanguage}.
      */
-    /** {@link #nativeDecode}, null on an OutOfMemoryError (a long message): this transcription fails, not the app. */
+    /** The file → 16 kHz mono: an .ogg (Opus) voice message through {@link #nativeDecode}, anything else (a round video
+     *  message's .mp4) through the platform's decoder; null on an OutOfMemoryError (a long message): this transcription
+     *  fails, not the app. */
     private static float[] decodeSafely(String path) {
         try {
-            return nativeDecode(path);
+            final File f = new File(path);
+            if (isOgg(path)) {
+                final int[] err = new int[3];
+                final float[] pcm = nativeDecode(path, err);
+                if (pcm == null) {
+                    FileLog.d("Dictation: tinyasr: nativeDecode failed err=" + err[0] + " errno=" + err[1] + " read=" + err[2] + " len=" + f.length());
+                }
+                return pcm;
+            }
+            final float[] pcm = org.telegram.ui.Stories.recorder.StoryCaptions.decodeAudio(f);
+            if (pcm == null) {
+                FileLog.d("Dictation: tinyasr: decodeAudio returned null (not ogg, exists=" + f.exists() + " canRead=" + f.canRead() + " len=" + f.length() + ")");
+            }
+            return pcm;
         } catch (Throwable e) {
-            Log.e(TAG, "tinyasr: decode failed", e);
+            FileLog.e("Dictation: tinyasr: decode failed", e);
             return null;
+        }
+    }
+
+    /** The file starts as an Ogg stream does ("OggS"). */
+    private static boolean isOgg(String path) {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(path)) {
+            final byte[] b = new byte[4];
+            final int n = in.read(b);
+            if (n == 4 && b[0] == 'O' && b[1] == 'g' && b[2] == 'g' && b[3] == 'S') return true;
+            FileLog.d("Dictation: tinyasr: isOgg=false read=" + n + " magic=" + String.format(Locale.US, "%02x%02x%02x%02x", b[0] & 0xff, b[1] & 0xff, b[2] & 0xff, b[3] & 0xff));
+            return false;
+        } catch (java.io.IOException e) {
+            FileLog.d("Dictation: tinyasr: isOgg io error: " + e);
+            return false;
         }
     }
 
@@ -1294,7 +1578,7 @@ public final class DictationAsr {
         new Thread(() -> {
             final float[] pcm = decodeSafely(path);
             if (pcm == null) {
-                Log.d(TAG, "tinyasr: can't decode " + path);
+                FileLog.d("Dictation: tinyasr: can't decode " + path);
                 AndroidUtilities.runOnUIThread(() -> {
                     if (!cancelled[0]) listener.onText(null, null, true);
                 });
@@ -1303,10 +1587,39 @@ public final class DictationAsr {
             final Route r = !cancelled[0] ? detectRoute(pcm, route) : route;
             AndroidUtilities.runOnUIThread(() -> {
                 if (cancelled[0]) return;
+                if (r == null) {
+                    listener.onUnknownLanguage();
+                    return;
+                }
+                // the model tinylid picked may not be here yet: its download shows (else nothing would for minutes)
+                final Runnable[] progress = {null};
+                if (!isLoaded(r.model) && !isDownloaded(r.model) && !needsManualDownload(r.model)) {
+                    final String language = DictationController.languageName(r.first());
+                    final long[] bytes = new long[2];
+                    progress[0] = () -> {
+                        if (progress[0] == null) return;
+                        if (cancelled[0] || !isDownloading(r.model)) {
+                            if (cancelled[0] || isDownloaded(r.model)) { // loading it now (a moment), or not wanted
+                                removeListener(progress[0]);
+                                progress[0] = null;
+                                listener.onDownload(language, false, 0, 0);
+                            }
+                            return;
+                        }
+                        missingProgress(bytes);
+                        listener.onDownload(language, true, bytes[0], bytes[1]);
+                    };
+                    addListener(progress[0]);
+                }
                 whenReady(r.model, ok -> {
+                    if (progress[0] != null) {
+                        removeListener(progress[0]);
+                        progress[0] = null;
+                        listener.onDownload(null, false, 0, 0);
+                    }
                     if (cancelled[0]) return;
                     if (!ok) {
-                        if (needsManualDownload(r.model)) listener.onModelMissing(); // tinylid may have picked a model that isn't here
+                        if (needsManualDownload(r.model)) listener.onModelMissing(r.first()); // tinylid may have picked a model that isn't here
                         else listener.onText(null, null, true);
                         return;
                     }
@@ -1314,7 +1627,7 @@ public final class DictationAsr {
                         try {
                             transcribe(pcm, r, listener, cancelled);
                         } catch (Throwable e) {
-                            Log.e(TAG, "tinyasr: transcription failed", e);
+                            FileLog.e("Dictation: tinyasr: transcription failed", e);
                             AndroidUtilities.runOnUIThread(() -> {
                                 if (!cancelled[0]) listener.onText(null, null, true);
                             });
@@ -1326,10 +1639,51 @@ public final class DictationAsr {
         return () -> cancelled[0] = true;
     }
 
+    // ---------------------------------------------------------------- decoded audio (story captions)
+
+    /**
+     * On a background thread: the route for the speech in {@code pcm} (16 kHz mono), by tinylid's verdict alone. Null:
+     * no verdict (no tinylid here, too little speech), or a language no model has.
+     */
+    public static Route detectRoute(float[] pcm) {
+        DictationLid.ensureForFile(ApplicationLoader.applicationContext);
+        final Route base = route(null);
+        if (base == null || pcm == null || pcm.length == 0) return null;
+        final Route r = detectRoute(pcm, base);
+        return r == base ? null : r; // base: nothing heard, not a verdict
+    }
+
+    /**
+     * {@code pcm} (16 kHz mono) → its text with word timings, piece by piece, on {@code route}; returns a cancel. The
+     * user asked for it: a missing model downloads on any network ({@link #isDownloading}, {@link #progress}).
+     */
+    public static Runnable transcribe(float[] pcm, Route route, FileListener listener) {
+        final boolean[] cancelled = {false};
+        whenReady(route.model, true, ok -> {
+            if (cancelled[0]) return;
+            if (!ok) {
+                listener.onText(null, null, true);
+                return;
+            }
+            new Thread(() -> {
+                try {
+                    transcribe(pcm, route, listener, cancelled);
+                } catch (Throwable e) {
+                    FileLog.e("Dictation: tinyasr: transcription failed", e);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!cancelled[0]) listener.onText(null, null, true);
+                    });
+                }
+            }, "DictationAsrFile").start();
+        });
+        return () -> cancelled[0] = true;
+    }
+
     private static final int LID_FILE_SECONDS = 90; // audio tinylid's speech (first 30 s of it) is looked for in
     private static final long LID_WAIT_MS = 30000; // tinylid not there yet: how long a voice message waits for it
 
-    /** On a background thread: the route tinylid's verdict on the file gives, else {@code fallback}. */
+    /** On a background thread: the route tinylid's verdict on the file gives; without a verdict, {@code fallback}; null
+     *  when the verdict is a language nothing here can recognize ("other", or one no model has). */
     private static Route detectRoute(float[] pcm, Route fallback) {
         final int n = Math.min(pcm.length, LID_FILE_SECONDS * 16000);
         final byte[] pcm16 = new byte[n * 2];
@@ -1345,13 +1699,14 @@ public final class DictationAsr {
         final DictationLid.Verdict v = DictationLid.verdict(probs, .6f);
         Route r = null;
         if (v != null && v.sure) {
-            r = routeFor(v.lang, fallback, true); // null: a language no model here knows → the candidates' route
-        } else if (v != null) {
-            r = routeAmong(DictationLid.languages(), probs, fallback, true);
+            r = routeFor(v.lang, fallback, true); // null: a language no model knows
+        } else if (v != null && !("other".equals(v.lang) && v.p >= .6f)) {
+            r = routeAmong(DictationLid.languages(), probs, fallback, true); // null: none of the likely ones has a model
         }
-        Log.d(TAG, "tinylid: file, " + speechMs[0] + " ms speech in " + (SystemClock.elapsedRealtime() - t0) + " ms: " + v
-            + " → " + (r != null ? r : fallback));
-        return r != null ? r : fallback;
+        if (r == null && (v == null || "nospeech".equals(v.lang))) r = fallback; // no verdict, or nothing said (older models)
+        FileLog.d("Dictation: tinylid: file, " + speechMs[0] + " ms speech in " + (SystemClock.elapsedRealtime() - t0) + " ms: " + v
+            + " → " + (r != null ? r : "unknown language"));
+        return r;
     }
 
     private static void transcribe(float[] pcm, Route route, FileListener listener, boolean[] cancelled) {
@@ -1362,7 +1717,7 @@ public final class DictationAsr {
         final long f = m == 0 ? 0 : nativeFileNew(m, pcm, model.codes(route.langs), beam());
         if (f == 0) {
             if (m != 0) release(model);
-            Log.d(TAG, "tinyasr: can't transcribe");
+            FileLog.d("Dictation: tinyasr: can't transcribe");
             AndroidUtilities.runOnUIThread(() -> {
                 if (!cancelled[0]) listener.onText(null, null, true);
             });
@@ -1376,11 +1731,11 @@ public final class DictationAsr {
                 try {
                     appendWords(text, new JSONArray(piece), timings);
                 } catch (Exception e) {
-                    Log.e(TAG, "tinyasr: words " + piece, e);
+                    FileLog.e("Dictation: tinyasr: unreadable words (" + (piece != null ? piece.length() : 0) + " chars): " + e.getClass().getSimpleName());
                 }
                 post(listener, cancelled, text.toString(), timings, false);
             }
-            Log.d(TAG, "tinyasr: file " + route + " in " + nativeFileLang(f) + ", " + text.length() + " chars in " + (SystemClock.elapsedRealtime() - t0) + " ms");
+            FileLog.d("Dictation: tinyasr: file " + route + " in " + nativeFileLang(f) + ", " + text.length() + " chars in " + (SystemClock.elapsedRealtime() - t0) + " ms");
         } finally {
             nativeFileFree(f);
             release(model);
@@ -1396,10 +1751,15 @@ public final class DictationAsr {
         });
     }
 
-    /** The beam width of tinyasr's full-context passes (the streaming text is always greedy): 2 on low-end devices, 4 (the
-     *  library's default) elsewhere. */
+    /** True on high-end devices where multi-language re-decodes, wider beam, and full replays from 0 ms are affordable. */
+    public static boolean isHighPerformance() {
+        return SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH;
+    }
+
+    /** The beam width of tinyasr's full-context passes (the streaming text is always greedy): 4 (the library's default)
+     *  on high-end devices, 2 on low/average devices. */
     static int beam() {
-        return SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW ? 2 : 4;
+        return isHighPerformance() ? 4 : 2;
     }
 
     private static int version;
@@ -1430,11 +1790,11 @@ public final class DictationAsr {
     private static native int nativeVersion();
     /** The loaded models' language codes (tinyasr 3: the file names them), in its order. */
     private static native String[] nativeLangs(long models);
-    private static native long nativeSessionNew(long models, String langs, String startLang, int beam);
+    private static native long nativeSessionNew(long models, String langs, String startLang, int beam, boolean lowCpu);
     private static native String nativeSessionPush(long session, byte[] pcm, int offset, int length);
     private static native String nativeSessionFinish(long session);
     private static native void nativeSessionFree(long session);
-    private static native float[] nativeDecode(String oggPath);
+    private static native float[] nativeDecode(String oggPath, int[] err);
     private static native long nativeFileNew(long models, float[] pcm, String langs, int beam);
     private static native String nativeFileNext(long file);
     private static native String nativeFileLang(long file);

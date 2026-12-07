@@ -43,7 +43,6 @@ import java.util.function.Consumer;
  * dialogs, and manage which channels are shown in or hidden from the feed.
  */
 public class FeedChannelsActivity extends BasePreferencesActivity implements NotificationCenter.NotificationCenterDelegate {
-    private static final int ID_BOTTOM_TAB = 1073741822;
     private static final int ID_UNREAD_COUNTER = 1073741820;
     private static final int ID_INCLUDE_ARCHIVED = 1073741823;
     private static final int ID_WIDE_POSTS = 1073741821;
@@ -215,11 +214,10 @@ public class FeedChannelsActivity extends BasePreferencesActivity implements Not
         boolean queryEmpty = TextUtils.isEmpty(this.query);
         if (queryEmpty) {
             items.add(UItem.asHeader(LocaleController.getString(R.string.General)));
-            items.add(UItem.asCheck(ID_BOTTOM_TAB, LocaleController.getString(R.string.FeedBottomTab), LocaleController.getString(R.string.FeedBottomTabInfo), true).setChecked(ExteraConfig.getShowFeedTab()));
             items.add(UItem.asCheck(ID_UNREAD_COUNTER, LocaleController.getString(R.string.FeedUnreadCounter)).setChecked(ExteraConfig.getShowFeedUnreadCounter()));
+            items.add(UItem.asCheck(ID_WIDE_POSTS, LocaleController.getString(R.string.WidePostsInFeed)).setChecked(NaConfig.INSTANCE.getWidePostsInFeed().Bool()));
             items.add(UItem.asCheck(ID_INCLUDE_ARCHIVED, LocaleController.getString(R.string.FeedIncludeArchived)).setChecked(feedConfig.getIncludeArchived()));
             items.add(UItem.asShadow(LocaleController.getString(R.string.FeedIncludeArchivedInfo)));
-            items.add(UItem.asCheck(ID_WIDE_POSTS, LocaleController.getString(R.string.WidePostsInFeed)).setChecked(NaConfig.INSTANCE.getWidePostsInFeed().Bool()));
         }
         ArrayList<UItem> shown = new ArrayList<>();
         ArrayList<UItem> hidden = new ArrayList<>();
@@ -252,42 +250,32 @@ public class FeedChannelsActivity extends BasePreferencesActivity implements Not
         Object object = item.object;
         if (object instanceof TLRPC.Chat) {
             final TLRPC.Chat chat = (TLRPC.Chat) object;
-            toggleBooleanSettingAndRefresh(item, value -> FeedConfig.getInstance(FeedChannelsActivity.this.currentAccount).setExcluded(-chat.id, !value));
+            toggleBooleanSetting(item, view, value -> FeedConfig.getInstance(currentAccount).setExcluded(-chat.id, !value));
+            listView.adapter.update(true);
             return;
         }
         int id = item.id;
-        if (id == ID_BOTTOM_TAB) {
-            ExteraConfig.setShowFeedTab(!ExteraConfig.getShowFeedTab());
-            UniversalRecyclerView recyclerView = this.listView;
-            if (recyclerView != null) {
-                recyclerView.adapter.update(true);
-            }
-            NotificationCenter.getInstance(this.currentAccount).postNotificationNameOnUIThread(NotificationCenter.feedTabVisibleToggled);
-        } else if (id == ID_UNREAD_COUNTER) {
-            toggleBooleanSettingAndRefresh(item, value -> {
-                ExteraConfig.setShowFeedUnreadCounter(value);
-                NotificationCenter.getInstance(FeedChannelsActivity.this.currentAccount).postNotificationNameOnUIThread(NotificationCenter.updateInterfaces, 0);
-            });
+        if (id == ID_UNREAD_COUNTER) {
+            toggleBooleanSetting(item, view, ExteraConfig::setShowFeedUnreadCounter);
+            NotificationCenter.getInstance(currentAccount).postNotificationNameOnUIThread(NotificationCenter.updateInterfaces, 0);
         } else if (id == ID_WIDE_POSTS) {
-            toggleBooleanSettingAndRefresh(item, value -> NaConfig.INSTANCE.getWidePostsInFeed().setConfigBool(value));
+            toggleBooleanSetting(item, view, value -> NaConfig.INSTANCE.getWidePostsInFeed().setConfigBool(value));
             restartTooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
         } else if (id == ID_INCLUDE_ARCHIVED) {
-            FeedConfig.getInstance(this.currentAccount).setIncludeArchived(!FeedConfig.getInstance(this.currentAccount).getIncludeArchived());
+            toggleBooleanSetting(item, view, FeedConfig.getInstance(currentAccount)::setIncludeArchived);
             reloadChannels();
         }
     }
 
-    private void toggleBooleanSettingAndRefresh(UItem item, Consumer<Boolean> apply) {
+    private void toggleBooleanSetting(UItem item, View view, Consumer<Boolean> apply) {
         boolean newValue = !item.checked;
-        apply.accept(newValue);
         item.setChecked(newValue);
-        View cell = listView.findViewByItemId(item.id);
-        if (cell instanceof CheckBoxCell) {
-            ((CheckBoxCell) cell).setChecked(newValue, true);
-        } else if (cell instanceof TextCheckCell) {
-            ((TextCheckCell) cell).setChecked(newValue);
+        if (view instanceof CheckBoxCell cell) {
+            cell.setChecked(newValue, true);
+        } else if (view instanceof TextCheckCell cell) {
+            cell.setChecked(newValue);
         }
-        listView.adapter.update(true);
+        apply.accept(newValue);
     }
 
     @Override

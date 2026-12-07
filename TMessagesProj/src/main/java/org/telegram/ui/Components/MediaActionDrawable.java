@@ -47,9 +47,18 @@ public class MediaActionDrawable extends Drawable {
         return icon == ICON_PLUGIN || icon == ICON_SETTINGS || icon == ICON_STICKERS || PluginsController.isPluginFileIcon(icon);
     }
 
+    private Drawable pluginIconSource;
+    private Drawable pluginIcon;
+
     private Drawable getCustomIconDrawable(int icon) {
         if (icon == ICON_PLUGIN) {
-            return Theme.chat_pluginIcon;
+            Drawable source = Theme.chat_pluginIcon;
+            if (pluginIconSource != source) {
+                Drawable.ConstantState state = source == null ? null : source.getConstantState();
+                pluginIcon = state == null ? source : state.newDrawable().mutate();
+                pluginIconSource = source;
+            }
+            return pluginIcon;
         }
         if (icon == ICON_SETTINGS) {
             return Theme.chat_settingsIcon;

@@ -21,6 +21,8 @@ import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.exteragram.messenger.ExteraConfig;
+
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -45,7 +47,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.helpers.MainTabsHelper;
 import xyz.nextalone.nagram.NaConfig;
 
-public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
+public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity implements NotificationCenter.NotificationCenterDelegate {
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -62,6 +64,11 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell headerRow = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.MainTabsCustomize)));
     private final AbstractConfigCell previewRow = cellGroup.appendCell(new ConfigCellCustom("MainTabsPreview", VIEW_TYPE_PREVIEW, false));
     private final AbstractConfigCell previewInfoRow = cellGroup.appendCell(new ConfigCellCustom("MainTabsCustomizeDesc", CellGroup.ITEM_TYPE_TEXT, false));
+    private final AbstractConfigCell feedDividerRow = cellGroup.appendCell(new ConfigCellDivider());
+    private final AbstractConfigCell feedHeaderRow = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.Feed)));
+    private final AbstractConfigCell feedTabRow = cellGroup.appendCell(new ConfigCellCustom("FeedBottomTab", CellGroup.ITEM_TYPE_TEXT_CHECK, true, R.string.FeedBottomTab));
+    private final ConfigCellCustom useOfficialNewsRow = (ConfigCellCustom) cellGroup.appendCell(new ConfigCellCustom("FeedUseOfficialNews", CellGroup.ITEM_TYPE_TEXT_CHECK, true, R.string.FeedUseOfficialNews));
+    private final AbstractConfigCell otherSettingsDividerRow = cellGroup.appendCell(new ConfigCellDivider());
     private final AbstractConfigCell otherSettingsHeaderRow = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.OtherSettings)));
     private final AbstractConfigCell showTabTitlesRow = cellGroup.appendCell(new ConfigCellCustom("MainTabsShowTitles", CellGroup.ITEM_TYPE_TEXT_CHECK, true));
     private final AbstractConfigCell bottomBarDisplayModeRow = cellGroup.appendCell(new ConfigCellCustom("MainTabsDisplayMode", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
@@ -75,8 +82,51 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
 
     @Override
     public boolean onFragmentCreate() {
-        tabs = MainTabsConfigManager.copyTabs(MainTabsConfigManager.getAllTabs());
-        return super.onFragmentCreate();
+        tabs = MainTabsConfigManager.getAllTabs();
+        if (!super.onFragmentCreate()) {
+            return false;
+        }
+        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.appConfigUpdated);
+        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
+        return true;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        tabs = MainTabsConfigManager.getAllTabs();
+        refreshFeedOptions();
+    }
+
+    @Override
+    public void didReceivedNotification(int id, int account, Object... args) {
+        if (account == currentAccount) {
+            refreshFeedOptions();
+        }
+    }
+
+    private boolean isFeedTabShown() {
+        return ExteraConfig.getShowFeedTab() && MainTabsConfigManager.isTabEnabled(MainTabsConfigManager.TabType.CONTACTS);
+    }
+
+    private void refreshFeedOptions() {
+        refreshFeedOptions(null);
+    }
+
+    private void refreshFeedOptions(AbstractConfigCell animatedRow) {
+        useOfficialNewsRow.setEnabled(isFeedTabShown()
+                && (MainTabsConfigManager.isOfficialNewsAvailable(currentAccount) || ExteraConfig.getUseOfficialNews()));
+        if (listAdapter != null) {
+            if (animatedRow != feedTabRow) {
+                listAdapter.notifyItemChanged(cellGroup.rows.indexOf(feedTabRow));
+            }
+            if (animatedRow != useOfficialNewsRow) {
+                listAdapter.notifyItemChanged(cellGroup.rows.indexOf(useOfficialNewsRow));
+            }
+        }
+        if (previewCell != null) {
+            previewCell.setTabs(tabs, previewCell.getContext(), getResourceProvider(), currentAccount);
+        }
     }
 
     @Override
@@ -95,19 +145,15 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
         listAdapter = new ListAdapter(context);
         listView.setAdapter(listAdapter);
         setupDefaultListeners();
+        refreshFeedOptions();
         return view;
     }
 
     @Override
     public void onFragmentDestroy() {
-        saveAndNotify();
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.appConfigUpdated);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         super.onFragmentDestroy();
-    }
-
-    @Override
-    public boolean onBackPressed(boolean invoked) {
-        saveAndNotify();
-        return super.onBackPressed(invoked);
     }
 
     @Override
@@ -120,6 +166,32 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
             }
             if (previewCell != null) {
                 previewCell.refreshTabs(getContext());
+            }
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
+        } else if (row == feedTabRow) {
+            boolean enabled = !isFeedTabShown();
+            ExteraConfig.setShowFeedTab(enabled);
+            tabs = MainTabsConfigManager.getAllTabs();
+            int slot = MainTabsConfigManager.findTabIndex(tabs, MainTabsConfigManager.TabType.CONTACTS);
+            if (enabled && slot >= 0 && !tabs.get(slot).enabled) {
+                tabs.get(slot).enabled = true;
+                MainTabsConfigManager.saveTabs(tabs);
+            }
+            if (view instanceof TextCheckCell textCheckCell) {
+                textCheckCell.setChecked(isFeedTabShown());
+            }
+            refreshFeedOptions(view instanceof TextCheckCell ? row : null);
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
+        } else if (row == useOfficialNewsRow) {
+            if (!useOfficialNewsRow.isEnabled()) {
+                return;
+            }
+            boolean enabled = !ExteraConfig.getUseOfficialNews();
+            ExteraConfig.setUseOfficialNews(enabled);
+            refreshFeedOptions(view instanceof TextCheckCell ? row : null);
+            if (view instanceof TextCheckCell textCheckCell) {
+                textCheckCell.setChecked(enabled);
+                textCheckCell.setEnabled(useOfficialNewsRow.isEnabled());
             }
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
         } else if (row == bottomBarDisplayModeRow) {
@@ -237,6 +309,17 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                 cell.setText(getString(R.string.MainTabsCustomizeDesc));
                 cell.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
+            } else if (row == feedTabRow) {
+                TextCheckCell cell = (TextCheckCell) holder.itemView;
+                cell.setTextAndValueAndCheck(getString(R.string.FeedBottomTab), getString(R.string.FeedBottomTabInfo),
+                        isFeedTabShown(), true, cellGroup.needSetDivider(row), true);
+            } else if (row == useOfficialNewsRow) {
+                TextCheckCell cell = (TextCheckCell) holder.itemView;
+                String description = getString(MainTabsConfigManager.isOfficialNewsAvailable(currentAccount)
+                        ? R.string.FeedUseOfficialNewsInfo : R.string.FeedOfficialNewsAccountUnavailable);
+                cell.setTextAndValueAndCheck(getString(R.string.FeedUseOfficialNews), description,
+                        ExteraConfig.getUseOfficialNews(), true, cellGroup.needSetDivider(row), true);
+                cell.setEnabled(useOfficialNewsRow.isEnabled());
             } else if (row == bottomBarDisplayModeRow) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                 cell.setTextAndValue(getString(R.string.MainTabsDisplayMode), getBottomBarDisplayModeTitle(), false);
@@ -290,6 +373,7 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
             tabsPreviewCell.setOnTabsChangedListener(updatedTabs -> {
                 tabs = updatedTabs;
                 saveAndNotify();
+                refreshFeedOptions();
             });
         }
     }
@@ -384,7 +468,7 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity {
                 final int index = i;
                 MainTabsConfigManager.TabState state = tabs.get(i);
 
-                GlassTabView tabView = MainTabsConfigManager.createTabView(context, resourceProvider, currentAccount, state.type, true);
+                GlassTabView tabView = MainTabsConfigManager.createTabView(context, resourceProvider, currentAccount, state.type);
                 tabView.setSelected(false, false);
                 tabView.setGestureSelectedOverride(0, false);
                 applyEnabledVisual(tabView, state);

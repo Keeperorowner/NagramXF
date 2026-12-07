@@ -91,6 +91,9 @@ public final class BulletinFactory {
         if (baseFragment.visibleDialog instanceof BottomSheet) {
             return BulletinFactory.of(((BottomSheet) baseFragment.visibleDialog).container, baseFragment.getResourceProvider());
         }
+        if (baseFragment.visibleDialog instanceof AttachSheetDialog) {
+            return BulletinFactory.of(((AttachSheetDialog) baseFragment.visibleDialog).container, baseFragment.getResourceProvider());
+        }
         return BulletinFactory.of(baseFragment);
     }
 
@@ -500,6 +503,18 @@ public final class BulletinFactory {
         layout.textView.setMaxLines(2);
         layout.setButton(new Bulletin.UndoButton(getContext(), true, resourcesProvider).setText(button).setUndoAction(onButtonClick));
         return create(layout, Bulletin.DURATION_LONG);
+    }
+
+    public Bulletin createSimpleBulletin(int iconRawId, CharSequence text, boolean pillStyle) {
+        if (!pillStyle) return createSimpleBulletin(iconRawId, text);
+        return create(new PillBulletinLayout(getContext(), resourcesProvider, iconRawId, text), 1780)
+                .setPillStyle(true).setTag(Bulletin.TAG_CHANNEL_MEMBERSHIP);
+    }
+
+    public Bulletin createSimpleBulletin(Drawable drawable, CharSequence text, boolean pillStyle) {
+        if (!pillStyle) return createSimpleBulletin(drawable, text);
+        return create(new PillBulletinLayout(getContext(), resourcesProvider, drawable, text), 1780)
+                .setPillStyle(true).setTag(Bulletin.TAG_CHANNEL_MEMBERSHIP);
     }
 
     public Bulletin createSimpleBulletin(Drawable drawable, CharSequence text) {

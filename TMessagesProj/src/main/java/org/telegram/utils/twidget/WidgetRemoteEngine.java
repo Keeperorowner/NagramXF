@@ -5,6 +5,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.pm.ApplicationInfo;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Handler;
@@ -20,6 +21,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -31,7 +33,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The engine in isolated processes (WidgetEngineService). From Android 10 each widget runs in a process of its own
- * while there are fewer than {@link #maxProcesses}: what breaks out of one widget's engine finds no other widget's
+ * while there are fewer than {@link #maxProcesses}: what breaks out of one widget's JavaScript engine finds no other widget's
  * state, callbacks or wallet, and a widget that crashes or hangs its process takes no other down with it. One more
  * process is kept started and warm (the spare), so a new widget does not wait for a process: the next session takes
  * the spare and a new spare starts behind it; when widget messages come in (a chat that loads, {@link #expect}) a few
@@ -103,9 +105,12 @@ final class WidgetRemoteEngine extends WidgetEngine {
     // Processes come from the app zygote (WidgetEngineService.Forked) until one fails to; guarded by `lock`.
     private boolean forked = Build.VERSION.SDK_INT >= 29;
     private Boolean lowRam;
-    // An engine process said its kernel has no seccomp filter (WidgetEngineService#NO_FILTER) and it makes no
-    // session: none is started again while the app runs.
-    private volatile boolean unsupported;
+    // Why no engine process can make a session here, null while one can: its kernel has no seccomp filter
+    // (WidgetEngineService#NO_FILTER), or libtwidget.so is not in the app's native library directory or did not load
+    // (WidgetEngineService#NO_LIBRARY). None is started again while the app runs; the next run looks again.
+    private volatile String unsupported;
+    // The native library directory was looked at; guarded by `lock`.
+    private boolean libraryChecked;
 
     /** Debug (the runners): the number of processes, below 0 for the app config's. */
     static volatile int debugMaxProcesses = -1;
@@ -120,7 +125,7 @@ final class WidgetRemoteEngine extends WidgetEngine {
     void debugNoFilter(boolean noFilter) {
         if (debugNoFilter == noFilter) return;
         debugNoFilter = noFilter;
-        unsupported = false;
+        unsupported = null;
         debugDrop();
     }
 
@@ -238,6 +243,9 @@ final class WidgetRemoteEngine extends WidgetEngine {
     private final class EngineProcess implements ServiceConnection, IBinder.DeathRecipient {
         final int id;
         final boolean fromZygote;
+        // Bound to run every widget (WidgetEngineService.EXTRA_SHARED): its threads are started as sessions come. One
+        // that is not started them ahead, for at most WidgetEngineService.SESSIONS_PER_PROCESS sessions at a time.
+        final boolean shared;
         // Null until bound and once closed.
         volatile IWidgetEngine engine;
         // Its sessions (`creating` of them still being made), whether it ever had one, and whose: the bot's key (0
@@ -256,9 +264,15 @@ final class WidgetRemoteEngine extends WidgetEngine {
             }
         };
 
-        EngineProcess(int id, boolean fromZygote) {
+        EngineProcess(int id, boolean fromZygote, boolean shared) {
             this.id = id;
             this.fromZygote = fromZygote;
+            this.shared = shared;
+        }
+
+        /** Has no thread for another session (a process of one widget's at its sessions' limit). */
+        boolean full() {
+            return !shared && live >= WidgetEngineService.SESSIONS_PER_PROCESS;
         }
 
         @Override
@@ -271,6 +285,19 @@ final class WidgetRemoteEngine extends WidgetEngine {
                     return; // dead already: onServiceDisconnected follows
                 }
                 IWidgetEngine connected = IWidgetEngine.Stub.asInterface(binder);
+                try {
+                    // Before any other call: the engine's files open through it (Android 10+).
+                    connected.files(WidgetFileGate.instance());
+                } catch (RemoteException error) {
+                    return; // dead already: onServiceDisconnected follows
+                } catch (RuntimeException error) {
+                    // A process whose library did not load (WidgetEngineService#NO_LIBRARY), or any other refusal:
+                    // given up, and its waiting session fails.
+                    String message = error.getMessage();
+                    if (message != null && message.startsWith(WidgetEngineService.NO_LIBRARY)) off(WidgetEngineService.NO_LIBRARY, message);
+                    close(this);
+                    return;
+                }
                 engine = connected;
                 if (BuildVars.LOGS_ENABLED)
                     android.util.Log.d("WidgetEngine", "process " + id + " up in " + (SystemClock.uptimeMillis() - startedAt) + " ms"
@@ -308,10 +335,14 @@ final class WidgetRemoteEngine extends WidgetEngine {
 
     // Guarded by `lock`: a new process, bound; it is up when its `engine` is.
     private EngineProcess start(boolean warm) {
+        checkLibrary();
+        if (unsupported != null) throw new IllegalStateException(unsupported);
         boolean zygote = forked && debugForked;
-        EngineProcess created = new EngineProcess(++nextProcess, zygote);
+        boolean shared = maxProcesses() <= 1;
+        EngineProcess created = new EngineProcess(++nextProcess, zygote, shared);
         created.warm = warm;
         Intent intent = new Intent(context, zygote ? WidgetEngineService.Forked.class : WidgetEngineService.class);
+        intent.putExtra(WidgetEngineService.EXTRA_SHARED, shared);
         if (BuildVars.DEBUG_PRIVATE_VERSION && debugNoFilter) intent.putExtra("noFilter", true);
         // BIND_IMPORTANT: the engine runs at the client's scheduling group (top-app while the chat is shown), not
         // in `foreground`, where a weak phone keeps it on its slow cores and a press's claim comes too late.
@@ -346,9 +377,44 @@ final class WidgetRemoteEngine extends WidgetEngine {
         return created;
     }
 
+    /**
+     * Guarded by `lock`: an engine process loads libtwidget.so from the app's native library directory alone. Where
+     * an install lacks it there (the client's own library still loads, from the APK: NativeLoader), no process is
+     * started for nothing. A build that loads its libraries from the APK (no extraction) has no file to look for: its
+     * processes say it themselves (onServiceConnected).
+     */
+    private void checkLibrary() {
+        if (libraryChecked || context == null) return;
+        libraryChecked = true;
+        try {
+            ApplicationInfo info = context.getApplicationInfo();
+            if ((info.flags & ApplicationInfo.FLAG_EXTRACT_NATIVE_LIBS) != 0 && info.nativeLibraryDir != null
+                    && !new File(info.nativeLibraryDir, "libtwidget.so").isFile()) {
+                off(WidgetEngineService.NO_LIBRARY, WidgetEngineService.NO_LIBRARY + ": no libtwidget.so in " + info.nativeLibraryDir);
+            }
+        } catch (RuntimeException error) {
+            FileLog.e(error);
+        }
+    }
+
+    /** Guarded by `lock`: no session can be made here (`reason`, the message every create fails with), for this run. */
+    private void off(String reason, String details) {
+        if (unsupported != null) return;
+        unsupported = reason;
+        // A missing library is the install's, and the loader's text says why: reported (once a run), as a crash
+        // would have been.
+        if (WidgetEngineService.NO_LIBRARY.equals(reason)) FileLog.e(new IllegalStateException("widgets are off: " + details));
+        else FileLog.e("widgets are off: " + details);
+        for (EngineProcess other : new ArrayList<>(processes)) {
+            if (other.live == 0) close(other);
+        }
+    }
+
     // Guarded by `lock`: the process kept ready, when one is wanted and missing.
     private void topUp() {
-        if (context == null || !kept || !foreground || debugNoSpare || unsupported) return;
+        if (context == null || !kept || !foreground || debugNoSpare) return;
+        checkLibrary();
+        if (unsupported != null) return;
         int max = maxProcesses();
         try {
             long now = SystemClock.elapsedRealtime();
@@ -357,12 +423,15 @@ final class WidgetRemoteEngine extends WidgetEngine {
                 main.postDelayed(refill, settledAt - now + 20);
                 return;
             }
+            // A process that dies before any session (SPARE_FAILURES in a row) is not started again ahead of one
+            // until SPARE_RETRY_MS have passed: otherwise one that cannot start on a device is started every second.
+            boolean mayStart = spareFailures < SPARE_FAILURES || now >= spareRetryAt;
             if (max <= 1) {
-                if (processes.isEmpty()) start(true);
+                if (processes.isEmpty() && mayStart) start(true);
                 return;
             }
             int wanted = now < expectUntil ? expected : 1;
-            while (spares.size() < wanted && processes.size() < max && (spareFailures < SPARE_FAILURES || now >= spareRetryAt)) {
+            while (spares.size() < wanted && processes.size() < max && mayStart) {
                 spares.add(start(true));
             }
         } catch (RuntimeException error) {
@@ -414,7 +483,8 @@ final class WidgetRemoteEngine extends WidgetEngine {
             if (process == null && key != 0) {
                 // The cap: with the bot's other widgets, where the fewest are.
                 for (EngineProcess candidate : processes) {
-                    if (candidate.used && candidate.key == key && (process == null || candidate.live < process.live)) process = candidate;
+                    if (candidate.used && candidate.key == key && !candidate.full() && (process == null || candidate.live < process.live))
+                        process = candidate;
                 }
             }
             if (process == null) {
@@ -435,8 +505,13 @@ final class WidgetRemoteEngine extends WidgetEngine {
                 process = start(false);
             }
         } else {
-            // One process for all.
-            if (!processes.isEmpty()) process = processes.get(0);
+            // One process for all: a shared one, or one bound when there were several that still has room.
+            for (EngineProcess candidate : processes) {
+                if (!candidate.full()) {
+                    process = candidate;
+                    break;
+                }
+            }
             if (process == null) {
                 // On the session's own thread: it may wait (WidgetSandboxSession#start is never on UI).
                 long wait;
@@ -580,7 +655,8 @@ final class WidgetRemoteEngine extends WidgetEngine {
     long create(Context context, String html, String theme, float width, float density,
             int cpuMultiplier, String locale, String storage, String sdk, String stoppedLabel, boolean visible,
             WidgetSandboxBackend backend) throws Exception {
-        if (unsupported) throw new IllegalStateException(WidgetEngineService.NO_FILTER);
+        String off = unsupported;
+        if (off != null) throw new IllegalStateException(off);
         long start = SystemClock.uptimeMillis();
         long key = backend.session().processKey;
         EngineProcess process = null;
@@ -592,6 +668,7 @@ final class WidgetRemoteEngine extends WidgetEngine {
                 if (this.context == null) this.context = context.getApplicationContext();
                 // A process that goes while it is waited for (the app zygote's first, where there is none) is tried once more.
                 for (int attempt = 0; attempt < 2 && engine == null; attempt++) {
+                    if (unsupported != null) throw new IllegalStateException(unsupported);
                     long deadline = SystemClock.elapsedRealtime() + BIND_TIMEOUT_MS;
                     // Every process shows another bot's widget: until one is hidden or closed.
                     while ((process = acquire(key, evicted)) == null) {
@@ -636,16 +713,14 @@ final class WidgetRemoteEngine extends WidgetEngine {
             nativeId = engine.create(utf8(html), utf8(theme), width, density, cpuMultiplier, utf8(locale),
                     utf8(storage), utf8(sdk), utf8(stoppedLabel), visible, client);
         } catch (Exception error) {
-            boolean noFilter = error instanceof IllegalStateException && WidgetEngineService.NO_FILTER.equals(error.getMessage());
+            String message = error instanceof IllegalStateException ? error.getMessage() : null;
             synchronized (lock) {
                 process.creating--;
                 release(process);
-                if (noFilter && !unsupported) {
-                    unsupported = true;
-                    FileLog.e("widgets are off: the kernel has no seccomp filter for the engine's process");
-                    for (EngineProcess other : new ArrayList<>(processes)) {
-                        if (other.live == 0) close(other);
-                    }
+                if (WidgetEngineService.NO_FILTER.equals(message)) {
+                    off(WidgetEngineService.NO_FILTER, "the kernel has no seccomp filter for the engine's process");
+                } else if (message != null && message.startsWith(WidgetEngineService.NO_LIBRARY)) {
+                    off(WidgetEngineService.NO_LIBRARY, message);
                 }
             }
             throw error;

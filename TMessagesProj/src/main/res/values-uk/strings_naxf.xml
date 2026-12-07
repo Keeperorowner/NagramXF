@@ -320,4 +320,9 @@
     <string name="AIChatProtocolOpenAi">Сумісно з OpenAI</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
+    <string name="FeedUseOfficialNews">Використовувати офіційні News у вкладці стрічки</string>
+    <string name="FeedUseOfficialNewsInfo">Показувати Telegram News замість власної стрічки.</string>
+    <string name="FeedOfficialNewsAccountUnavailable">Цей обліковий запис ще не має доступу.</string>
+    <string name="FeedSwitchToOfficialNews">Перемкнути на офіційні News</string>
+    <string name="FeedSwitchToCustom">Перемкнути на власну стрічку</string>
 </resources>

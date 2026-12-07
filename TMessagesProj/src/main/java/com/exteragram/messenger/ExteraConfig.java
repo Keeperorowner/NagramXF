@@ -30,6 +30,7 @@ public final class ExteraConfig {
     public static long sdkUpdateScheduleTimestamp;
     public static Set<String> pinnedPlugins = Collections.emptySet();
     public static boolean showFeedTab;
+    public static boolean useOfficialNews;
     public static boolean showFeedUnreadCounter = true;
 
     private ExteraConfig() {
@@ -75,6 +76,7 @@ public final class ExteraConfig {
             sdkUpdateScheduleTimestamp = preferences.getLong("sdkUpdateScheduleTimestamp", 0L);
             pinnedPlugins = new HashSet<>(preferences.getStringSet("pinnedPlugins", Collections.emptySet()));
             showFeedTab = preferences.getBoolean("showFeedTab", false);
+            useOfficialNews = preferences.getBoolean("useOfficialNews", false);
             showFeedUnreadCounter = preferences.getBoolean("showFeedUnreadCounter", true);
             configLoaded = true;
         }
@@ -96,6 +98,17 @@ public final class ExteraConfig {
         loadConfig();
         showFeedTab = value;
         editor.putBoolean("showFeedTab", value).apply();
+    }
+
+    public static boolean getUseOfficialNews() {
+        loadConfig();
+        return useOfficialNews;
+    }
+
+    public static void setUseOfficialNews(boolean value) {
+        loadConfig();
+        useOfficialNews = value;
+        editor.putBoolean("useOfficialNews", value).apply();
     }
 
     public static boolean getShowFeedUnreadCounter() {

@@ -31,9 +31,12 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
+import org.telegram.ui.Stories.recorder.DualCameraView;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Set;
 
 final class RoundVideoCameraController {
@@ -1673,6 +1676,7 @@ final class RoundVideoCameraController {
                 CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD
         );
         setContinuousVideoAf(builder, selection.characteristics);
+        applyVideoStabilization(builder, selection.characteristics);
         if (selection.fpsRange != null) {
             builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selection.fpsRange);
             if (logConfiguration) {
@@ -2111,6 +2115,10 @@ final class RoundVideoCameraController {
         if (dualDisabled) {
             return;
         }
+        if (!DualCameraView.roundDualAvailableStatic(context)) {
+            dualDisabled = true;
+            return;
+        }
         if (dualPairSupported) {
             dualActiveMode = true;
             return;
@@ -2118,6 +2126,11 @@ final class RoundVideoCameraController {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             dualDisabled = true;
             diagnostics.log("camera dual-active capability: supported=false, reason=API<30");
+            return;
+        }
+        if (isSamsungExynos()) {
+            dualDisabled = true;
+            diagnostics.log("camera dual-active capability: supported=false, reason=Samsung Exynos");
             return;
         }
         CameraSelection initial = captureSelection();
@@ -2149,6 +2162,20 @@ final class RoundVideoCameraController {
         } finally {
             applySelection(initial);
         }
+    }
+
+    /**
+     * The Exynos ISP driver (fimc_is) panics the kernel when a logical rear camera switches
+     * physical sensors after the concurrent front camera was closed (bug 68614).
+     */
+    private static boolean isSamsungExynos() {
+        if (!"samsung".equalsIgnoreCase(Build.MANUFACTURER)) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return "Samsung".equalsIgnoreCase(Build.SOC_MANUFACTURER);
+        }
+        String hardware = Build.HARDWARE == null ? "" : Build.HARDWARE.toLowerCase(Locale.US);
+        return hardware.contains("exynos") || hardware.startsWith("s5e")
+                || hardware.startsWith("universal");
     }
 
     private static boolean isDualConfigurationCompatible(
@@ -2274,6 +2301,29 @@ final class RoundVideoCameraController {
                 : cameraCharacteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
         if (contains(modes, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)) {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+        }
+    }
+
+    private static void applyVideoStabilization(
+            @NonNull CaptureRequest.Builder builder,
+            @Nullable CameraCharacteristics cameraCharacteristics
+    ) {
+        if (cameraCharacteristics == null || !xyz.nextalone.nagram.NaConfig.INSTANCE.getCameraStabilization().Bool()) {
+            return;
+        }
+        int[] videoModes = cameraCharacteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                && contains(videoModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION)) {
+            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION);
+            return;
+        }
+        if (contains(videoModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)) {
+            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+            return;
+        }
+        int[] oisModes = cameraCharacteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
+        if (contains(oisModes, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON)) {
+            builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
         }
     }
 

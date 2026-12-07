@@ -6,6 +6,8 @@ import androidx.annotation.NonNull;
 
 import com.exteragram.messenger.ExteraConfig;
 
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.glass.GlassTabView;
@@ -161,18 +163,32 @@ public class MainTabsConfigManager {
         return ExteraConfig.getShowFeedTab();
     }
 
+    public static boolean isOfficialNewsAvailable(int account) {
+        return MessagesController.getInstance(account).newsFeedAllowed();
+    }
+
+    /** Whether the feed slot uses Telegram News for this account. */
+    public static boolean isOfficialNewsTabEnabled(int account) {
+        return isFeedTabEnabled() && ExteraConfig.getUseOfficialNews() && isOfficialNewsAvailable(account);
+    }
+
     /** True when the given tab slot should render the feed instead of contacts. */
     public static boolean rendersFeed(TabType type) {
         return type == TabType.CONTACTS && isFeedTabEnabled();
     }
 
     public static boolean isTabEnabled(TabType type) {
-        for (TabState state : getAllTabs()) {
-            if (state.type == type) {
-                return state.enabled;
-            }
+        return isTabEnabled(getAllTabs(), type);
+    }
+
+    public static void setCallsTabEnabled(boolean enabled) {
+        ArrayList<TabState> tabs = getAllTabs();
+        if (isTabEnabled(tabs, TabType.CALLS) == enabled) {
+            return;
         }
-        return false;
+        setTabEnabled(tabs, TabType.CALLS, enabled);
+        saveTabs(tabs);
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
     }
 
     @NonNull
@@ -180,8 +196,7 @@ public class MainTabsConfigManager {
         Context context,
         Theme.ResourcesProvider resourceProvider,
         int currentAccount,
-        TabType type,
-        boolean fromSettings
+        TabType type
     ) {
         GlassTabView tabView = switch (type) {
             case CHATS -> GlassTabView.createMainTab(
@@ -190,7 +205,12 @@ public class MainTabsConfigManager {
                 GlassTabView.TabAnimation.CHATS,
                 R.string.MainTabsChats
             );
-            case CONTACTS -> !fromSettings && isFeedTabEnabled() ? GlassTabView.createMainTab(
+            case CONTACTS -> isOfficialNewsTabEnabled(currentAccount) ? GlassTabView.createMainTab(
+                context,
+                resourceProvider,
+                GlassTabView.TabAnimation.NEWS,
+                R.string.NewsTitle
+            ) : isFeedTabEnabled() ? GlassTabView.createMainTab(
                 context,
                 resourceProvider,
                 GlassTabView.TabAnimation.FEED,
