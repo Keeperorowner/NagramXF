@@ -2475,6 +2475,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         private final ButtonWithCounterView button;
 
         private Long emoji_id;
+        private TLRPC.Document selectedDocument;
 
         /** When set the editor works on a locally stored role instead of a server side AI style. */
         private boolean localMode;
@@ -2727,6 +2728,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 @Override
                 protected void onEmojiSelected(View emojiView, Long documentId, TLRPC.Document document, TL_stars.TL_starGiftUnique gift, Integer until) {
                     emoji_id = documentId;
+                    selectedDocument = document;
                     updateIcon();
                     updateButton();
                     if (selectAnimatedEmojiDialog != null) {
@@ -2782,6 +2784,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             editing = tone;
 
             emoji_id = editing.emoji_id;
+            selectedDocument = null;
             updateIcon();
             titleCell.setText(editing.title);
             promptCell.setText(editing.prompt);
@@ -2812,6 +2815,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             localPreview = false;
             onLocalSaved = onSave;
             emoji_id = emoji != 0 ? emoji : null;
+            selectedDocument = null;
             updateIcon();
 
             titleCell.setMaxLength(maxNameLength);
@@ -2866,7 +2870,9 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 icon.setImageResource(R.drawable.menu_smile_add);
                 icon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogEmptyImage, resourcesProvider), PorterDuff.Mode.SRC_IN));
             } else {
-                icon.setAnimatedEmojiDrawable(new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE, currentAccount, emoji_id));
+                icon.setAnimatedEmojiDrawable(selectedDocument != null
+                    ? new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE, currentAccount, selectedDocument)
+                    : new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE, currentAccount, emoji_id));
                 icon.setColorFilter(null);
                 icon.setEmojiColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider), PorterDuff.Mode.SRC_IN));
             }
