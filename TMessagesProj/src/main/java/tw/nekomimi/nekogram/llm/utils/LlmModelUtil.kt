@@ -2,8 +2,12 @@ package tw.nekomimi.nekogram.llm.utils
 
 import org.json.JSONObject
 import tw.nekomimi.nekogram.llm.preset.LlmPresetRegistry
+import java.net.URI
 
 object LlmModelUtil {
+
+    private const val AIMLAPI_HOST = "api.aimlapi.com"
+    private const val AIMLAPI_CHAT_MODEL_TYPE = "openai/chat-completions"
 
     private val gemma4ThoughtTagRegex = Regex(
         "<thought>.*?</thought>",
@@ -214,6 +218,30 @@ object LlmModelUtil {
             return false
         }
         return modelId.trim().endsWith(":free", ignoreCase = true)
+    }
+
+    /**
+     * AI/ML API lists every model type (image, video, speech, ...) under /models.
+     * Returns the entry type usable with /chat/completions for that host, or null when no filtering is needed.
+     */
+    @JvmStatic
+    fun getChatModelTypeFilter(baseUrl: String?): String? {
+        if (baseUrl.isNullOrBlank()) {
+            return null
+        }
+        val uri = try {
+            URI(baseUrl.trim())
+        } catch (e: Exception) {
+            return null
+        }
+        val isAimlapi = uri.scheme.equals("https", ignoreCase = true)
+                && uri.host.equals(AIMLAPI_HOST, ignoreCase = true)
+        return if (isAimlapi) AIMLAPI_CHAT_MODEL_TYPE else null
+    }
+
+    @JvmStatic
+    fun isModelTypeAccepted(requiredType: String?, modelType: String?): Boolean {
+        return requiredType == null || requiredType == modelType?.trim()
     }
 
     @JvmStatic

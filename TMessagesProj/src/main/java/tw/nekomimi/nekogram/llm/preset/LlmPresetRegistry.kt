@@ -14,6 +14,7 @@ object LlmPresetRegistry {
     const val OLLAMA_CLOUD = 7
     const val OPENROUTER = 8
     const val VERCEL_AI_GATEWAY = 9
+    const val AIMLAPI = 10
 
     private val presetBaseUrls = mapOf(
         OPENAI to "https://api.openai.com/v1",
@@ -25,6 +26,7 @@ object LlmPresetRegistry {
         OLLAMA_CLOUD to "https://ollama.com/v1",
         OPENROUTER to "https://openrouter.ai/api/v1",
         VERCEL_AI_GATEWAY to "https://ai-gateway.vercel.sh/v1",
+        AIMLAPI to "https://api.aimlapi.com/v1",
     )
 
     private val defaultModelResIds = mapOf(
@@ -38,6 +40,7 @@ object LlmPresetRegistry {
         OLLAMA_CLOUD to R.string.LlmProviderOllamaCloudModel,
         OPENROUTER to R.string.LlmProviderOpenRouterModel,
         VERCEL_AI_GATEWAY to R.string.LlmProviderVercelAIGatewayModel,
+        AIMLAPI to R.string.LlmProviderAimlapiModel,
     )
 
     @JvmStatic

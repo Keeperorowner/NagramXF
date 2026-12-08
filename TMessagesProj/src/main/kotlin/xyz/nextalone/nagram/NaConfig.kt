@@ -1142,6 +1142,18 @@ object NaConfig {
             ConfigItem.configTypeString,
             ""
         )
+    val llmProviderAimlapiKey =
+        addConfig(
+            "LlmProviderAimlapiKey",
+            ConfigItem.configTypeString,
+            ""
+        )
+    val llmProviderAimlapiModel =
+        addConfig(
+            "LlmProviderAimlapiModel",
+            ConfigItem.configTypeString,
+            ""
+        )
     val llmTemperature =
         addConfig(
             "LlmTemperature",

@@ -164,6 +164,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
             "Ollama",
             "OpenRouter",
             "Vercel AI Gateway",
+            "AI/ML API",
     }, this::showLlmProviderSelectDialog));
     private final AbstractConfigCell llmModelRow = cellGroup.appendCell(new ConfigCellCustom("LlmModelName", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
 
@@ -191,6 +192,8 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderOpenRouterKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderOpenRouterKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
         llmProviderConfigMap.put(LlmPresetRegistry.VERCEL_AI_GATEWAY, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
+        llmProviderConfigMap.put(LlmPresetRegistry.AIMLAPI, List.of(
+                new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderAimlapiKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderAimlapiKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
     }
 
     private final AbstractConfigCell llmSystemPromptRow = cellGroup.appendCell(new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmSystemPrompt(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmSystemPrompt(), getString(R.string.LlmSystemPromptNotice) + "\n", getString(R.string.LlmSystemPromptHint)), getString(R.string.Default)));
@@ -267,6 +270,8 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
             return "https://openrouter.ai/keys";
         } else if (bind == NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey()) {
             return "https://vercel.com/ai-gateway";
+        } else if (bind == NaConfig.INSTANCE.getLlmProviderAimlapiKey()) {
+            return "https://aimlapi.com/app/keys";
         } else if (bind == NekoConfig.googleCloudTranslateKey) {
             return "https://console.cloud.google.com/apis/credentials";
         } else if (bind == NaConfig.INSTANCE.getDeepLTranslateKey()) {
@@ -316,6 +321,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
                 "Ollama",
                 "OpenRouter",
                 "Vercel AI Gateway",
+                "AI/ML API",
         };
         showSingleChoiceDialog(context, R.string.LlmProviderPreset, providerNames, NaConfig.INSTANCE.getLlmProviderPreset().Int(), getResourceProvider(), i -> {
             NaConfig.INSTANCE.getLlmProviderPreset().setConfigInt(i);
@@ -589,6 +595,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
             case LlmPresetRegistry.OLLAMA_CLOUD -> NaConfig.INSTANCE.getLlmProviderOllamaCloudKey();
             case LlmPresetRegistry.OPENROUTER -> NaConfig.INSTANCE.getLlmProviderOpenRouterKey();
             case LlmPresetRegistry.VERCEL_AI_GATEWAY -> NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey();
+            case LlmPresetRegistry.AIMLAPI -> NaConfig.INSTANCE.getLlmProviderAimlapiKey();
             default -> null;
         };
     }
@@ -835,7 +842,8 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
                 || bind == NaConfig.INSTANCE.getLlmProviderCerebrasKey()
                 || bind == NaConfig.INSTANCE.getLlmProviderOllamaCloudKey()
                 || bind == NaConfig.INSTANCE.getLlmProviderOpenRouterKey()
-                || bind == NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey();
+                || bind == NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey()
+                || bind == NaConfig.INSTANCE.getLlmProviderAimlapiKey();
     }
 
     private static CharSequence makePlaceholdersClickable(CharSequence subtitle, EditTextBoldCursor editText) {

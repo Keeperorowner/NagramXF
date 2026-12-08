@@ -76,6 +76,7 @@
     <string name="LlmProviderOllamaCloudModel" translatable="false">gemma4:31b</string>
     <string name="LlmProviderOpenRouterModel" translatable="false">openrouter/free</string>
     <string name="LlmProviderVercelAIGatewayModel" translatable="false">google/gemma-4-31b-it</string>
+    <string name="LlmProviderAimlapiModel" translatable="false">google/gemini-3.1-flash-lite</string>
     <string name="LlmProviderPreset">Провайдер моделі</string>
     <string name="LlmProviderCustom">Власний</string>
     <string name="LlmProviderOpenAIKey">API-ключ OpenAI</string>

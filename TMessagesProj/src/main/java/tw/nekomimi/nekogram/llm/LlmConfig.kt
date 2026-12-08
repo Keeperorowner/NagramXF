@@ -28,6 +28,7 @@ object LlmConfig {
             LlmPresetRegistry.OLLAMA_CLOUD -> NaConfig.llmProviderOllamaCloudModel.String()
             LlmPresetRegistry.OPENROUTER -> NaConfig.llmProviderOpenRouterModel.String()
             LlmPresetRegistry.VERCEL_AI_GATEWAY -> NaConfig.llmProviderVercelAIGatewayModel.String()
+            LlmPresetRegistry.AIMLAPI -> NaConfig.llmProviderAimlapiModel.String()
             else -> NaConfig.llmModelName.String()
         }
         return value?.trim() ?: ""
@@ -46,6 +47,7 @@ object LlmConfig {
             LlmPresetRegistry.OLLAMA_CLOUD -> NaConfig.llmProviderOllamaCloudModel.setConfigString(value)
             LlmPresetRegistry.OPENROUTER -> NaConfig.llmProviderOpenRouterModel.setConfigString(value)
             LlmPresetRegistry.VERCEL_AI_GATEWAY -> NaConfig.llmProviderVercelAIGatewayModel.setConfigString(value)
+            LlmPresetRegistry.AIMLAPI -> NaConfig.llmProviderAimlapiModel.setConfigString(value)
             else -> NaConfig.llmModelName.setConfigString(value)
         }
     }
@@ -88,6 +90,7 @@ object LlmConfig {
             LlmPresetRegistry.OLLAMA_CLOUD -> NaConfig.llmProviderOllamaCloudKey
             LlmPresetRegistry.OPENROUTER -> NaConfig.llmProviderOpenRouterKey
             LlmPresetRegistry.VERCEL_AI_GATEWAY -> NaConfig.llmProviderVercelAIGatewayKey
+            LlmPresetRegistry.AIMLAPI -> NaConfig.llmProviderAimlapiKey
             else -> NaConfig.llmApiKey
         }
     }
@@ -116,6 +119,7 @@ object LlmConfig {
             LlmPresetRegistry.OLLAMA_CLOUD -> NaConfig.llmProviderOllamaCloudKey
             LlmPresetRegistry.OPENROUTER -> NaConfig.llmProviderOpenRouterKey
             LlmPresetRegistry.VERCEL_AI_GATEWAY -> NaConfig.llmProviderVercelAIGatewayKey
+            LlmPresetRegistry.AIMLAPI -> NaConfig.llmProviderAimlapiKey
             else -> NaConfig.llmApiKey
         }
         return keyConfig.String().isNotEmpty()

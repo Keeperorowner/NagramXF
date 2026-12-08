@@ -96,7 +96,7 @@ public final class OpenAICompatClient {
             }
             List<String> models;
             try {
-                models = parseModelIds(body);
+                models = parseModelIds(body, LlmModelUtil.getChatModelTypeFilter(requestBaseUrl));
             } catch (Exception e) {
                 return new LlmResponse<>(null, "Parse error: " + e + " ; raw=" + truncate(body), duration, code);
             }
@@ -359,7 +359,7 @@ public final class OpenAICompatClient {
         }
     }
 
-    private static List<String> parseModelIds(String body) throws Exception {
+    private static List<String> parseModelIds(String body, String requiredType) throws Exception {
         LinkedHashSet<String> out = new LinkedHashSet<>();
         String trimmed = body != null ? body.trim() : "";
         if (trimmed.isEmpty()) {
@@ -368,13 +368,13 @@ public final class OpenAICompatClient {
 
         if (trimmed.startsWith("[")) {
             JSONArray array = new JSONArray(trimmed);
-            extractModelIdsFromArray(array, out);
+            extractModelIdsFromArray(array, out, requiredType);
         } else {
             JSONObject json = new JSONObject(trimmed);
             if (json.has("data") && json.get("data") instanceof JSONArray) {
-                extractModelIdsFromArray(json.getJSONArray("data"), out);
+                extractModelIdsFromArray(json.getJSONArray("data"), out, requiredType);
             } else if (json.has("models") && json.get("models") instanceof JSONArray) {
-                extractModelIdsFromArray(json.getJSONArray("models"), out);
+                extractModelIdsFromArray(json.getJSONArray("models"), out, requiredType);
             } else if (json.has("data") && json.get("data") instanceof JSONObject) {
                 JSONObject data = json.getJSONObject("data");
                 if (data.has("id")) {
@@ -387,10 +387,13 @@ public final class OpenAICompatClient {
         return new ArrayList<>(out);
     }
 
-    private static void extractModelIdsFromArray(JSONArray array, LinkedHashSet<String> out) {
+    private static void extractModelIdsFromArray(JSONArray array, LinkedHashSet<String> out, String requiredType) {
         for (int i = 0; i < array.length(); i++) {
             Object item = array.opt(i);
             if (item instanceof JSONObject obj) {
+                if (!LlmModelUtil.isModelTypeAccepted(requiredType, obj.optString("type", null))) {
+                    continue;
+                }
                 String id = obj.optString("id", "").trim();
                 if (!id.isEmpty()) {
                     out.add(id);
