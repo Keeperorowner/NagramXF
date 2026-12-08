@@ -111,62 +111,64 @@ public final class NativeChatClient {
                     }
                     StringBuilder fullResponse = new StringBuilder();
                     ReasoningContentFilter filter = new ReasoningContentFilter();
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(body.byteStream()));
-                    String line;
                     boolean sawThinking = false;
                     int chunkSize = 0;
-                    while ((line = reader.readLine()) != null) {
-                        if (call.isCanceled()) {
-                            return;
-                        }
-                        if (!line.startsWith("data:")) {
-                            continue;
-                        }
-                        String payload = line.substring(5).trim();
-                        if (payload.isEmpty()) {
-                            continue;
-                        }
-                        if ("[DONE]".equals(payload)) {
-                            String remaining = filter.flush();
-                            if (!TextUtils.isEmpty(remaining)) {
-                                fullResponse.append(remaining);
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(body.byteStream()))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            if (call.isCanceled()) {
+                                return;
                             }
-                            if (chunkSize > 0) {
+                            if (!line.startsWith("data:")) {
+                                continue;
+                            }
+                            String payload = line.substring(5).trim();
+                            if (payload.isEmpty()) {
+                                continue;
+                            }
+                            if ("[DONE]".equals(payload)) {
+                                break;
+                            }
+                            JSONObject event;
+                            try {
+                                event = new JSONObject(payload);
+                            } catch (Exception e) {
+                                continue;
+                            }
+                            if (!sawThinking && isThinkingEvent(event, protocol)) {
+                                sawThinking = true;
+                                callback.onThinking();
+                            }
+                            String delta = parseStreamDelta(event, protocol);
+                            if (delta == null) {
+                                continue;
+                            }
+                            String filtered = filter.filter(delta);
+                            if (filter.consumeReasoningSignal() && !sawThinking) {
+                                sawThinking = true;
+                                callback.onThinking();
+                            }
+                            if (TextUtils.isEmpty(filtered)) {
+                                continue;
+                            }
+                            fullResponse.append(filtered);
+                            chunkSize += filtered.length();
+                            if (chunkSize >= minChunkSize) {
                                 callback.onChunk(fullResponse.toString());
+                                chunkSize = 0;
                             }
-                            break;
-                        }
-                        JSONObject event;
-                        try {
-                            event = new JSONObject(payload);
-                        } catch (Exception e) {
-                            continue;
-                        }
-                        if (!sawThinking && isThinkingEvent(event, protocol)) {
-                            sawThinking = true;
-                            callback.onThinking();
-                        }
-                        String delta = parseStreamDelta(event, protocol);
-                        if (delta == null) {
-                            continue;
-                        }
-                        String filtered = filter.filter(delta);
-                        if (filter.consumeReasoningSignal() && !sawThinking) {
-                            sawThinking = true;
-                            callback.onThinking();
-                        }
-                        if (TextUtils.isEmpty(filtered)) {
-                            continue;
-                        }
-                        fullResponse.append(filtered);
-                        chunkSize += filtered.length();
-                        if (chunkSize >= minChunkSize) {
-                            callback.onChunk(fullResponse.toString());
-                            chunkSize = 0;
                         }
                     }
                     if (call.isCanceled()) {
                         return;
+                    }
+                    String remaining = filter.flush();
+                    if (!TextUtils.isEmpty(remaining)) {
+                        fullResponse.append(remaining);
+                        chunkSize += remaining.length();
+                    }
+                    if (chunkSize > 0) {
+                        callback.onChunk(fullResponse.toString());
                     }
                     String full = ReasoningContentFilter.stripReasoningMarkup(fullResponse.toString().trim());
                     callback.onComplete(full);
