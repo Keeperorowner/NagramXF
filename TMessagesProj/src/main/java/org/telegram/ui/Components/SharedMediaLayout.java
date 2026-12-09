@@ -3041,6 +3041,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 } else if (mediaPage.selectedType == TAB_PHOTOVIDEO && view instanceof SharedPhotoVideoCell2) {
                     final SharedPhotoVideoCell2 cell = (SharedPhotoVideoCell2) view;
                     final MessageObject messageObject = cell.getMessageObject();
+                    final int clickedPosition = position;
                     if (messageObject != null && messageObject.isSensitive() && !messageObject.isMediaSpoilersRevealedInSharedMedia) {
                         if (profileActivity == null) return;
                         final int currentAccount = profileActivity.getCurrentAccount();
@@ -3104,7 +3105,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                             cell.startRevealMedia(x, y);
                                         } else {
                                             messageObject.isMediaSpoilersRevealedInSharedMedia = true;
-                                            onItemClick(position, view, messageObject, 0, mediaPage.selectedType);
+                                            onItemClick(clickedPosition, view, messageObject, 0, mediaPage.selectedType);
                                         }
                                     };
                                     if (always[0]) {
