@@ -363,4 +363,9 @@
     <string name="DisableNewsFeed">禁用新闻订阅</string>
     <string name="DisableNewsFeedDesc">为所有账号关闭 Telegram 官方新闻订阅：频道显示常规的加入/静音按钮，订阅页保持自定义信息流。</string>
     <string name="FeedOfficialNewsDisabled">已被“禁用新闻订阅”关闭。</string>
+    <string name="CustomEmojiMode">非会员自定义表情</string>
+    <string name="CustomEmojiModeOff">关闭</string>
+    <string name="CustomEmojiModeSticker">作为贴纸发送</string>
+    <string name="CustomEmojiModeLocal">作为本地自定义表情发送</string>
+    <string name="LocalPremiumEmojiHint">您没有 **Telegram Premium** 订阅，仅使用**兼容客户端**的用户可以看到此自定义表情。</string>
 </resources>

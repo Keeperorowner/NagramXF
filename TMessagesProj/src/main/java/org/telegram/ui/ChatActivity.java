@@ -17238,7 +17238,12 @@ public class ChatActivity extends BaseFragment implements
         }
 
         public ArrayList<TLRPC.MessageEntity> getEntities() {
-            return entities;
+            if (entities == null || entities.isEmpty()) {
+                return entities;
+            }
+            ArrayList<TLRPC.MessageEntity> copy = new ArrayList<>(entities);
+            com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.replaceLocalCustomEmojis(copy);
+            return copy;
         }
 
         public boolean limited() {
@@ -34334,6 +34339,7 @@ public class ChatActivity extends BaseFragment implements
                 CharSequence message;
                 if (!draftMessage.entities.isEmpty()) {
                     SpannableStringBuilder stringBuilder = SpannableStringBuilder.valueOf(draftMessage.message);
+                    com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.parseCustomEmojis(stringBuilder, draftMessage.entities);
                     MediaDataController.sortEntities(draftMessage.entities);
                     for (int a = 0; a < draftMessage.entities.size(); a++) {
                         TLRPC.MessageEntity entity = draftMessage.entities.get(a);

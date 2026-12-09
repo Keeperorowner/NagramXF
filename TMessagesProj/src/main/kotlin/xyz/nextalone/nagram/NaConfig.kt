@@ -1734,6 +1734,12 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val customEmojiMode =
+        addConfig(
+            "CustomEmojiMode",
+            ConfigItem.configTypeInt,
+            2 // 0: off; 1: send as sticker; 2: send as local custom emoji
+        )
     val premiumItemEmojiStatus =
         addConfig(
             "PremiumItemEmojiStatus",

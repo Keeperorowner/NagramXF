@@ -1009,7 +1009,8 @@ public class EditTextEmoji extends FrameLayout implements NotificationCenter.Not
             }
         };
         emojiView.emojiCacheType = emojiViewCacheType;
-        emojiView.allowEmojisForNonPremium(allowEmojisForNonPremium);
+        boolean canUseLocalPremiumEmojis = com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canUseLocalPremiumEmojis(UserConfig.selectedAccount);
+        emojiView.allowEmojisForNonPremium(allowEmojisForNonPremium || canUseLocalPremiumEmojis, !allowEmojisForNonPremium && canUseLocalPremiumEmojis);
         emojiView.setVisibility(GONE);
         emojiViewAlpha = 0.0f;
         if (AndroidUtilities.isTablet()) {

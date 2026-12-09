@@ -442,4 +442,9 @@
     <string name="DisableNewsFeed">Отключить ленту новостей</string>
     <string name="DisableNewsFeedDesc">Отключает официальную ленту новостей Telegram во всех аккаунтах: в каналах остаются обычные кнопки подписки и звука, а вкладка ленты показывает свою ленту.</string>
     <string name="FeedOfficialNewsDisabled">Отключено настройкой «Отключить ленту новостей».</string>
+    <string name="CustomEmojiMode">Пользовательские эмодзи без Premium</string>
+    <string name="CustomEmojiModeOff">Выкл.</string>
+    <string name="CustomEmojiModeSticker">Отправлять как стикер</string>
+    <string name="CustomEmojiModeLocal">Отправлять как локальные эмодзи</string>
+    <string name="LocalPremiumEmojiHint">У вас нет подписки **Telegram Premium**, поэтому этот эмодзи увидят только пользователи **совместимых клиентов**.</string>
 </resources>

@@ -1109,7 +1109,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             && stickerSet != null
             && stickerSet.set != null
             && MessageObject.isPremiumEmojiPack(stickerSet)
-            && (!stickerSet.set.emojis || !NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().Bool());
+            && (!stickerSet.set.emojis || !com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canInstallPremiumEmojiPacks());
     }
 
     private void updateButton() {

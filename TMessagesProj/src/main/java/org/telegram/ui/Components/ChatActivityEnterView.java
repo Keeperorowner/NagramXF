@@ -18041,6 +18041,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             }
         };
         emojiView.shouldDrawStickerSettings = true;
+        boolean canUseLocalPremiumEmojis = com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canUseLocalPremiumEmojis(currentAccount);
+        emojiView.allowEmojisForNonPremium(canUseLocalPremiumEmojis, canUseLocalPremiumEmojis && dialog_id != UserConfig.getInstance(currentAccount).getClientUserId());
         if (!shouldDrawBackground) {
             emojiView.updateColors();
         }
@@ -18098,8 +18100,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
 
             @Override
             public boolean allowNonPremiumCustomEmoji() {
-                return !UserConfig.getInstance(currentAccount).isPremium()
-                    && NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().Bool()
+                return com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canSendAsSticker(currentAccount)
                     && dialog_id != UserConfig.getInstance(currentAccount).getClientUserId();
             }
 
