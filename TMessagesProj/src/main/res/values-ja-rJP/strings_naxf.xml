@@ -439,4 +439,7 @@
     <string name="SwipeActionsReaction">クイックリアクション</string>
     <string name="AdaptiveChatTitleWidth">タイトル背景の幅を自動調整</string>
     <string name="AdaptiveChatTitleWidthInfo">チャットやチャンネル名の長さに合わせてヘッダーのガラス背景幅を自動調整します。</string>
+    <string name="DisableNewsFeed">ニュースフィードを無効化</string>
+    <string name="DisableNewsFeedDesc">すべてのアカウントで Telegram 公式のニュースフィードをオフにします。チャンネルには通常の参加・ミュートボタンが表示され、フィードタブはカスタムフィードのままになります。</string>
+    <string name="FeedOfficialNewsDisabled">「ニュースフィードを無効化」によりオフになっています。</string>
 </resources>

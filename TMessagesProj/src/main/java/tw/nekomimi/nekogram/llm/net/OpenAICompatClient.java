@@ -239,13 +239,6 @@ public final class OpenAICompatClient {
 
                 String data = line.substring(5).trim();
                 if (data.equals("[DONE]")) {
-                    String remaining = reasoningFilter.flush();
-                    if (!TextUtils.isEmpty(remaining)) {
-                        fullResponse.append(remaining);
-                    }
-                    if (chunkSize > 0) {
-                        callback.onChunk(fullResponse.toString());
-                    }
                     break;
                 }
 
@@ -271,6 +264,15 @@ public final class OpenAICompatClient {
                         }
                     }
                 }
+            }
+            if (call.isCanceled()) return;
+            String remaining = reasoningFilter.flush();
+            if (!TextUtils.isEmpty(remaining)) {
+                fullResponse.append(remaining);
+                chunkSize += remaining.length();
+            }
+            if (chunkSize > 0) {
+                callback.onChunk(fullResponse.toString());
             }
         } catch (Exception e) {
             FileLog.e(e);

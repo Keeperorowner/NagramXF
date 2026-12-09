@@ -127,13 +127,6 @@ public final class NativeChatClient {
                             continue;
                         }
                         if ("[DONE]".equals(payload)) {
-                            String remaining = filter.flush();
-                            if (!TextUtils.isEmpty(remaining)) {
-                                fullResponse.append(remaining);
-                            }
-                            if (chunkSize > 0) {
-                                callback.onChunk(fullResponse.toString());
-                            }
                             break;
                         }
                         JSONObject event;
@@ -167,6 +160,14 @@ public final class NativeChatClient {
                     }
                     if (call.isCanceled()) {
                         return;
+                    }
+                    String remaining = filter.flush();
+                    if (!TextUtils.isEmpty(remaining)) {
+                        fullResponse.append(remaining);
+                        chunkSize += remaining.length();
+                    }
+                    if (chunkSize > 0) {
+                        callback.onChunk(fullResponse.toString());
                     }
                     String full = ReasoningContentFilter.stripReasoningMarkup(fullResponse.toString().trim());
                     callback.onComplete(full);

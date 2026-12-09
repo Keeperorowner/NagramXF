@@ -368,4 +368,7 @@
     <string name="SwipeActionsReaction">Швидка реакція</string>
     <string name="AdaptiveChatTitleWidth">Адаптивна ширина заголовка</string>
     <string name="AdaptiveChatTitleWidthInfo">Автоматично підлаштовувати ширину скляної підкладки заголовка під довжину назви чату чи каналу.</string>
+    <string name="DisableNewsFeed">Вимкнути стрічку новин</string>
+    <string name="DisableNewsFeedDesc">Вимикає офіційну стрічку новин Telegram для всіх облікових записів: у каналах залишаються звичайні кнопки підписки й звуку, а вкладка стрічки показує власну стрічку.</string>
+    <string name="FeedOfficialNewsDisabled">Вимкнено параметром «Вимкнути стрічку новин».</string>
 </resources>

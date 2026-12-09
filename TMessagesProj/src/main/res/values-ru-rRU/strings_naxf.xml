@@ -439,4 +439,7 @@
     <string name="SwipeActionsReaction">Быстрая реакция</string>
     <string name="AdaptiveChatTitleWidth">Адаптивная ширина заголовка</string>
     <string name="AdaptiveChatTitleWidthInfo">Автоматически подстраивать ширину стеклянной подложки заголовка под длину названия чата или канала.</string>
+    <string name="DisableNewsFeed">Отключить ленту новостей</string>
+    <string name="DisableNewsFeedDesc">Отключает официальную ленту новостей Telegram во всех аккаунтах: в каналах остаются обычные кнопки подписки и звука, а вкладка ленты показывает свою ленту.</string>
+    <string name="FeedOfficialNewsDisabled">Отключено настройкой «Отключить ленту новостей».</string>
 </resources>

@@ -15,9 +15,9 @@ public class ReasoningContentFilter {
         String text = pending + input;
         pending = "";
         StringBuilder sb = new StringBuilder(text.length());
+        String lower = text.toLowerCase(Locale.ROOT);
         int i = 0;
         while (i < text.length()) {
-            String lower = text.toLowerCase(Locale.ROOT);
             if (inReasoning) {
                 reasoningSignal = true;
                 int closeIdx = lower.indexOf("</think>", i);
@@ -31,7 +31,6 @@ public class ReasoningContentFilter {
                 int openIdx = lower.indexOf("<think>", i);
                 if (openIdx < 0) {
                     pending = getOpenTagPrefix(text, i);
-                    reasoningSignal = !sb.toString().isEmpty();
                     int end = text.length() - pending.length();
                     if (end > i) sb.append(text, i, end);
                     return sb.toString();
