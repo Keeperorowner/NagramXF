@@ -5,7 +5,6 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
@@ -46,11 +45,13 @@ public class SwipeActionsCell extends LinearLayout {
     private static final long HOLD_END_MS = 650L;
     private static final long RESTART_DELAY_MS = 700L;
 
+    private final Drawable monetBackgroundDrawable;
     private final Drawable shadowDrawable;
     private final ChatMessageCell cell;
     private final SwipeActionsHelper helper;
     private final List<SwipeAction> actions = new ArrayList<>();
 
+    private Drawable backgroundDrawable;
     private BackgroundGradientDrawable.Disposable backgroundGradientDisposable;
     private float slideOffset;
     private int currentStep;
@@ -67,6 +68,7 @@ public class SwipeActionsCell extends LinearLayout {
         setGravity(Gravity.CENTER_VERTICAL);
         setPadding(0, AndroidUtilities.dp(24), 0, AndroidUtilities.dp(24));
 
+        monetBackgroundDrawable = new ColorDrawable(Theme.getColor(Theme.key_windowBackgroundGray));
         shadowDrawable = Theme.getThemedDrawable(context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
         helper = new SwipeActionsHelper(this, null);
 
@@ -264,39 +266,50 @@ public class SwipeActionsCell extends LinearLayout {
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
-        Drawable backgroundDrawable = Theme.getCachedWallpaperNonBlocking();
-        if (backgroundDrawable instanceof ColorDrawable || backgroundDrawable instanceof GradientDrawable || backgroundDrawable instanceof MotionBackgroundDrawable) {
-            backgroundDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
-            if (backgroundDrawable instanceof BackgroundGradientDrawable) {
-                backgroundGradientDisposable = ((BackgroundGradientDrawable) backgroundDrawable).drawExactBoundsSize(canvas, this);
-            } else {
-                backgroundDrawable.draw(canvas);
+        boolean isMonetTheme = Theme.getActiveTheme() != null && Theme.getActiveTheme().isMonet();
+        Drawable newBackground = isMonetTheme ? monetBackgroundDrawable : Theme.getCachedWallpaperNonBlocking();
+        if (newBackground != backgroundDrawable && newBackground != null) {
+            if (backgroundGradientDisposable != null) {
+                backgroundGradientDisposable.dispose();
+                backgroundGradientDisposable = null;
             }
-        } else if (backgroundDrawable instanceof BitmapDrawable) {
-            BitmapDrawable bitmapDrawable = (BitmapDrawable) backgroundDrawable;
+            backgroundDrawable = newBackground;
+        }
+        Drawable drawable = backgroundDrawable != null ? backgroundDrawable : monetBackgroundDrawable;
+        drawable.setAlpha(drawable == monetBackgroundDrawable ? 150 : 255);
+        if (drawable instanceof ColorDrawable || drawable instanceof GradientDrawable || drawable instanceof MotionBackgroundDrawable) {
+            drawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+            if (drawable instanceof BackgroundGradientDrawable) {
+                backgroundGradientDisposable = ((BackgroundGradientDrawable) drawable).drawExactBoundsSize(canvas, this);
+            } else {
+                drawable.draw(canvas);
+            }
+        } else if (drawable instanceof BitmapDrawable) {
+            BitmapDrawable bitmapDrawable = (BitmapDrawable) drawable;
             if (bitmapDrawable.getTileModeX() == Shader.TileMode.REPEAT) {
                 canvas.save();
                 float scale = 2.0f / AndroidUtilities.density;
                 canvas.scale(scale, scale);
-                backgroundDrawable.setBounds(0, 0, (int) Math.ceil(getMeasuredWidth() / scale), (int) Math.ceil(getMeasuredHeight() / scale));
+                drawable.setBounds(0, 0, (int) Math.ceil(getMeasuredWidth() / scale), (int) Math.ceil(getMeasuredHeight() / scale));
             } else {
                 int viewHeight = getMeasuredHeight();
-                float scaleX = (float) getMeasuredWidth() / (float) backgroundDrawable.getIntrinsicWidth();
-                float scaleY = (float) viewHeight / (float) backgroundDrawable.getIntrinsicHeight();
+                float scaleX = (float) getMeasuredWidth() / (float) drawable.getIntrinsicWidth();
+                float scaleY = (float) viewHeight / (float) drawable.getIntrinsicHeight();
                 float scale = Math.max(scaleX, scaleY);
-                int width = (int) Math.ceil(backgroundDrawable.getIntrinsicWidth() * scale);
-                int height = (int) Math.ceil(backgroundDrawable.getIntrinsicHeight() * scale);
+                int width = (int) Math.ceil(drawable.getIntrinsicWidth() * scale);
+                int height = (int) Math.ceil(drawable.getIntrinsicHeight() * scale);
                 int x = (getMeasuredWidth() - width) / 2;
                 int y = (viewHeight - height) / 2;
                 canvas.save();
                 canvas.clipRect(0, 0, width, getMeasuredHeight());
-                backgroundDrawable.setBounds(x, y, x + width, y + height);
+                drawable.setBounds(x, y, x + width, y + height);
             }
-            backgroundDrawable.draw(canvas);
+            drawable.draw(canvas);
             canvas.restore();
         } else {
-            Bitmap bitmap = null;
-            canvas.drawColor(Theme.getColor(Theme.key_chat_wallpaper));
+            monetBackgroundDrawable.setAlpha(150);
+            monetBackgroundDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+            monetBackgroundDrawable.draw(canvas);
         }
 
         if (shadowDrawable != null) {
