@@ -1028,6 +1028,13 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             }
         }
 
+        // "Default HLS video quality" picks what the chat downloads, not only what the viewer plays.
+        final Quality defaultQuality = getDefaultSavedQuality(qualities);
+        final VideoUri defaultUri = defaultQuality != null ? defaultQuality.getDownloadUri() : null;
+        if (defaultUri != null) {
+            return defaultUri;
+        }
+
         VideoUri uri = null;
         if (uri == null) {
             for (final Quality q : qualities) {
@@ -1586,6 +1593,10 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     public boolean isMuted() {
         return player != null && player.getVolume() == 0.0f;
+    }
+
+    public boolean hasAudio() {
+        return mixedAudio || player != null && player.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_AUDIO);
     }
 
     public void setMute(boolean value) {
