@@ -283,7 +283,7 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
                     TextInfoPrivacyCell infoCell = (TextInfoPrivacyCell) holder.itemView;
                     if (position == donateInfoRow) {
                         infoCell.setBackground(new ColorDrawable(0x00000000));
-                        infoCell.setText(AndroidUtilities.replaceSingleTag(getString(R.string.DonateInfo), Theme.key_windowBackgroundWhiteLinkText, 0, this::openDonatePage, resourceProvider));
+                        infoCell.setText(AndroidUtilities.replaceSingleTag(getString(R.string.DonateInfo), Theme.key_windowBackgroundWhiteLinkText, 0, NekoAboutActivity.this::openDonatePage, resourceProvider));
                     }
                     break;
             }
