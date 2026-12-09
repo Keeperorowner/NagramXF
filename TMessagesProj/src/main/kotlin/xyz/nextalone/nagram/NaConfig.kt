@@ -173,6 +173,24 @@ object NaConfig {
             ConfigItem.configTypeInt,
             8
         )
+    val swipeActions =
+        addConfig(
+            "SwipeActions",
+            ConfigItem.configTypeString,
+            "2"
+        )
+    val swipeActionsLoop =
+        addConfig(
+            "SwipeActionsLoop",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val swipeActionsReversed =
+        addConfig(
+            "SwipeActionsReversed",
+            ConfigItem.configTypeBool,
+            false
+        )
     val doubleTapSeekDuration =
         addConfig(
             "doubleTapSeekDuration",

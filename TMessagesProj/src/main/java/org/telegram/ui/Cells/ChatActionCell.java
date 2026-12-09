@@ -396,6 +396,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
     public float getWalletSlidingOffset() { return walletSlidingOffset; }
 
+    public float getWalletActionRight() { return walletActionRect.right; }
+
     public void setWalletSlidingOffset(float offset) {
         setTranslationX(getTranslationX() - walletSlidingOffset + offset);
         walletSlidingOffset = offset;

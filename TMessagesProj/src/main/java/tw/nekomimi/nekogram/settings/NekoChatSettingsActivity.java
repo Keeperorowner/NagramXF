@@ -77,6 +77,8 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
 import tw.nekomimi.nekogram.ui.PopupBuilder;
+import com.exteragram.messenger.preferences.chats.SwipeActionsPreferencesActivity;
+import com.exteragram.messenger.utils.chats.SwipeAction;
 import tw.nekomimi.nekogram.ui.cells.DoubleTapPreviewCell;
 import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
 import tw.nekomimi.nekogram.ui.cells.MessageSettingsPreviewCell;
@@ -214,6 +216,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell doubleTapPreviewRow = cellGroup.appendCell(new ConfigCellCustom("DoubleTapPreview", ConfigCellCustom.CUSTOM_ITEM_DoubleTapPreview, false));
     private final AbstractConfigCell doubleTapActionRow = cellGroup.appendCell(new ConfigCellCustom("DoubleTapIncoming", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
     private final AbstractConfigCell doubleTapActionOutRow = cellGroup.appendCell(new ConfigCellCustom("DoubleTapOutgoing", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
+    private final AbstractConfigCell swipeActionsRow = cellGroup.appendCell(new ConfigCellCustom("SwipeActions", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
     private final AbstractConfigCell dividerDoubleTap = cellGroup.appendCell(new ConfigCellDivider());
     private DoubleTapPreviewCell doubleTapPreviewCell;
 
@@ -848,6 +851,8 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             });
             builder.setNegativeButton(getString(R.string.Cancel), null);
             showDialog(builder.create());
+        } else if (position == cellGroup.rows.indexOf(swipeActionsRow)) {
+            presentFragment(new SwipeActionsPreferencesActivity());
         } else if (position == cellGroup.rows.indexOf(emojiSetsRow)) {
             presentFragment(new NekoEmojiSettingsActivity());
         } else if (position == cellGroup.rows.indexOf(transcribeProviderCfCredentialsRow)) {
@@ -1085,6 +1090,17 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
                     textCell.setTextAndValue(getString(R.string.DoubleTapIncoming), DoubleTap.doubleTapActionMap.get(NaConfig.INSTANCE.getDoubleTapAction().Int()), true);
                 } else if (position == cellGroup.rows.indexOf(doubleTapActionOutRow)) {
                     textCell.setTextAndValue(getString(R.string.DoubleTapOutgoing), DoubleTap.doubleTapActionMap.get(NaConfig.INSTANCE.getDoubleTapActionOut().Int()), true);
+                } else if (position == cellGroup.rows.indexOf(swipeActionsRow)) {
+                    java.util.List<SwipeAction> enabled = SwipeAction.enabled();
+                    String value;
+                    if (enabled.isEmpty()) {
+                        value = getString(R.string.Disable);
+                    } else if (enabled.size() == 1) {
+                        value = getString(enabled.get(0).titleRes);
+                    } else {
+                        value = String.valueOf(enabled.size());
+                    }
+                    textCell.setTextAndValue(getString(R.string.SwipeActions), value, cellGroup.needSetDivider(swipeActionsRow));
                 } else if (position == cellGroup.rows.indexOf(transcribeProviderCfCredentialsRow)) {
                     textCell.setTextAndValue(getString(R.string.CloudflareCredentials), "", true);
                 } else if (position == cellGroup.rows.indexOf(transcribeProviderGeminiApiKeyRow)) {

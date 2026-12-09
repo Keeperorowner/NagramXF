@@ -352,4 +352,16 @@
     <string name="AIChatServiceAlreadyExistsInfo">The existing service has been selected instead.</string>
     <string name="AIChatServiceDuplicate">A service with these settings already exists.</string>
     <string name="AIChatDeleteServiceInfo">Are you sure you want to delete **%1$s**?</string>
+    <string name="SwipeActions">Swipe Actions</string>
+    <string name="SwipeActionsInfo">Swipe a message to trigger the first action, or hold and drag up or down to pick another.</string>
+    <string name="SwipeActionsBehavior">Behavior</string>
+    <string name="SwipeActionsLoop">Loop Actions</string>
+    <string name="SwipeActionsReversed">Reverse Direction</string>
+    <string name="SwipeActionsBehaviorInfo">Loop wraps around from the last action back to the first. Reverse direction flips vertical scrubbing.</string>
+    <string name="SwipeActionsEnabled">Enabled</string>
+    <string name="SwipeActionsOrderInfo">Tap an action to toggle it. Drag enabled actions to change their order.</string>
+    <string name="SwipeActionsDisabled">Disabled</string>
+    <string name="SwipeActionsReadMessage">Mark as Read</string>
+    <string name="SwipeActionsPreviewMessage">Swipe left and drag vertically to switch actions</string>
+    <string name="SwipeActionsReaction">Quick Reaction</string>
 </resources>

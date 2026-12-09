@@ -757,6 +757,11 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 final boolean hasSubtitle = !TextUtils.isEmpty(item.subtext);
                 cell.setSubtitle(item.subtext);
                 cell.getImageView().setTranslationY(hasSubtitle ? AndroidUtilities.dp(2) : 0);
+                if (item.object2 instanceof Drawable) {
+                    cell.getValueImageView().setVisibility(View.VISIBLE);
+                    cell.getValueImageView().setImageDrawable((Drawable) item.object2);
+                    cell.getValueImageView().setColorFilter(new android.graphics.PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider), android.graphics.PorterDuff.Mode.MULTIPLY));
+                }
                 break;
             case VIEW_TYPE_CHECK:
             case VIEW_TYPE_CHECKRIPPLE:

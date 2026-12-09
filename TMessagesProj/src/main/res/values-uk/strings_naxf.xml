@@ -352,4 +352,16 @@
     <string name="AIChatServiceAlreadyExistsInfo">Натомість вибрано наявний сервіс.</string>
     <string name="AIChatServiceDuplicate">Сервіс із такими налаштуваннями вже існує.</string>
     <string name="AIChatDeleteServiceInfo">Ви впевнені, що хочете видалити **%1$s**?</string>
+    <string name="SwipeActions">Дії при свайпі</string>
+    <string name="SwipeActionsInfo">Свайпніть повідомлення для першої дії або утримуйте та ведіть угору чи вниз, щоб вибрати іншу.</string>
+    <string name="SwipeActionsBehavior">Поведінка</string>
+    <string name="SwipeActionsLoop">Зациклити дії</string>
+    <string name="SwipeActionsReversed">Зворотний напрямок</string>
+    <string name="SwipeActionsBehaviorInfo">Зациклення переходить з останньої дії на першу. Зворотний напрямок змінює сторону вертикального вибору.</string>
+    <string name="SwipeActionsEnabled">Увімкнені</string>
+    <string name="SwipeActionsOrderInfo">Торкніться дії, щоб перемкнути її. Перетягуйте увімкнені дії, щоб змінити порядок.</string>
+    <string name="SwipeActionsDisabled">Вимкнені</string>
+    <string name="SwipeActionsReadMessage">Позначити прочитаним</string>
+    <string name="SwipeActionsPreviewMessage">Свайпніть ліворуч і потягніть угору чи вниз, щоб змінити дію</string>
+    <string name="SwipeActionsReaction">Швидка реакція</string>
 </resources>

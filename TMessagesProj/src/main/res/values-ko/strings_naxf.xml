@@ -349,4 +349,16 @@
     <string name="AIChatServiceAlreadyExistsInfo">기존 서비스가 선택되었습니다.</string>
     <string name="AIChatServiceDuplicate">동일한 설정의 서비스가 이미 존재합니다.</string>
     <string name="AIChatDeleteServiceInfo">**%1$s**을(를) 삭제하시겠습니까?</string>
+    <string name="SwipeActions">스와이프 동작</string>
+    <string name="SwipeActionsInfo">메시지를 밀어 첫 번째 동작을 실행하거나 위아래로 드래그해 다른 동작을 선택할 수 있습니다.</string>
+    <string name="SwipeActionsBehavior">동작 방식</string>
+    <string name="SwipeActionsLoop">동작 순환</string>
+    <string name="SwipeActionsReversed">방향 반전</string>
+    <string name="SwipeActionsBehaviorInfo">순환을 켜면 마지막 동작에서 첫 번째 동작으로 이어집니다. 방향 반전은 위아래 선택 방향을 바꿉니다.</string>
+    <string name="SwipeActionsEnabled">활성화됨</string>
+    <string name="SwipeActionsOrderInfo">동작을 탭하여 켜거나 끄고, 활성화된 동작을 드래그하여 순서를 변경할 수 있습니다.</string>
+    <string name="SwipeActionsDisabled">비활성화됨</string>
+    <string name="SwipeActionsReadMessage">읽음으로 표시</string>
+    <string name="SwipeActionsPreviewMessage">왼쪽으로 밀고 위아래로 드래그하여 동작을 전환하세요</string>
+    <string name="SwipeActionsReaction">빠른 반응</string>
 </resources>

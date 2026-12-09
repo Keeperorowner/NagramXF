@@ -425,4 +425,16 @@
     <string name="AIChatServiceAlreadyExistsInfo">已自動選取現有服務。</string>
     <string name="AIChatServiceDuplicate">已存在相同設定的服務。</string>
     <string name="AIChatDeleteServiceInfo">確定要刪除 **%1$s** 嗎？</string>
+    <string name="SwipeActions">滑動操作</string>
+    <string name="SwipeActionsInfo">左滑訊息觸發第一個操作，按住並上下拖動可切換其他操作。</string>
+    <string name="SwipeActionsBehavior">行為</string>
+    <string name="SwipeActionsLoop">循環切換</string>
+    <string name="SwipeActionsReversed">反轉方向</string>
+    <string name="SwipeActionsBehaviorInfo">循環切換會在最後一個操作後回到第一個；反轉方向會翻轉上下拖動選擇的方向。</string>
+    <string name="SwipeActionsEnabled">已啟用</string>
+    <string name="SwipeActionsOrderInfo">點擊操作可啟用或停用，拖動已啟用的操作可調整順序。</string>
+    <string name="SwipeActionsDisabled">已停用</string>
+    <string name="SwipeActionsReadMessage">標記為已讀</string>
+    <string name="SwipeActionsPreviewMessage">向左滑動並上下拖動以切換操作</string>
+    <string name="SwipeActionsReaction">快速回應</string>
 </resources>
