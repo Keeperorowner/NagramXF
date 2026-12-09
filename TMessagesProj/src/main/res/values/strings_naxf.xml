@@ -197,7 +197,9 @@
     <string name="AIChatServiceModel">Model</string>
     <string name="AIChatServiceKey">API Key</string>
     <string name="AIChatProtocol">Protocol</string>
-    <string name="AIChatProvider">Provider</string>
+    <string name="AIChatProvider">Service Provider</string>
+    <string name="AIChatProviderInfo">Choose a suitable service to interact with language models.</string>
+    <string name="AIChatServiceInfo">Service Information</string>
     <string name="AIChatCustomProviderInfo">Enter your own OpenAI-compatible endpoint</string>
     <string name="AIChatFetchModels">Fetch Models</string>
     <string name="AIChatTestConnection">Test Connection</string>
@@ -343,4 +345,11 @@
     <string name="FeedOfficialNewsAccountUnavailable">This account has not been granted access.</string>
     <string name="FeedSwitchToOfficialNews">Switch to Telegram News</string>
     <string name="FeedSwitchToCustom">Switch to Custom Feed</string>
+    <string name="AIChatPasteService">Paste Service</string>
+    <string name="AIChatPasteKey">Paste API Key</string>
+    <string name="AIChatTestAndSave">Test and Save</string>
+    <string name="AIChatServiceAlreadyExists">Service already exists</string>
+    <string name="AIChatServiceAlreadyExistsInfo">The existing service has been selected instead.</string>
+    <string name="AIChatServiceDuplicate">A service with these settings already exists.</string>
+    <string name="AIChatDeleteServiceInfo">Are you sure you want to delete **%1$s**?</string>
 </resources>

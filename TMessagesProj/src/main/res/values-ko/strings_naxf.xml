@@ -191,7 +191,9 @@
     <string name="AIChatServiceModel">모델</string>
     <string name="AIChatServiceKey">API 키</string>
     <string name="AIChatProtocol">프로토콜</string>
-    <string name="AIChatProvider">제공자</string>
+    <string name="AIChatProvider">서비스 제공업체</string>
+    <string name="AIChatProviderInfo">언어 모델과 상호작용할 적절한 서비스를 선택하세요.</string>
+    <string name="AIChatServiceInfo">서비스 정보</string>
     <string name="AIChatCustomProviderInfo">OpenAI 호환 엔드포인트를 직접 입력하세요.</string>
     <string name="AIChatFetchModels">모델 목록 불러오기</string>
     <string name="AIChatTestConnection">연결 테스트</string>
@@ -340,4 +342,11 @@
     <string name="FeedOfficialNewsAccountUnavailable">이 계정에는 사용 권한이 없습니다.</string>
     <string name="FeedSwitchToOfficialNews">공식 News로 전환</string>
     <string name="FeedSwitchToCustom">사용자 지정 피드로 전환</string>
+    <string name="AIChatPasteService">서비스 붙여넣기</string>
+    <string name="AIChatPasteKey">API 키 붙여넣기</string>
+    <string name="AIChatTestAndSave">테스트 및 저장</string>
+    <string name="AIChatServiceAlreadyExists">서비스가 이미 존재합니다</string>
+    <string name="AIChatServiceAlreadyExistsInfo">기존 서비스가 선택되었습니다.</string>
+    <string name="AIChatServiceDuplicate">동일한 설정의 서비스가 이미 존재합니다.</string>
+    <string name="AIChatDeleteServiceInfo">**%1$s**을(를) 삭제하시겠습니까?</string>
 </resources>

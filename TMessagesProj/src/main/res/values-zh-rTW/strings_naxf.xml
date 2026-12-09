@@ -266,7 +266,9 @@
     <string name="AIChatServiceModel">模型</string>
     <string name="AIChatServiceKey">API 金鑰</string>
     <string name="AIChatProtocol">協定</string>
-    <string name="AIChatProvider">服務商</string>
+    <string name="AIChatProvider">服務提供商</string>
+    <string name="AIChatProviderInfo">選擇適當的服務以與語言模型互動。</string>
+    <string name="AIChatServiceInfo">服務資訊</string>
     <string name="AIChatCustomProviderInfo">輸入自訂的 OpenAI 相容端點</string>
     <string name="AIChatFetchModels">取得模型清單</string>
     <string name="AIChatTestConnection">測試連線</string>
@@ -416,4 +418,11 @@
     <string name="FeedOfficialNewsAccountUnavailable">目前帳號尚未獲准使用</string>
     <string name="FeedSwitchToOfficialNews">切換為官方 News</string>
     <string name="FeedSwitchToCustom">切換為自訂訂閱流</string>
+    <string name="AIChatPasteService">貼上服務</string>
+    <string name="AIChatPasteKey">貼上 API 金鑰</string>
+    <string name="AIChatTestAndSave">測試並儲存</string>
+    <string name="AIChatServiceAlreadyExists">服務已存在</string>
+    <string name="AIChatServiceAlreadyExistsInfo">已自動選取現有服務。</string>
+    <string name="AIChatServiceDuplicate">已存在相同設定的服務。</string>
+    <string name="AIChatDeleteServiceInfo">確定要刪除 **%1$s** 嗎？</string>
 </resources>

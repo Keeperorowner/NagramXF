@@ -254,7 +254,9 @@
     <string name="AIChatServiceModel">モデル</string>
     <string name="AIChatServiceKey">API キー</string>
     <string name="AIChatProtocol">プロトコル</string>
-    <string name="AIChatProvider">プロバイダー</string>
+    <string name="AIChatProvider">サービスプロバイダー</string>
+    <string name="AIChatProviderInfo">言語モデルとやり取りする適切なサービスを選択してください。</string>
+    <string name="AIChatServiceInfo">サービス情報</string>
     <string name="AIChatCustomProviderInfo">独自の OpenAI 互換エンドポイントを入力</string>
     <string name="AIChatFetchModels">モデル一覧を取得</string>
     <string name="AIChatTestConnection">接続テスト</string>
@@ -416,4 +418,11 @@
     <string name="FeedOfficialNewsAccountUnavailable">このアカウントには利用権限がありません。</string>
     <string name="FeedSwitchToOfficialNews">公式 News に切り替え</string>
     <string name="FeedSwitchToCustom">カスタムフィードに切り替え</string>
+    <string name="AIChatPasteService">サービスを貼り付け</string>
+    <string name="AIChatPasteKey">API キーを貼り付け</string>
+    <string name="AIChatTestAndSave">テストして保存</string>
+    <string name="AIChatServiceAlreadyExists">サービスは既に存在します</string>
+    <string name="AIChatServiceAlreadyExistsInfo">既存のサービスが選択されました。</string>
+    <string name="AIChatServiceDuplicate">同じ設定のサービスが既に存在します。</string>
+    <string name="AIChatDeleteServiceInfo">**%1$s** を削除してもよろしいですか？</string>
 </resources>

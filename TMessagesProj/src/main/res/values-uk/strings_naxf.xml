@@ -197,7 +197,9 @@
     <string name="AIChatServiceModel">Модель</string>
     <string name="AIChatServiceKey">API-ключ</string>
     <string name="AIChatProtocol">Протокол</string>
-    <string name="AIChatProvider">Провайдер</string>
+    <string name="AIChatProvider">Постачальник послуг</string>
+    <string name="AIChatProviderInfo">Виберіть відповідний сервіс для взаємодії з мовними моделями.</string>
+    <string name="AIChatServiceInfo">Інформація про сервіс</string>
     <string name="AIChatCustomProviderInfo">Введіть свою кінцеву точку, сумісну з OpenAI</string>
     <string name="AIChatFetchModels">Отримати список моделей</string>
     <string name="AIChatTestConnection">Перевірити підключення</string>
@@ -343,4 +345,11 @@
     <string name="FeedOfficialNewsAccountUnavailable">Цей обліковий запис ще не має доступу.</string>
     <string name="FeedSwitchToOfficialNews">Перемкнути на офіційні News</string>
     <string name="FeedSwitchToCustom">Перемкнути на власну стрічку</string>
+    <string name="AIChatPasteService">Вставити сервіс</string>
+    <string name="AIChatPasteKey">Вставити API-ключ</string>
+    <string name="AIChatTestAndSave">Перевірити та зберегти</string>
+    <string name="AIChatServiceAlreadyExists">Сервіс уже існує</string>
+    <string name="AIChatServiceAlreadyExistsInfo">Натомість вибрано наявний сервіс.</string>
+    <string name="AIChatServiceDuplicate">Сервіс із такими налаштуваннями вже існує.</string>
+    <string name="AIChatDeleteServiceInfo">Ви впевнені, що хочете видалити **%1$s**?</string>
 </resources>

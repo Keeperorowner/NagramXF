@@ -252,7 +252,9 @@
     <string name="AIChatServiceModel">Модель</string>
     <string name="AIChatServiceKey">API-ключ</string>
     <string name="AIChatProtocol">Протокол</string>
-    <string name="AIChatProvider">Провайдер</string>
+    <string name="AIChatProvider">Поставщик услуг</string>
+    <string name="AIChatProviderInfo">Выберите подходящий сервис для взаимодействия с языковыми моделями.</string>
+    <string name="AIChatServiceInfo">Информация о сервисе</string>
     <string name="AIChatCustomProviderInfo">Введите свою совместимую с OpenAI конечную точку</string>
     <string name="AIChatFetchModels">Получить список моделей</string>
     <string name="AIChatTestConnection">Проверить подключение</string>
@@ -416,4 +418,11 @@
     <string name="FeedOfficialNewsAccountUnavailable">У этого аккаунта пока нет доступа.</string>
     <string name="FeedSwitchToOfficialNews">Переключить на официальные News</string>
     <string name="FeedSwitchToCustom">Переключить на свою ленту</string>
+    <string name="AIChatPasteService">Вставить сервис</string>
+    <string name="AIChatPasteKey">Вставить API-ключ</string>
+    <string name="AIChatTestAndSave">Проверить и сохранить</string>
+    <string name="AIChatServiceAlreadyExists">Сервис уже существует</string>
+    <string name="AIChatServiceAlreadyExistsInfo">Вместо этого выбран существующий сервис.</string>
+    <string name="AIChatServiceDuplicate">Сервис с такими настройками уже существует.</string>
+    <string name="AIChatDeleteServiceInfo">Вы уверены, что хотите удалить **%1$s**?</string>
 </resources>

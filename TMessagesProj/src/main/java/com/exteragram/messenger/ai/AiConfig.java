@@ -223,16 +223,25 @@ public abstract class AiConfig {
     }
 
     public static int getSelectedService() {
-        return preferences.getInt("selectedService", DEFAULT_SERVICE.hashCode());
+        return preferences.getInt("selectedService", DEFAULT_SERVICE.getLegacyHash());
+    }
+
+    public static String getSelectedServiceId() {
+        return preferences.getString("selectedServiceId", null);
     }
 
     public static void setSelectedServices(Service service) {
-        editor.putInt("selectedService", service.hashCode()).commit();
+        if (service == null) return;
+        editor.putString("selectedServiceId", service.getId())
+                .putInt("selectedService", service.getLegacyHash())
+                .commit();
         clearConversationHistory();
     }
 
     public static void clearSelectedService() {
-        editor.remove("selectedService").commit();
+        editor.remove("selectedServiceId")
+                .remove("selectedService")
+                .commit();
         clearConversationHistory();
     }
 
@@ -242,7 +251,17 @@ public abstract class AiConfig {
         if (json == null) return new ArrayList<>();
         try {
             ArrayList<Service> list = GSON.fromJson(json, type);
-            return list != null ? list : new ArrayList<>();
+            if (list == null) return new ArrayList<>();
+            boolean migrated = false;
+            for (Service s : list) {
+                if (s != null && s.ensureId()) {
+                    migrated = true;
+                }
+            }
+            if (migrated) {
+                saveServices(list);
+            }
+            return list;
         } catch (Exception e) {
             FileLog.e(e);
             return new ArrayList<>();
