@@ -397,6 +397,7 @@
     <string name="FeedShownChannels">顯示的頻道</string>
     <string name="FeedUnreadCounter">未讀貼文計數</string>
     <string name="HideFeedTab">隱藏資訊流標籤頁</string>
+    <string name="WidePosts">寬版貼文</string>
     <string name="WidePostsInFeed">資訊流中的寬版貼文</string>
     <string name="WidePostsInChannels">頻道聊天中的寬版貼文</string>
     <string name="AIReplaceTelegram">Telegram AI</string>

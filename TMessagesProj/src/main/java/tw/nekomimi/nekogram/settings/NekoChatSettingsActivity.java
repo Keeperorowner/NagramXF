@@ -155,8 +155,10 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell useEditedIconRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getUseEditedIcon()));
     private final AbstractConfigCell customEditedMessageRow = cellGroup.appendCell(new ConfigCellTextInput(null, NaConfig.INSTANCE.getCustomEditedMessage(), "", null));
     private final AbstractConfigCell showOnlineStatusRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowOnlineStatus(), getString(R.string.ShowOnlineStatusNotice)));
-    private final AbstractConfigCell widePostsInFeedRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getWidePostsInFeed()));
-    private final AbstractConfigCell widePostsInChannelsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getWidePostsInChannels()));
+    private final AbstractConfigCell widePostsRow = cellGroup.appendCell(new ConfigCellTextCheck2("WidePosts", getString(R.string.WidePosts), new ArrayList<>() {{
+        add(new ConfigCellCheckBox(NaConfig.INSTANCE.getWidePostsInFeed(), null, getString(R.string.WidePostsInFeed), 0, true));
+        add(new ConfigCellCheckBox(NaConfig.INSTANCE.getWidePostsInChannels(), null, getString(R.string.WidePostsInChannels), 0, true));
+    }}, null));
     private final AbstractConfigCell hideShareButtonInChannelRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHideShareButtonInChannel()));
     private final AbstractConfigCell groupedMessageMenuRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getGroupedMessageMenu(), getString(R.string.GroupedMessageMenuNotice)));
     private final AbstractConfigCell showMessageIDRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowMessageID()));
@@ -654,6 +656,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             if (key.equals(NekoConfig.disableProximityEvents.getKey())) {
                 MediaController.getInstance().recreateProximityWakeLock();
             } else if (key.equals(NekoConfig.showSeconds.getKey())
+                    || key.equals("WidePosts_check")
                     || key.equals(NaConfig.INSTANCE.getWidePostsInFeed().getKey())
                     || key.equals(NaConfig.INSTANCE.getWidePostsInChannels().getKey())) {
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);

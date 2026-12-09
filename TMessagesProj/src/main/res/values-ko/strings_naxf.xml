@@ -321,6 +321,7 @@
     <string name="FeedShownChannels">피드에 표시 중</string>
     <string name="FeedUnreadCounter">읽지 않은 게시물 카운터</string>
     <string name="HideFeedTab">피드 탭 숨기기</string>
+    <string name="WidePosts">와이드 게시물</string>
     <string name="WidePostsInFeed">피드의 와이드 게시물</string>
     <string name="WidePostsInChannels">채널의 와이드 게시물</string>
     <string name="AIReplaceTelegram">Telegram AI</string>

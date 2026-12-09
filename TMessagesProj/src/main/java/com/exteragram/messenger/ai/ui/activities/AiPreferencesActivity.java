@@ -5,8 +5,6 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.View;
-import android.view.WindowManager;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -281,21 +279,36 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
         String providerName = getSearchProviderName(provider);
         EditTextBoldCursor input = new EditTextBoldCursor(context);
         input.setSingleLine(true);
-        input.setTextSize(16);
+        input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 18);
         input.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
         input.setHintTextColor(getThemedColor(Theme.key_dialogTextHint));
+        input.setCursorColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        input.setCursorSize(AndroidUtilities.dp(20));
+        input.setCursorWidth(1.5f);
+        input.setHandlesColor(getThemedColor(Theme.key_chat_TextSelectionCursor));
+        input.setFocusable(true);
+        input.setBackground(null);
+        input.setLineColors(
+                getThemedColor(Theme.key_windowBackgroundWhiteInputField),
+                getThemedColor(Theme.key_windowBackgroundWhiteInputFieldActivated),
+                getThemedColor(Theme.key_text_RedRegular));
+        input.setPadding(0, 0, 0, AndroidUtilities.dp(6));
         input.setHint(LocaleController.formatString(R.string.AIChatSearchApiKey, providerName));
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(256)});
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        input.setSaveEnabled(false);
-        // The how-to-obtain hint sits under the field, as in the translation API key dialog.
+        try {
+            String existing = AiSearchKeyStore.read(context, provider);
+            if (!TextUtils.isEmpty(existing)) {
+                input.setText(existing);
+                input.setSelection(existing.length());
+            }
+        } catch (Exception ignored) {
+        }
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout field = new FrameLayout(context);
-        field.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, android.view.Gravity.TOP, 24, 0, 24, 0));
-        content.addView(field, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+        content.addView(input, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 8, 24, 4));
         final AlertDialog[] dialogRef = new AlertDialog[1];
         TextView notice = new TextView(context);
         notice.setTextSize(13);
@@ -323,8 +336,11 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
                 .setPositiveButton(LocaleController.getString(R.string.Done), (dialog, which) -> {
                     String key = input.getText().toString().trim();
                     if (key.isEmpty()) {
-                        // An empty field is a no-op; clearing is done with the dedicated Remove button.
-                        dialog.dismiss();
+                        if (AiSearchKeyStore.isConfigured(context, provider)) {
+                            updateSearchKey(context, provider, null, dialog::dismiss);
+                        } else {
+                            dialog.dismiss();
+                        }
                     } else if (AiSearchKeyStore.isValid(key)) {
                         updateSearchKey(context, provider, key, dialog::dismiss);
                     } else {
@@ -338,10 +354,11 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
         dialogRef[0] = dialog;
         dialog.setDismissDialogByButtons(false);
         dialog.setFocusable(true);
+        dialog.setOnShowListener(d -> {
+            input.requestFocus();
+            AndroidUtilities.showKeyboard(input);
+        });
         showDialog(dialog);
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        }
     }
 
     private void updateSearchKey(Context context, int provider, String key, Runnable dismiss) {

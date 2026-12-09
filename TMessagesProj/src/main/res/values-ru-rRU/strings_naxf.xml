@@ -396,6 +396,7 @@
     <string name="FeedShownChannels">Показаны в ленте</string>
     <string name="FeedUnreadCounter">Счётчик непрочитанных постов</string>
     <string name="HideFeedTab">Скрыть вкладку ленты</string>
+    <string name="WidePosts">Широкие посты</string>
     <string name="WidePostsInFeed">Широкие посты в ленте</string>
     <string name="WidePostsInChannels">Широкие посты в каналах</string>
     <string name="AIReplaceTelegram">Telegram AI</string>

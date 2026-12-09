@@ -327,6 +327,7 @@
     <string name="FeedShownChannels">Показуються у стрічці</string>
     <string name="FeedUnreadCounter">Лічильник непрочитаних постів</string>
     <string name="HideFeedTab">Приховати вкладку стрічка</string>
+    <string name="WidePosts">Широкі пости</string>
     <string name="WidePostsInFeed">Широкі пости у стрічці</string>
     <string name="WidePostsInChannels">Широкі пости в каналах</string>
     <string name="AIReplaceTelegram">Telegram AI</string>

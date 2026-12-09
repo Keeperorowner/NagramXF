@@ -221,12 +221,11 @@ public abstract class WidePosts {
             return commentsChannelId;
         }
         TLRPC.Peer peer = message.messageOwner.peer_id;
-        long channelId = peer != null ? peer.channel_id : 0;
-        if (channelId != 0) {
-            return channelId;
+        if (peer != null) {
+            return peer.channel_id;
         }
         long dialogId = message.getDialogId();
-        return dialogId < 0 ? -dialogId : 0;
+        return dialogId < 0 && message.messageOwner.post ? -dialogId : 0;
     }
 
     private static long getCommentsChannelId(MessageObject message) {
@@ -355,8 +354,7 @@ public abstract class WidePosts {
             return false;
         }
         TLRPC.Chat chat = MessagesController.getInstance(message.currentAccount).getChat(channelId);
-        return chat != null ? ChatObject.isChannelAndNotMegaGroup(chat)
-                : message.messageOwner.post || channelId != 0;
+        return chat != null ? ChatObject.isChannelAndNotMegaGroup(chat) : message.messageOwner.post;
     }
 
     public static boolean isCommentsChannelPost(MessageObject message) {

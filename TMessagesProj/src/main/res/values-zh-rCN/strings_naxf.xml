@@ -311,6 +311,7 @@
     <string name="FeedShownChannels">显示的频道</string>
     <string name="FeedUnreadCounter">未读帖子计数</string>
     <string name="HideFeedTab">隐藏信息流标签页</string>
+    <string name="WidePosts">宽版帖子</string>
     <string name="WidePostsInFeed">信息流中的宽版帖子</string>
     <string name="WidePostsInChannels">频道聊天中的宽版帖子</string>
     <string name="AIReplaceTelegram">Telegram AI</string>

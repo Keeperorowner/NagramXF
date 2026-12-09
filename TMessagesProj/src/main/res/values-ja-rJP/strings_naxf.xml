@@ -396,6 +396,7 @@
     <string name="FeedShownChannels">フィードに表示中</string>
     <string name="FeedUnreadCounter">未読投稿カウンター</string>
     <string name="HideFeedTab">フィードタブを非表示</string>
+    <string name="WidePosts">ワイド投稿</string>
     <string name="WidePostsInFeed">フィードのワイド投稿</string>
     <string name="WidePostsInChannels">チャンネルのワイド投稿</string>
     <string name="AIReplaceTelegram">Telegram AI</string>
