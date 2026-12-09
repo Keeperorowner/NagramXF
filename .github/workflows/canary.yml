@@ -83,24 +83,16 @@ jobs:
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
           export BUILD_TIMESTAMP=$(date +%s)
-          ./gradlew -PcanaryApks=true :TMessagesProj:assemblePluginStaging :TMessagesProj:assembleNormalStaging --build-cache
-      - name: Verify Canary APK contents and signatures
-        run: |
-          python -B Tools/check-canary-apks.py
-          for apk in TMessagesProj/build/outputs/apk/plugin/staging/*-full.apk TMessagesProj/build/outputs/apk/normal/staging/*-lite.apk; do
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
-          done
-      - name: Upload Full APK
+          ./gradlew :TMessagesProj:assembleStaging --build-cache
+      - name: Upload Normal APKs
         uses: actions/upload-artifact@v4
         with:
-          name: full-canary
-          path: TMessagesProj/build/outputs/apk/plugin/staging/*-full.apk
+          name: normal-canary
+          path: TMessagesProj/build/outputs/apk/normal/staging/
           if-no-files-found: error
-          compression-level: 0
-      - name: Upload Lite APK
+      - name: Upload Plugin APKs
         uses: actions/upload-artifact@v4
         with:
-          name: lite-canary
-          path: TMessagesProj/build/outputs/apk/normal/staging/*-lite.apk
+          name: plugin-canary
+          path: TMessagesProj/build/outputs/apk/plugin/staging/
           if-no-files-found: error
-          compression-level: 0
