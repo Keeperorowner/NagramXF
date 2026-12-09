@@ -13055,7 +13055,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
         if (message == null || parentFragment == null) {
             return false;
         }
-        final boolean isPremium = UserConfig.getInstance(currentAccount).isPremium();
+        final boolean isPremium = UserConfig.getInstance(currentAccount).isPremium()
+                || com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canUseLocalPremiumEmojis(currentAccount);
         if (!isPremium && UserConfig.getInstance(currentAccount).getClientUserId() != dialogId && message instanceof Spanned) {
             AnimatedEmojiSpan[] animatedEmojis = ((Spanned) message).getSpans(0, message.length(), AnimatedEmojiSpan.class);
             if (animatedEmojis != null) {
@@ -18041,6 +18042,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             }
         };
         emojiView.shouldDrawStickerSettings = true;
+        boolean canUseLocalPremiumEmojis = com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canUseLocalPremiumEmojis(currentAccount);
+        emojiView.allowEmojisForNonPremium(canUseLocalPremiumEmojis, canUseLocalPremiumEmojis && dialog_id != UserConfig.getInstance(currentAccount).getClientUserId());
         if (!shouldDrawBackground) {
             emojiView.updateColors();
         }
@@ -18098,8 +18101,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
 
             @Override
             public boolean allowNonPremiumCustomEmoji() {
-                return !UserConfig.getInstance(currentAccount).isPremium()
-                    && NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().Bool()
+                return com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canSendAsSticker(currentAccount)
                     && dialog_id != UserConfig.getInstance(currentAccount).getClientUserId();
             }
 

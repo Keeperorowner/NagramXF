@@ -442,4 +442,9 @@
     <string name="DisableNewsFeed">ニュースフィードを無効化</string>
     <string name="DisableNewsFeedDesc">すべてのアカウントで Telegram 公式のニュースフィードをオフにします。チャンネルには通常の参加・ミュートボタンが表示され、フィードタブはカスタムフィードのままになります。</string>
     <string name="FeedOfficialNewsDisabled">「ニュースフィードを無効化」によりオフになっています。</string>
+    <string name="SendPremiumEmojis">プレミアム絵文字の無料送信</string>
+    <string name="SendPremiumEmojisOff">オフ</string>
+    <string name="SendPremiumEmojisSticker">スタンプとして送信</string>
+    <string name="SendPremiumEmojisLocal">ローカル絵文字として送信</string>
+    <string name="LocalPremiumEmojiHint">**Telegram Premium** に加入していないため、**対応クライアント**のユーザーのみがこの絵文字を見ることができます。</string>
 </resources>

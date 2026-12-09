@@ -368,4 +368,9 @@
     <string name="DisableNewsFeed">뉴스 피드 비활성화</string>
     <string name="DisableNewsFeedDesc">모든 계정에서 Telegram 공식 뉴스 피드를 끕니다. 채널에는 일반 참여 및 음소거 버튼이 표시되고, 피드 탭은 사용자 지정 피드를 유지합니다.</string>
     <string name="FeedOfficialNewsDisabled">뉴스 피드 비활성화 설정으로 꺼져 있습니다.</string>
+    <string name="SendPremiumEmojis">프리미엄 없이 커스텀 이모지 보내기</string>
+    <string name="SendPremiumEmojisOff">끄기</string>
+    <string name="SendPremiumEmojisSticker">스티커로 보내기</string>
+    <string name="SendPremiumEmojisLocal">로컬 이모지로 보내기</string>
+    <string name="LocalPremiumEmojiHint">**Telegram Premium** 구독이 없으므로 **호환 클라이언트** 사용자만 이 이모지를 볼 수 있습니다.</string>
 </resources>

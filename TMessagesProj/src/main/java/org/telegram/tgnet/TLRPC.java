@@ -64368,6 +64368,7 @@ public class TLRPC {
 
         public long document_id;
         public TLRPC.Document document; //custom
+        public transient boolean local;
 
         public void readParams(InputSerializedData stream, boolean exception) {
             offset = stream.readInt32(exception);
@@ -64376,6 +64377,14 @@ public class TLRPC {
         }
 
         public void serializeToStream(OutputSerializedData stream) {
+            if (local) {
+                TL_messageEntityTextUrl textUrl = new TL_messageEntityTextUrl();
+                textUrl.offset = offset;
+                textUrl.length = length;
+                textUrl.url = "tg://emoji?id=" + document_id;
+                textUrl.serializeToStream(stream);
+                return;
+            }
             stream.writeInt32(constructor);
             stream.writeInt32(offset);
             stream.writeInt32(length);

@@ -442,4 +442,9 @@
     <string name="DisableNewsFeed">停用新聞訂閱</string>
     <string name="DisableNewsFeedDesc">為所有帳號關閉 Telegram 官方新聞訂閱：頻道顯示常規的加入與靜音按鈕，訂閱分頁維持自訂資訊流。</string>
     <string name="FeedOfficialNewsDisabled">已由「停用新聞訂閱」關閉。</string>
+    <string name="SendPremiumEmojis">免會員傳送進階表情</string>
+    <string name="SendPremiumEmojisOff">關閉</string>
+    <string name="SendPremiumEmojisSticker">轉為貼圖傳送</string>
+    <string name="SendPremiumEmojisLocal">模擬進階表情傳送</string>
+    <string name="LocalPremiumEmojiHint">您沒有 **Telegram Premium** 訂閱，僅使用**相容用戶端**的使用者可以看到此自訂表情。</string>
 </resources>

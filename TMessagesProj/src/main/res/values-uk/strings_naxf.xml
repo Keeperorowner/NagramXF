@@ -371,4 +371,9 @@
     <string name="DisableNewsFeed">Вимкнути стрічку новин</string>
     <string name="DisableNewsFeedDesc">Вимикає офіційну стрічку новин Telegram для всіх облікових записів: у каналах залишаються звичайні кнопки підписки й звуку, а вкладка стрічки показує власну стрічку.</string>
     <string name="FeedOfficialNewsDisabled">Вимкнено параметром «Вимкнути стрічку новин».</string>
+    <string name="SendPremiumEmojis">Надсилання Premium-емодзі</string>
+    <string name="SendPremiumEmojisOff">Вимк.</string>
+    <string name="SendPremiumEmojisSticker">Надсилати як стікер</string>
+    <string name="SendPremiumEmojisLocal">Надсилати як локальні емодзі</string>
+    <string name="LocalPremiumEmojiHint">У вас немає підписки **Telegram Premium**, тому цей емодзі побачать лише користувачі **сумісних клієнтів**.</string>
 </resources>

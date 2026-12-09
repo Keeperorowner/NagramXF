@@ -3751,7 +3751,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             req.flags |= 131072;
         }
         if (entities != null) {
-            req.entities = entities;
+            ArrayList<TLRPC.MessageEntity> editEntities = new ArrayList<>(entities);
+            com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.replaceCustomEmojis(currentAccount, messageObject.getDialogId(), editEntities);
+            req.entities = editEntities;
             req.flags |= 8;
         }
         if (scheduleDate != 0) {
@@ -4604,6 +4606,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         boolean searchLinks = sendMessageParams.searchLinks;
         MessageObject retryMessageObject = sendMessageParams.retryMessageObject;
         ArrayList<TLRPC.MessageEntity> entities = sendMessageParams.entities;
+        if (entities != null && !entities.isEmpty() && com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canUseLocalPremiumEmojis(currentAccount)) {
+            entities = new ArrayList<>(entities);
+            com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.replaceCustomEmojis(currentAccount, peer, entities);
+        }
         TLRPC.ReplyMarkup replyMarkup = sendMessageParams.replyMarkup;
         HashMap<String, String> params = sendMessageParams.params;
         boolean notify = sendMessageParams.notify;

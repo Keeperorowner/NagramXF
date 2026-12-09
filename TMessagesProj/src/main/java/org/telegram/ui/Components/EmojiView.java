@@ -315,8 +315,20 @@ public class EmojiView extends FrameLayout implements
     }
 
     private boolean allowEmojisForNonPremium;
+    private boolean showLocalPremiumEmojiHint;
     public void allowEmojisForNonPremium(boolean allow) {
+        allowEmojisForNonPremium(allow, allow);
+    }
+
+    public void allowEmojisForNonPremium(boolean allow, boolean showHint) {
+        showLocalPremiumEmojiHint = showHint;
+        if (allowEmojisForNonPremium == allow) {
+            return;
+        }
         allowEmojisForNonPremium = allow;
+        if (emojiAdapter != null) {
+            emojiAdapter.notifyDataSetChanged(true);
+        }
     }
 
     public void setShouldDrawBackground(boolean shouldDrawBackground) {
@@ -1420,50 +1432,75 @@ public class EmojiView extends FrameLayout implements
                 if (emoticon == null && document != null) {
                     emoticon = MessageObject.findAnimatedEmojiEmoticon(document);
                 }
-                if (!MessageObject.isFreeEmoji(document) && !UserConfig.getInstance(currentAccount).isPremium() && !(delegate != null && delegate.isUserSelf()) && !allowEmojisForNonPremium && !isGroupEmojis) {
-                    if (delegate != null && delegate.onNonPremiumCustomEmojiSelected(documentId, document, emoticon, imageViewEmoji.isRecent)) {
-                        shownBottomTabAfterClick = SystemClock.elapsedRealtime();
-                        showBottomTab(true, true);
-                        addEmojiToRecent("animated_" + documentId);
-                        return;
-                    }
-
-                    showBottomTab(false, true);
-                    BulletinFactory factory = fragment != null ? BulletinFactory.of(fragment) : BulletinFactory.of(bulletinContainer, resourcesProvider);
-                    if (premiumBulletin || fragment == null) {
+                if (!MessageObject.isFreeEmoji(document) && !UserConfig.getInstance(currentAccount).isPremium() && !(delegate != null && delegate.isUserSelf()) && !isGroupEmojis) {
+                    if (allowEmojisForNonPremium && showLocalPremiumEmojiHint && !com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.isHintShown(currentAccount)) {
+                        showBottomTab(false, true);
+                        BulletinFactory factory = fragment != null ? BulletinFactory.of(fragment) : BulletinFactory.of(bulletinContainer, resourcesProvider);
+                        final long finalDocId = documentId;
+                        final TLRPC.Document finalDoc = document;
+                        final String finalEmoticon = emoticon;
+                        final boolean finalIsRecent = imageViewEmoji.isRecent;
                         factory.createEmojiBulletin(
                                 document,
-                                AndroidUtilities.replaceTags(getString(R.string.UnlockPremiumEmojiHint)),
-                                getString(R.string.PremiumMore),
-                                EmojiView.this::openPremiumAnimatedEmojiFeature
-                        ).show();
-                    } else {
-                        factory.createSimpleBulletin(
-                                R.raw.saved_messages,
-                                AndroidUtilities.replaceTags(getString(R.string.UnlockPremiumEmojiHint2)),
-                                getString(R.string.Open),
+                                AndroidUtilities.replaceTags(getString(R.string.LocalPremiumEmojiHint)),
+                                getString(R.string.OK),
                                 () -> {
-                                    Bundle args = new Bundle();
-                                    args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
-                                    fragment.presentFragment(new ChatActivity(args) {
-                                        @Override
-                                        public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
-                                            super.onTransitionAnimationEnd(isOpen, backward);
-                                            if (isOpen && chatActivityEnterView != null) {
-                                                chatActivityEnterView.showEmojiView();
-                                                chatActivityEnterView.postDelayed(() -> {
-                                                    if (chatActivityEnterView.getEmojiView() != null) {
-                                                        chatActivityEnterView.getEmojiView().scrollEmojisToAnimated();
-                                                    }
-                                                }, 100);
-                                            }
-                                        }
-                                    });
+                                    com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.markHintShown(currentAccount);
+                                    shownBottomTabAfterClick = SystemClock.elapsedRealtime();
+                                    showBottomTab(true, true);
+                                    addEmojiToRecent("animated_" + finalDocId);
+                                    if (delegate != null) {
+                                        delegate.onCustomEmojiSelected(finalDocId, finalDoc, finalEmoticon, finalIsRecent);
+                                    }
                                 }
                         ).show();
+                        return;
                     }
-                    premiumBulletin = !premiumBulletin;
-                    return;
+                    if (!allowEmojisForNonPremium) {
+                        if (delegate != null && delegate.onNonPremiumCustomEmojiSelected(documentId, document, emoticon, imageViewEmoji.isRecent)) {
+                            shownBottomTabAfterClick = SystemClock.elapsedRealtime();
+                            showBottomTab(true, true);
+                            addEmojiToRecent("animated_" + documentId);
+                            return;
+                        }
+
+                        showBottomTab(false, true);
+                        BulletinFactory factory = fragment != null ? BulletinFactory.of(fragment) : BulletinFactory.of(bulletinContainer, resourcesProvider);
+                        if (premiumBulletin || fragment == null) {
+                            factory.createEmojiBulletin(
+                                    document,
+                                    AndroidUtilities.replaceTags(getString(R.string.UnlockPremiumEmojiHint)),
+                                    getString(R.string.PremiumMore),
+                                    EmojiView.this::openPremiumAnimatedEmojiFeature
+                            ).show();
+                        } else {
+                            factory.createSimpleBulletin(
+                                    R.raw.saved_messages,
+                                    AndroidUtilities.replaceTags(getString(R.string.UnlockPremiumEmojiHint2)),
+                                    getString(R.string.Open),
+                                    () -> {
+                                        Bundle args = new Bundle();
+                                        args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
+                                        fragment.presentFragment(new ChatActivity(args) {
+                                            @Override
+                                            public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
+                                                super.onTransitionAnimationEnd(isOpen, backward);
+                                                if (isOpen && chatActivityEnterView != null) {
+                                                    chatActivityEnterView.showEmojiView();
+                                                    chatActivityEnterView.postDelayed(() -> {
+                                                        if (chatActivityEnterView.getEmojiView() != null) {
+                                                            chatActivityEnterView.getEmojiView().scrollEmojisToAnimated();
+                                                        }
+                                                    }, 100);
+                                                }
+                                            }
+                                        });
+                                    }
+                            ).show();
+                        }
+                        premiumBulletin = !premiumBulletin;
+                        return;
+                    }
                 }
                 shownBottomTabAfterClick = SystemClock.elapsedRealtime();
                 showBottomTab(true, true);

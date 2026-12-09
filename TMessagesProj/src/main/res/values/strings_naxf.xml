@@ -371,4 +371,9 @@
     <string name="DisableNewsFeed">Disable News feed</string>
     <string name="DisableNewsFeedDesc">Turn off Telegram\'s official News feed for all accounts: channels show the regular Join and Mute buttons, and the Feed tab stays on the custom feed.</string>
     <string name="FeedOfficialNewsDisabled">Turned off by Disable News feed.</string>
+    <string name="SendPremiumEmojis">Send Premium Emojis</string>
+    <string name="SendPremiumEmojisOff">Off</string>
+    <string name="SendPremiumEmojisSticker">Send as Sticker</string>
+    <string name="SendPremiumEmojisLocal">Send as Local Emoji</string>
+    <string name="LocalPremiumEmojiHint">You do not have a **Telegram Premium** subscription, so only users on **compatible clients** will be able to see this emoji.</string>
 </resources>
