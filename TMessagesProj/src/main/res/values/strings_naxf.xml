@@ -2,6 +2,30 @@
 <resources>
     <string name="AppIconTelegram">Telegram</string>
     <string name="AppIconNagram">Nagram</string>
+    <!-- GitHub releases updater -->
+    <string name="GitHubUpdateAvailable">Update available</string>
+    <string name="GitHubUpdateMessage">Installed: %1$s\nNew: %2$s</string>
+    <string name="GitHubUpdateInstall">Update</string>
+    <string name="GitHubUpdateLater">Later</string>
+    <string name="GitHubUpdateDownloading">Downloading %1$s…</string>
+    <string name="GitHubUpdateInstallPermission">To update, allow this app to install apps in the system settings.</string>
+    <string name="GitHubUpdateOpenSettings">Open settings</string>
+    <string name="GitHubUpdatePermissionDenied">Permission to install apps was not granted</string>
+    <string name="GitHubUpdateInProgress">An update is already in progress</string>
+    <string name="GitHubUpdateCheckFailed">Could not check for updates: %1$s</string>
+    <string name="GitHubUpdateFailed">Update failed: %1$s</string>
+    <string name="GitHubUpdateCancelled">Update cancelled</string>
+    <string name="GitHubUpdateNoVersionCode">The release does not declare a single versionCode</string>
+    <string name="GitHubUpdateNoApk">The release has no APK for this device</string>
+    <string name="GitHubUpdateAmbiguousApk">The release has several APKs that fit this device</string>
+    <string name="GitHubUpdateNoChecksum">The release has no usable SHA256SUMS entry for the APK</string>
+    <string name="GitHubUpdateChecksumMismatch">Checksum mismatch, the download was discarded</string>
+    <string name="GitHubUpdateBadApk">The downloaded APK does not fit this app (%1$s)</string>
+    <string name="GitHubUpdateAutoCheck">Check automatically every 24 hours</string>
+    <string name="GitHubUpdateOn">On</string>
+    <string name="GitHubUpdateOff">Off</string>
+    <string name="GitHubUpdateAutoOn">GitHub, daily</string>
+    <string name="GitHubUpdateAutoOff">GitHub, manual</string>
     <!-- Pillstack (ported from exteragram/ayuGram) -->
     <string name="PillStackPills">Pill Stack</string>
     <string name="PillStackPillsInfo">Display interactive pills in the search field</string>

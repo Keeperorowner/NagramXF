@@ -155,6 +155,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MainTabsHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
+import tw.nekomimi.nekogram.helpers.update.GitHubReleaseUpdater;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
@@ -1650,6 +1651,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Browser.openUrl(getContext(), "tg://update");
             return Unit.INSTANCE;
         });
+
+        if (GitHubReleaseUpdater.isEnabled()) {
+            builder.addItem(GitHubReleaseUpdater.getAutoCheckToggleLabel(), R.drawable.sync_outline_28, (it) -> {
+                GitHubReleaseUpdater.setAutoCheckEnabled(!GitHubReleaseUpdater.isAutoCheckEnabled());
+                return Unit.INSTANCE;
+            });
+            builder.show();
+            return;
+        }
 
         String currentChannel = " - ";
         switch (NaConfig.INSTANCE.getAutoUpdateChannel().Int()) {

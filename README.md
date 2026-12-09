@@ -49,7 +49,9 @@ Includes most features from exteraGram and AyuGram.
     - Set your Google Maps API key in the `com.google.android.maps.v2.API_KEY` meta-data entry in `TMessagesProj/src/main/AndroidManifest.xml`.
     - Set `BaseRemoteHelper.CHANNEL_METADATA_ID` in `TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/remote/BaseRemoteHelper.java` to your metadata channel's numeric ID, without the `-100` prefix.
 
-6. Open the project in Android Studio to start building.
+6. Optional: to let your builds update themselves from your own GitHub releases instead of the Telegram update channel, set `GITHUB_UPDATE_REPO=<owner>/<repo>`, see [docs/github-release-updater.md](docs/github-release-updater.md).
+
+7. Open the project in Android Studio to start building.
 
 ## Notice
 

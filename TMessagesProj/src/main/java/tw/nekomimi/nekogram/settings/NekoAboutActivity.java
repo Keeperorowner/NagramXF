@@ -25,6 +25,7 @@ import org.telegram.ui.ProfileActivity;
 import kotlin.Unit;
 import tw.nekomimi.nekogram.DatacenterActivity;
 import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
+import tw.nekomimi.nekogram.helpers.update.GitHubReleaseUpdater;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
@@ -85,6 +86,9 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
     }
 
     private String getUpdateChannelDetail() {
+        if (GitHubReleaseUpdater.isEnabled()) {
+            return GitHubReleaseUpdater.getAutoCheckSummary();
+        }
         switch (NaConfig.INSTANCE.getAutoUpdateChannel().Int()) {
             case UpdateHelper.UPDATE_OFF:
                 return getString(R.string.AutoCheckUpdateOFF);
@@ -179,6 +183,17 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
             Browser.openUrl(getParentActivity(), "tg://update");
             return Unit.INSTANCE;
         });
+        if (GitHubReleaseUpdater.isEnabled()) {
+            builder.addItem(GitHubReleaseUpdater.getAutoCheckToggleLabel(), R.drawable.msg_channel, (it) -> {
+                GitHubReleaseUpdater.setAutoCheckEnabled(!GitHubReleaseUpdater.isAutoCheckEnabled());
+                if (listAdapter != null) {
+                    listAdapter.notifyItemChanged(updatesRow);
+                }
+                return Unit.INSTANCE;
+            });
+            builder.show();
+            return;
+        }
         builder.addItem(getString(R.string.AutoCheckUpdateSwitch) + " - " + getUpdateChannelDetail(), R.drawable.msg_channel, (it) -> {
             showUpdateChannelDialog();
             return Unit.INSTANCE;

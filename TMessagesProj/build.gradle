@@ -74,6 +74,29 @@ keystorePwd = keystorePwd ?: System.getenv('KEYSTORE_PASS')
 alias = alias ?: System.getenv('ALIAS_NAME')
 pwd = pwd ?: System.getenv('ALIAS_PASS')
 
+// Optional GitHub releases updater, see docs/github-release-updater.md. The first source that defines a key wins, even
+// with a blank value: Gradle property (-P), then local.properties (or LOCAL_PROPERTIES), then the environment. An empty
+// GITHUB_UPDATE_REPO disables the updater.
+def updaterSetting = { String key ->
+    if (project.hasProperty(key)) {
+        return (project.property(key) ?: '').toString().trim()
+    }
+    if (properties != null && properties.containsKey(key)) {
+        return properties.getProperty(key).trim()
+    }
+    return (System.getenv(key) ?: '').trim()
+}
+def githubUpdateRepo = updaterSetting('GITHUB_UPDATE_REPO')
+if (!githubUpdateRepo.isEmpty() && (!(githubUpdateRepo ==~ /[A-Za-z0-9-]+\/[A-Za-z0-9._-]+/)
+        || githubUpdateRepo.endsWith('/.') || githubUpdateRepo.endsWith('/..'))) {
+    throw new GradleException("GITHUB_UPDATE_REPO must look like owner/repo, got '${githubUpdateRepo}'")
+}
+def githubReleaseTag = updaterSetting('GITHUB_RELEASE_TAG')
+def githubUpdateAssetFilter = updaterSetting('GITHUB_UPDATE_ASSET_FILTER')
+def javaString = { String value ->
+    '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\r', '\\r') + '"'
+}
+
 def nativeTarget = System.getenv('NATIVE_TARGET') ?: ''
 def canaryApks = providers.gradleProperty('canaryApks').map { it.toBoolean() }.getOrElse(false)
 if (canaryApks && !nativeTarget.isBlank()) {
@@ -215,6 +238,9 @@ android {
         buildConfigField 'boolean', 'DEBUG_VERSION', 'false'
         buildConfigField 'boolean', 'DEBUG_PRIVATE_VERSION', 'false'
         buildConfigField 'boolean', 'BUNDLE', 'false'
+        buildConfigField 'String', 'GITHUB_UPDATE_REPO', javaString(githubUpdateRepo)
+        buildConfigField 'String', 'GITHUB_RELEASE_TAG', javaString(githubReleaseTag)
+        buildConfigField 'String', 'GITHUB_UPDATE_ASSET_FILTER', javaString(githubUpdateAssetFilter)
 
         externalNativeBuild {
             cmake {

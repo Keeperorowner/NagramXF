@@ -1,5 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- GitHub releases updater -->
+    <string name="GitHubUpdateAvailable">Доступно обновление</string>
+    <string name="GitHubUpdateMessage">Установлена: %1$s\nНовая: %2$s</string>
+    <string name="GitHubUpdateInstall">Обновить</string>
+    <string name="GitHubUpdateLater">Позже</string>
+    <string name="GitHubUpdateDownloading">Загрузка %1$s…</string>
+    <string name="GitHubUpdateInstallPermission">Чтобы обновиться, разрешите этому приложению устанавливать приложения в настройках системы.</string>
+    <string name="GitHubUpdateOpenSettings">Открыть настройки</string>
+    <string name="GitHubUpdatePermissionDenied">Разрешение на установку приложений не выдано</string>
+    <string name="GitHubUpdateInProgress">Обновление уже выполняется</string>
+    <string name="GitHubUpdateCheckFailed">Не удалось проверить обновления: %1$s</string>
+    <string name="GitHubUpdateFailed">Не удалось обновить: %1$s</string>
+    <string name="GitHubUpdateCancelled">Обновление отменено</string>
+    <string name="GitHubUpdateNoVersionCode">В релизе не указан однозначный versionCode</string>
+    <string name="GitHubUpdateNoApk">В релизе нет APK для этого устройства</string>
+    <string name="GitHubUpdateAmbiguousApk">В релизе несколько APK, подходящих этому устройству</string>
+    <string name="GitHubUpdateNoChecksum">В SHA256SUMS релиза нет подходящей записи для APK</string>
+    <string name="GitHubUpdateChecksumMismatch">Контрольная сумма не совпала, загрузка удалена</string>
+    <string name="GitHubUpdateBadApk">Скачанный APK не подходит этому приложению (%1$s)</string>
+    <string name="GitHubUpdateAutoCheck">Проверять автоматически раз в сутки</string>
+    <string name="GitHubUpdateOn">Вкл.</string>
+    <string name="GitHubUpdateOff">Выкл.</string>
+    <string name="GitHubUpdateAutoOn">GitHub, ежедневно</string>
+    <string name="GitHubUpdateAutoOff">GitHub, вручную</string>
     <!-- Pillstack -->
     <string name="PillStackPills">Панель капсул</string>
     <string name="PillStackPillsInfo">Интерактивные виджеты в поле поиска</string>
