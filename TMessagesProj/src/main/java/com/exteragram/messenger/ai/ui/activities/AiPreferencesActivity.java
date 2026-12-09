@@ -1,17 +1,32 @@
 package com.exteragram.messenger.ai.ui.activities;
 
 import android.content.Context;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.ai.AiConfig;
 import com.exteragram.messenger.ai.AiController;
+import com.exteragram.messenger.ai.AiSearchKeyStore;
+import com.exteragram.messenger.ai.network.WebSearchClient;
 import com.exteragram.messenger.preferences.BasePreferencesActivity;
 
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.EditTextBoldCursor;
+import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 
@@ -37,6 +52,25 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
     private static final int SHOW_RESPONSE_ONLY = 9;
     private static final int INSERT_AS_QUOTE = 10;
     private static final int TEMPERATURE = 11;
+    private static final int WEB_SEARCH_ENABLED = 12;
+    private static final int SEARCH_PROVIDER = 13;
+    private static final int SEARCH_KEY = 14;
+
+    private static final int[] SEARCH_PROVIDER_NAMES = {
+            R.string.AIChatSearchProviderExa,
+            R.string.AIChatSearchProviderTavily,
+            R.string.AIChatSearchProviderFirecrawl,
+            R.string.AIChatSearchProviderKeenable,
+            R.string.AIChatSearchProviderParallel
+    };
+
+    private static final String[] SEARCH_KEY_URLS = {
+            "https://dashboard.exa.ai/api-keys",
+            "https://app.tavily.com/home",
+            "https://www.firecrawl.dev/app/api-keys",
+            "https://keenable.ai",
+            "https://platform.parallel.ai"
+    };
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -105,6 +139,24 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
         UItem quote = UItem.asCheck(INSERT_AS_QUOTE, LocaleController.getString(R.string.AIChatInsertAsQuote), null).setChecked(AiConfig.insertAsQuoteConfig.Bool());
         quote.hideDivider = true;
         items.add(quote);
+        items.add(UItem.asShadow(null));
+
+        items.add(UItem.asHeader(LocaleController.getString(R.string.AIChatWebSearch)));
+        boolean webSearchEnabled = AiConfig.webSearchConfig.Bool();
+        UItem webSearchToggle = UItem.asCheck(WEB_SEARCH_ENABLED, LocaleController.getString(R.string.AIChatWebSearch)).setChecked(webSearchEnabled);
+        if (!webSearchEnabled) {
+            webSearchToggle.hideDivider = true;
+        }
+        items.add(webSearchToggle);
+        if (webSearchEnabled) {
+            int searchProvider = getSearchProvider();
+            String providerName = getSearchProviderName(searchProvider);
+            items.add(UItem.asSettingsCell(SEARCH_PROVIDER, LocaleController.getString(R.string.AIChatSearchProvider), providerName));
+            UItem searchKey = UItem.asSettingsCell(SEARCH_KEY, LocaleController.formatString(R.string.AIChatSearchApiKey, providerName),
+                    LocaleController.getString(AiSearchKeyStore.isConfigured(getContext(), searchProvider) ? R.string.AIChatSearchApiKeyConfigured : R.string.AIChatSearchApiKeyKeyless));
+            searchKey.hideDivider = true;
+            items.add(searchKey);
+        }
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.AIChatTemperature)));
@@ -177,8 +229,133 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
             case INSERT_AS_QUOTE:
                 toggle(AiConfig.insertAsQuoteConfig);
                 return;
+            case WEB_SEARCH_ENABLED:
+                toggle(AiConfig.webSearchConfig);
+                return;
+            case SEARCH_PROVIDER:
+                selectSearchProvider(view);
+                return;
+            case SEARCH_KEY:
+                editSearchKey();
+                return;
             default:
                 break;
+        }
+    }
+
+    private int getSearchProvider() {
+        int provider = AiConfig.searchProviderConfig.Int();
+        return WebSearchClient.isKnownProvider(provider) ? provider : WebSearchClient.PROVIDER_EXA;
+    }
+
+    private String getSearchProviderName(int provider) {
+        return LocaleController.getString(SEARCH_PROVIDER_NAMES[provider]);
+    }
+
+    private void selectSearchProvider(View view) {
+        Context context = getParentActivity();
+        if (context == null) return;
+        CharSequence[] names = new CharSequence[SEARCH_PROVIDER_NAMES.length];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = LocaleController.getString(SEARCH_PROVIDER_NAMES[i]);
+        }
+        int current = getSearchProvider();
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, getResourceProvider())
+                .setTitle(LocaleController.getString(R.string.AIChatSearchProvider))
+                .setItems(names, (dialog, which) -> {
+                    if (which != current) {
+                        AiConfig.searchProviderConfig.setConfigInt(which);
+                        AiConfig.syncFields();
+                        refreshRows();
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
+    private void editSearchKey() {
+        Context context = getParentActivity();
+        if (context == null) return;
+        final int provider = getSearchProvider();
+        String providerName = getSearchProviderName(provider);
+        EditTextBoldCursor input = new EditTextBoldCursor(context);
+        input.setSingleLine(true);
+        input.setTextSize(16);
+        input.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        input.setHintTextColor(getThemedColor(Theme.key_dialogTextHint));
+        input.setHint(LocaleController.formatString(R.string.AIChatSearchApiKey, providerName));
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(256)});
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        input.setSaveEnabled(false);
+        // The how-to-obtain hint sits under the field, as in the translation API key dialog.
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout field = new FrameLayout(context);
+        field.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, android.view.Gravity.TOP, 24, 0, 24, 0));
+        content.addView(field, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+        TextView notice = new TextView(context);
+        notice.setTextSize(13);
+        notice.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
+        notice.setLinkTextColor(getThemedColor(Theme.key_dialogTextLink));
+        notice.setMovementMethod(new AndroidUtilities.LinkMovementMethodMy());
+        notice.setGravity(android.view.Gravity.START);
+        notice.setLineSpacing(AndroidUtilities.dp(2), 1f);
+        notice.setText(AndroidUtilities.replaceSingleTag(
+                LocaleController.formatString(R.string.AIChatSearchApiKeyInfo, providerName)
+                        + "\n**" + LocaleController.getString(R.string.HowToObtain) + "**",
+                -1, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD,
+                () -> {
+                    if (dialogRef[0] != null) {
+                        dialogRef[0].dismiss();
+                    }
+                    Browser.openUrl(context, SEARCH_KEY_URLS[provider]);
+                }, getResourceProvider()));
+        notice.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(4), AndroidUtilities.dp(24), 0);
+        content.addView(notice, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, getResourceProvider())
+                .setTitle(LocaleController.formatString(R.string.AIChatSearchApiKey, providerName))
+                .setView(content)
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), (dialog, which) -> dialog.dismiss())
+                .setPositiveButton(LocaleController.getString(R.string.Done), (dialog, which) -> {
+                    String key = input.getText().toString().trim();
+                    if (key.isEmpty()) {
+                        // An empty field is a no-op; clearing is done with the dedicated Remove button.
+                        dialog.dismiss();
+                    } else if (AiSearchKeyStore.isValid(key)) {
+                        updateSearchKey(context, provider, key, dialog::dismiss);
+                    } else {
+                        input.setError(LocaleController.getString(R.string.AIChatSearchKeyInvalidInput));
+                    }
+                });
+        if (AiSearchKeyStore.isConfigured(context, provider)) {
+            builder.setNeutralButton(LocaleController.getString(R.string.Remove), (dialog, which) -> updateSearchKey(context, provider, null, dialog::dismiss));
+        }
+        AlertDialog dialog = builder.create();
+        dialogRef[0] = dialog;
+        dialog.setDismissDialogByButtons(false);
+        dialog.setFocusable(true);
+        showDialog(dialog);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+    }
+
+    private void updateSearchKey(Context context, int provider, String key, Runnable dismiss) {
+        try {
+            if (key == null) {
+                AiSearchKeyStore.clear(context, provider);
+            } else {
+                AiSearchKeyStore.save(context, provider, key);
+            }
+            dismiss.run();
+            refreshRows();
+        } catch (Exception ignored) {
+            // Keep the dialog open so a failed write never discards the typed key.
+            BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(R.string.ErrorOccurred)).show();
         }
     }
 

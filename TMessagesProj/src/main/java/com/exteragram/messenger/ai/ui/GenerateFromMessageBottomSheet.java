@@ -33,6 +33,7 @@ public class GenerateFromMessageBottomSheet extends BottomSheet {
     private final OutlineTextContainerView promptFieldContainer;
     private boolean useHistory;
     private boolean includeImage;
+    private boolean allowWebSearch;
     BaseFragment parentFragment;
 
     public GenerateFromMessageBottomSheet(BaseFragment fragment, Context context, Utilities.Callback<GenerationData> callback, boolean showHistory) {
@@ -44,12 +45,18 @@ public class GenerateFromMessageBottomSheet extends BottomSheet {
     }
 
     public GenerateFromMessageBottomSheet(String text, String imagePath, BaseFragment fragment, Context context, Utilities.Callback<GenerationData> callback, boolean showHistory) {
+        this(text, imagePath, fragment, context, callback, showHistory, false);
+    }
+
+    public GenerateFromMessageBottomSheet(String text, String imagePath, BaseFragment fragment, Context context, Utilities.Callback<GenerationData> callback, boolean showHistory, boolean canOfferWebSearch) {
         super(context, true, fragment.getResourceProvider());
         fixNavigationBar();
         this.smoothKeyboardAnimationEnabled = true;
         this.parentFragment = fragment;
         this.useHistory = AiConfig.saveHistory;
         this.includeImage = AiController.canSendImage(imagePath);
+        boolean showWebSearch = canOfferWebSearch && AiConfig.webSearch;
+        this.allowWebSearch = showWebSearch;
 
         ScrollView scrollView = new ScrollView(context);
         LinearLayout linearLayout = new LinearLayout(context);
@@ -115,6 +122,11 @@ public class GenerateFromMessageBottomSheet extends BottomSheet {
             linearLayout.addView(checkboxRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1, 0, 16, 0, 0));
         }
 
+        if (showWebSearch) {
+            linearLayout.addView(createCheckbox(context, LocaleController.getString(R.string.AIChatWebSearch), allowWebSearch, checked -> allowWebSearch = checked),
+                    LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 12, 0, 0));
+        }
+
         ButtonWithCounterView button = new ButtonWithCounterView(context, this.resourcesProvider);
         button.setText(LocaleController.getString(R.string.AIChatProceed), false);
         button.setOnClickListener(v -> {
@@ -129,7 +141,7 @@ public class GenerateFromMessageBottomSheet extends BottomSheet {
             }
             dismiss();
             String finalImagePath = includeImage ? imagePath : null;
-            callback.run(new GenerationData(promptText, useHistory, finalImagePath));
+            callback.run(new GenerationData(promptText, useHistory, finalImagePath, allowWebSearch));
         });
         linearLayout.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 0, 16, 0, 16));
 
@@ -170,11 +182,13 @@ public class GenerateFromMessageBottomSheet extends BottomSheet {
         private final String prompt;
         private final boolean useHistory;
         private final String imagePath;
+        private final boolean allowWebSearch;
 
-        public GenerationData(String prompt, boolean useHistory, String imagePath) {
+        private GenerationData(String prompt, boolean useHistory, String imagePath, boolean allowWebSearch) {
             this.prompt = prompt;
             this.useHistory = useHistory;
             this.imagePath = imagePath;
+            this.allowWebSearch = allowWebSearch;
         }
 
         public String prompt() {
@@ -187,6 +201,10 @@ public class GenerateFromMessageBottomSheet extends BottomSheet {
 
         public String imagePath() {
             return imagePath;
+        }
+
+        public boolean allowWebSearch() {
+            return allowWebSearch;
         }
     }
 }

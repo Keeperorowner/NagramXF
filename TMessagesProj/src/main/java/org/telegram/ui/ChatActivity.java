@@ -50243,6 +50243,19 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    public boolean canUseAiWebSearch() {
+        return !isSecretChat() && !DialogObject.isEncryptedDialog(getDialogId()) && getDialogId() != UserObject.VERIFY
+                && !isOfficialChatNoForwards(currentChat) && !getMessagesController().isPeerNoForwards(getDialogId());
+    }
+
+    private boolean canSendMessageToAiWebSearch(MessageObject message) {
+        if (message == null || message.messageOwner == null || message.isSecretMedia() || message.messageOwner.noforwards) return false;
+        long messageDialogId = message.getDialogId();
+        return !DialogObject.isEncryptedDialog(messageDialogId)
+                && !getMessagesController().isPeerNoForwards(messageDialogId)
+                && (messageDialogId >= 0 || !isOfficialChatNoForwards(getMessagesController().getChat(-messageDialogId)));
+    }
+
     private void handleAiChat(MessageObject selectedObject, MessageObject.GroupedMessages selectedObjectGroup) {
         if (selectedObject == null) return;
 
@@ -50266,11 +50279,21 @@ public class ChatActivity extends BaseFragment implements
         }
 
         String imagePath = AiController.getPathToMessage(selectedObject);
+        boolean noForwards = getMessagesController().isPeerNoForwards(getDialogId())
+                || (selectedObject.messageOwner != null && selectedObject.messageOwner.noforwards);
+        boolean isSearchEligible = canUseAiWebSearch() && canSendMessageToAiWebSearch(selectedObject);
+        if (isSearchEligible && selectedObjectGroup != null) {
+            for (MessageObject message : selectedObjectGroup.messages) {
+                if (!canSendMessageToAiWebSearch(message)) {
+                    isSearchEligible = false;
+                    break;
+                }
+            }
+        }
+        final boolean canOfferWebSearch = isSearchEligible;
         new GenerateFromMessageBottomSheet(messageText, imagePath, ChatActivity.this, getParentActivity(), data -> {
             Client aiClient = new Client.Builder().account(currentAccount).build();
-            boolean noForwards = getMessagesController().isPeerNoForwards(getDialogId())
-                    || (selectedObject.messageOwner != null && selectedObject.messageOwner.noforwards);
-            ResponseAlert.showAlert(ChatActivity.this, aiClient, data.prompt(), data.imagePath(), data.useHistory(), noForwards,
+            ResponseAlert.showAlert(ChatActivity.this, aiClient, data.prompt(), data.imagePath(), data.useHistory(), noForwards, canOfferWebSearch, data.allowWebSearch(),
                     urlSpan -> {
                         didPressMessageUrl(urlSpan, false, selectedObject, null);
                         return Boolean.TRUE;
@@ -50279,7 +50302,7 @@ public class ChatActivity extends BaseFragment implements
                     chatActivityEnterView != null && currentChat != null && ChatObject.canSendMessages(currentChat)
                             ? (prompt, response, rich) -> chatActivityEnterView.insertAiResponse(prompt, response, rich)
                             : null);
-        }).show();
+        }, AiConfig.saveHistory, canOfferWebSearch).show();
     }
 
     private void repeatMessage(boolean isLongClick, boolean isRepeatasCopy) {

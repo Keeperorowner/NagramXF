@@ -44,6 +44,7 @@ import com.exteragram.messenger.ai.AiController;
 import com.exteragram.messenger.ai.data.Role;
 import com.exteragram.messenger.ai.data.Service;
 import com.exteragram.messenger.ai.network.Client;
+import com.exteragram.messenger.ai.network.ExaSearchClient;
 import com.exteragram.messenger.ai.network.GenerationCallback;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -62,6 +63,7 @@ import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -84,6 +86,7 @@ import org.telegram.ui.Components.TypingDotsDrawable;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 
 import tw.nekomimi.nekogram.settings.NekoTranslatorSettingsActivity;
@@ -123,6 +126,9 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
     private boolean thinkingVisible;
     private boolean turnSaved;
     private boolean useHistory;
+    private boolean allowWebSearch;
+    private boolean canOfferWebSearch;
+    private List<ExaSearchClient.Source> searchSources = new ArrayList<>();
 
     @Override
     protected boolean canDismissWithSwipe() {
@@ -273,6 +279,13 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
     public static ResponseAlert showAlert(BaseFragment fragment, Client client, String prompt, String imagePath, boolean useHistory, boolean noForwards,
                                           Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, final Runnable onDismiss,
                                           Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress) {
+        return showAlert(fragment, client, prompt, imagePath, useHistory, noForwards, false, false, onLinkPress, onDismiss, onInsertPress);
+    }
+
+    public static ResponseAlert showAlert(BaseFragment fragment, Client client, String prompt, String imagePath, boolean useHistory, boolean noForwards,
+                                          boolean canOfferWebSearch, boolean allowWebSearch,
+                                          Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, final Runnable onDismiss,
+                                          Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress) {
         ResponseAlert alert = new ResponseAlert(fragment.getContext(), client, prompt, imagePath, useHistory, fragment.getResourceProvider()) {
             @Override
             public void dismiss() {
@@ -283,6 +296,8 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
             }
         };
         alert.setNoforwards(noForwards);
+        alert.canOfferWebSearch = canOfferWebSearch && !noForwards;
+        alert.allowWebSearch = alert.canOfferWebSearch && allowWebSearch;
         alert.setFragment(fragment);
         alert.setOnLinkPress(onLinkPress);
         alert.setOnInsertPress(onInsertPress);
@@ -466,12 +481,33 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
     private void generate() {
         client.stopRequest(currentRequestId);
         currentResponse = null;
+        searchSources = new ArrayList<>();
+        headerView.optionsButton.hideSubItem(5);
         turnSaved = false;
         stopThinking();
+        loadingTextView.setText(Emoji.replaceEmoji(prompt, loadingTextView.getPaint().getFontMetricsInt(), true));
+        final boolean webSearch = allowWebSearch;
         if (AiController.getInstance().getSelected().isReasoningEnabled() && AiConfig.responseStreaming) {
             showThinking();
         }
-        currentRequestId = client.getResponse(prompt, useHistory, AiConfig.responseStreaming, imagePath, new GenerationCallback() {
+        currentRequestId = client.getResponse(prompt, useHistory, AiConfig.responseStreaming, imagePath, webSearch, new GenerationCallback() {
+            @Override
+            public void onSearching() {
+                stopThinking();
+                loadingTextView.setText(LocaleController.getString(R.string.AIChatWebSearching));
+                adapter.updateMainView(loadingTextView);
+            }
+
+            @Override
+            public void onSearchSources(List<ExaSearchClient.Source> sources) {
+                searchSources = sources;
+                if (sources.isEmpty()) {
+                    headerView.optionsButton.hideSubItem(5);
+                } else {
+                    headerView.optionsButton.showSubItem(5);
+                }
+            }
+
             @Override
             public void onThinking() {
                 showThinking();
@@ -502,7 +538,11 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
             public void onError(int code, String message) {
                 stopThinking();
                 turnSaved = false;
-                AiController.showErrorBulletin(containerView, resourcesProvider, code);
+                if (webSearch) {
+                    BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(message).show();
+                } else {
+                    AiController.showErrorBulletin(containerView, resourcesProvider, code);
+                }
                 adapter.updateMainView(textViewContainer);
                 updateMainButton(false, true);
             }
@@ -689,19 +729,26 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
 
     private static class PaddedAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         private final Context mContext;
+        private final FrameLayout mainContainer;
         private View mMainView;
-        private int mainViewType = 1;
 
         public PaddedAdapter(Context context, View view) {
             this.mContext = context;
-            this.mMainView = view;
+            this.mainContainer = new FrameLayout(context);
+            this.mainContainer.setLayoutParams(new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            updateMainView(view);
         }
 
         public void updateMainView(View view) {
-            if (mMainView == view) return;
-            mainViewType++;
+            if (view == null || mMainView == view) return;
             mMainView = view;
-            notifyItemChanged(1);
+            if (view.getParent() instanceof ViewGroup) {
+                ((ViewGroup) view.getParent()).removeView(view);
+            }
+            mainContainer.removeAllViews();
+            mainContainer.addView(view, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
 
         @Override
@@ -711,7 +758,7 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
 
         @Override
         public int getItemViewType(int position) {
-            return position == 0 ? 0 : mainViewType;
+            return position == 0 ? 0 : 1;
         }
 
         @NonNull
@@ -728,7 +775,10 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                 };
                 return new RecyclerListView.Holder(spacer);
             }
-            return new RecyclerListView.Holder(mMainView);
+            if (mainContainer.getParent() instanceof ViewGroup) {
+                ((ViewGroup) mainContainer.getParent()).removeView(mainContainer);
+            }
+            return new RecyclerListView.Holder(mainContainer);
         }
 
         @Override
@@ -794,6 +844,8 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
             if (useHistory) {
                 optionsButton.addSubItem(4, R.drawable.menu_reply, LocaleController.getString(R.string.Reply));
             }
+            optionsButton.addSubItem(5, R.drawable.msg_language, LocaleController.getString(R.string.AIChatWebSearchSources));
+            optionsButton.hideSubItem(5);
             optionsButton.setShowedFromBottom(false);
             optionsButton.setOnClickListener(v -> optionsButton.toggleSubMenu());
             optionsButton.setDelegate(id -> handleOptionClick(id, context));
@@ -903,19 +955,32 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                     setPrompt(data.prompt());
                     imagePath = data.imagePath();
                     useHistory = data.useHistory();
+                    allowWebSearch = data.allowWebSearch();
                     adapter.updateMainView(loadingTextView);
                     updateMainButton(true);
                     generate();
-                }, useHistory).show();
+                }, useHistory, canOfferWebSearch).show();
             } else if (id == 4) {
-                new GenerateFromMessageBottomSheet(fragment, context, data -> {
+                new GenerateFromMessageBottomSheet("", null, fragment, context, data -> {
                     setPrompt(data.prompt());
                     imagePath = null;
                     useHistory = data.useHistory();
+                    allowWebSearch = data.allowWebSearch();
                     adapter.updateMainView(loadingTextView);
                     updateMainButton(true);
                     generate();
-                }, false).show();
+                }, false, canOfferWebSearch).show();
+            } else if (id == 5 && fragment != null && !searchSources.isEmpty()) {
+                List<ExaSearchClient.Source> sources = searchSources;
+                CharSequence[] names = new CharSequence[sources.size()];
+                for (int i = 0; i < names.length; i++) {
+                    names[i] = sources.get(i).title();
+                }
+                new AlertDialog.Builder(context, resourcesProvider)
+                        .setTitle(LocaleController.getString(R.string.AIChatWebSearchSources))
+                        .setItems(names, (dialog, index) -> AlertsCreator.showOpenUrlAlert(fragment, sources.get(index).url(), true, false, true))
+                        .setNegativeButton(LocaleController.getString(R.string.Close), null)
+                        .show();
             }
         }
 
