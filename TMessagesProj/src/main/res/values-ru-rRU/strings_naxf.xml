@@ -57,9 +57,6 @@
     <string name="NowPlaying">Сейчас играет</string>
     <string name="NowPlayingService">Сервис</string>
     <string name="NowPlayingLocalOnlyInfo">Это локальная интеграция, она отображается только на этом устройстве.</string>
-    <string name="NowPlayingLastFmUsername">Имя пользователя Last.fm</string>
-    <string name="NowPlayingLastFmApiKey">API-ключ Last.fm</string>
-    <string name="NowPlayingLastFmApiKeyInfo">Для локального режима нужен ваш собственный **API-ключ Last.fm**.</string>
     <string name="NowPlayingNothingPlaying">Сейчас ничего не играет</string>
     <string name="FiltersExportClipboard">Копировать в буфер</string>
     <string name="FiltersExportTitle">Выберите способ экспорта фильтров</string>

@@ -613,13 +613,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
 
     private CharSequence getNowPlayingSummary() {
         int serviceType = LocalNowPlayingController.getServiceType();
-        if (serviceType == LocalNowPlayingController.SERVICE_LAST_FM) {
-            String username = LocalNowPlayingController.getLastFmUsername();
-            if (!TextUtils.isEmpty(username)) {
-                return "Last.fm - " + username;
-            }
-            return "Last.fm";
-        } else if (serviceType == LocalNowPlayingController.SERVICE_STATS_FM) {
+        if (serviceType == LocalNowPlayingController.SERVICE_STATS_FM) {
             String username = LocalNowPlayingController.getStatsFmUsername();
             if (!TextUtils.isEmpty(username)) {
                 return "Stats.fm - " + username;

@@ -287,12 +287,6 @@ object NaConfig {
             ConfigItem.configTypeInt,
             0
         )
-    val nowPlayingLastFmUsername =
-        addConfig(
-            "NowPlayingLastFmUsername",
-            ConfigItem.configTypeString,
-            ""
-        )
     val nowPlayingStatsFmUsername =
         addConfig(
             "NowPlayingStatsFmUsername",

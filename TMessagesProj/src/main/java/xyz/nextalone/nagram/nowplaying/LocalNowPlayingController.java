@@ -26,10 +26,8 @@ import xyz.nextalone.nagram.NaConfig;
 public class LocalNowPlayingController {
 
     public static final int SERVICE_NONE = 0;
-    public static final int SERVICE_LAST_FM = 1;
     public static final int SERVICE_STATS_FM = 2;
 
-    public static final String PLATFORM_LAST_FM = "LAST_FM";
     public static final String PLATFORM_STATS_FM = "STATS_FM";
     private static final String WORKER_URL = "https://nowplaying.nagramxf.com";
 
@@ -60,11 +58,9 @@ public class LocalNowPlayingController {
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
 
     public static int getServiceType() {
-        return NaConfig.INSTANCE.getNowPlayingServiceType().Int();
-    }
-
-    public static String getLastFmUsername() {
-        return NaConfig.INSTANCE.getNowPlayingLastFmUsername().String().trim();
+        return NaConfig.INSTANCE.getNowPlayingServiceType().Int() == SERVICE_STATS_FM
+            ? SERVICE_STATS_FM
+            : SERVICE_NONE;
     }
 
     public static String getStatsFmUsername() {
@@ -72,10 +68,7 @@ public class LocalNowPlayingController {
     }
 
     public static String getUsername() {
-        if (getServiceType() == SERVICE_STATS_FM) {
-            return getStatsFmUsername();
-        }
-        return getLastFmUsername();
+        return getServiceType() == SERVICE_STATS_FM ? getStatsFmUsername() : "";
     }
 
     public static boolean isEnabled() {
@@ -88,12 +81,9 @@ public class LocalNowPlayingController {
     public static String getProfileUrl() {
         String username = getUsername();
         if (TextUtils.isEmpty(username)) {
-            return getServiceType() == SERVICE_STATS_FM ? "https://stats.fm/" : "https://www.last.fm/";
+            return "https://stats.fm/";
         }
-        if (getServiceType() == SERVICE_STATS_FM) {
-            return "https://stats.fm/" + Uri.encode(username);
-        }
-        return "https://www.last.fm/user/" + Uri.encode(username);
+        return "https://stats.fm/" + Uri.encode(username);
     }
 
     public static void checkWhitelistStatus(long tgUid, WhitelistStatusCallback callback) {
@@ -124,7 +114,7 @@ public class LocalNowPlayingController {
             callback.onBindResult(false, "Feature not enabled");
             return;
         }
-        String service = getServiceType() == SERVICE_STATS_FM ? "statsfm" : "lastfm";
+        String service = "statsfm";
         String username = getUsername();
         JSONObject body = new JSONObject();
         try {
@@ -233,7 +223,7 @@ public class LocalNowPlayingController {
         if (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-        String service = getServiceType() == SERVICE_STATS_FM ? "statsfm" : "lastfm";
+        String service = "statsfm";
         Uri uri = Uri.parse(base).buildUpon()
             .appendPath("now-playing")
             .appendQueryParameter("user", getUsername())
@@ -280,7 +270,7 @@ public class LocalNowPlayingController {
         String deviceName = optStringOrNull(o, "deviceName");
         String platform = optStringOrNull(o, "platform");
         if (platform == null) {
-            platform = PLATFORM_LAST_FM;
+            platform = PLATFORM_STATS_FM;
         }
         Long duration = null;
         if (o.has("duration") && !o.isNull("duration")) {

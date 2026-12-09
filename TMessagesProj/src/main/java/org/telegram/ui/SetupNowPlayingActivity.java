@@ -31,7 +31,6 @@ public class SetupNowPlayingActivity extends BaseFragment {
 
     private static final int DONE_BUTTON = 1;
     private static final int RADIO_NONE = 1;
-    private static final int RADIO_LAST_FM = 2;
     private static final int RADIO_STATS_FM = 3;
 
     private ActionBarMenuItem doneButton;
@@ -39,11 +38,9 @@ public class SetupNowPlayingActivity extends BaseFragment {
     private EditTextCell usernameEdit;
 
     private int initialServiceType;
-    private String initialLastFmUsername;
     private String initialStatsFmUsername;
 
     private int serviceType;
-    private String lastFmUsername;
     private String statsFmUsername;
 
     private boolean whitelisted = false;
@@ -73,19 +70,13 @@ public class SetupNowPlayingActivity extends BaseFragment {
         doneButton = actionBar.createMenu().addItemWithWidth(DONE_BUTTON, R.drawable.ic_ab_done, AndroidUtilities.dp(56), getString(R.string.Done));
 
         initialServiceType = serviceType = LocalNowPlayingController.getServiceType();
-        initialLastFmUsername = lastFmUsername = LocalNowPlayingController.getLastFmUsername();
         initialStatsFmUsername = statsFmUsername = LocalNowPlayingController.getStatsFmUsername();
 
         usernameEdit = new EditTextCell(context, getCurrentUsernameHint(), false, false, -1, resourceProvider) {
             @Override
             protected void onTextChanged(CharSequence newText) {
                 super.onTextChanged(newText);
-                String text = newText == null ? "" : newText.toString().trim();
-                if (serviceType == LocalNowPlayingController.SERVICE_STATS_FM) {
-                    statsFmUsername = text;
-                } else {
-                    lastFmUsername = text;
-                }
+                statsFmUsername = newText == null ? "" : newText.toString().trim();
                 checkDone(true);
             }
         };
@@ -107,14 +98,11 @@ public class SetupNowPlayingActivity extends BaseFragment {
     }
 
     private String getCurrentUsername() {
-        return serviceType == LocalNowPlayingController.SERVICE_STATS_FM ? statsFmUsername : lastFmUsername;
+        return statsFmUsername;
     }
 
     private String getCurrentUsernameHint() {
-        if (serviceType == LocalNowPlayingController.SERVICE_STATS_FM) {
-            return getString(R.string.NowPlayingStatsFmUsername);
-        }
-        return getString(R.string.NowPlayingLastFmUsername);
+        return getString(R.string.NowPlayingStatsFmUsername);
     }
 
     private void refreshUsernameEdit() {
@@ -125,10 +113,9 @@ public class SetupNowPlayingActivity extends BaseFragment {
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         items.add(UItem.asHeader(getString(R.string.NowPlayingService)));
         items.add(UItem.asRadio(RADIO_NONE, getString(R.string.None)).setChecked(serviceType == LocalNowPlayingController.SERVICE_NONE));
-        items.add(UItem.asRadio(RADIO_LAST_FM, "Last.fm").setChecked(serviceType == LocalNowPlayingController.SERVICE_LAST_FM));
         items.add(UItem.asRadio(RADIO_STATS_FM, "Stats.fm").setChecked(serviceType == LocalNowPlayingController.SERVICE_STATS_FM));
 
-        if (serviceType == LocalNowPlayingController.SERVICE_LAST_FM || serviceType == LocalNowPlayingController.SERVICE_STATS_FM) {
+        if (serviceType == LocalNowPlayingController.SERVICE_STATS_FM) {
             items.add(UItem.asShadow(null));
             items.add(UItem.asHeader(getString(R.string.Username)));
             items.add(UItem.asCustom(usernameEdit));
@@ -141,11 +128,6 @@ public class SetupNowPlayingActivity extends BaseFragment {
     private void onClick(UItem item, View view, int position, float x, float y) {
         if (item.id == RADIO_NONE) {
             serviceType = LocalNowPlayingController.SERVICE_NONE;
-            listView.adapter.update(true);
-            checkDone(true);
-        } else if (item.id == RADIO_LAST_FM) {
-            serviceType = LocalNowPlayingController.SERVICE_LAST_FM;
-            refreshUsernameEdit();
             listView.adapter.update(true);
             checkDone(true);
         } else if (item.id == RADIO_STATS_FM) {
@@ -189,7 +171,6 @@ public class SetupNowPlayingActivity extends BaseFragment {
 
     private boolean hasChanges() {
         return serviceType != initialServiceType
-            || !TextUtils.equals(lastFmUsername, initialLastFmUsername)
             || !TextUtils.equals(statsFmUsername, initialStatsFmUsername);
     }
 
@@ -214,7 +195,7 @@ public class SetupNowPlayingActivity extends BaseFragment {
     }
 
     private void processDone() {
-        if (serviceType == LocalNowPlayingController.SERVICE_LAST_FM || serviceType == LocalNowPlayingController.SERVICE_STATS_FM) {
+        if (serviceType == LocalNowPlayingController.SERVICE_STATS_FM) {
             if (TextUtils.isEmpty(getCurrentUsername())) {
                 BotWebViewVibrationEffect.APP_ERROR.vibrate();
                 AndroidUtilities.shakeViewSpring(usernameEdit, shiftDp = -shiftDp);
@@ -223,7 +204,6 @@ public class SetupNowPlayingActivity extends BaseFragment {
         }
 
         NaConfig.INSTANCE.getNowPlayingServiceType().setConfigInt(serviceType);
-        NaConfig.INSTANCE.getNowPlayingLastFmUsername().setConfigString(lastFmUsername == null ? "" : lastFmUsername);
         NaConfig.INSTANCE.getNowPlayingStatsFmUsername().setConfigString(statsFmUsername == null ? "" : statsFmUsername);
 
         if (whitelisted && serviceType != LocalNowPlayingController.SERVICE_NONE) {

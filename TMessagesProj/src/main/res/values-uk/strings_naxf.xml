@@ -68,7 +68,6 @@
     <string name="DeletedMarkEyeCrossed">Перекреслене око</string>
     <string name="NowPlaying">Зараз грає</string>
     <string name="NowPlayingService">Сервіс</string>
-    <string name="NowPlayingLastFmUsername">Ім’я користувача Last.fm</string>
     <string name="NowPlayingStatsFmUsername">Ім’я користувача Stats.fm</string>
     <string name="NowPlayingNothingPlaying">Зараз нічого не грає</string>
     <string name="NowPlayingNotWhitelistedInfo">Ваша картка відтворювача видна лише на цьому пристрої. Картки підтверджених користувачів видимі всім.</string>

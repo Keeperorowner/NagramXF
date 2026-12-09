@@ -87,9 +87,6 @@
     <string name="NowPlaying">再生中</string>
     <string name="NowPlayingService">サービス</string>
     <string name="NowPlayingLocalOnlyInfo">これはローカル専用の連携機能で、この端末にのみ表示されます。</string>
-    <string name="NowPlayingLastFmUsername">Last.fm ユーザー名</string>
-    <string name="NowPlayingLastFmApiKey">Last.fm API キー</string>
-    <string name="NowPlayingLastFmApiKeyInfo">ローカルモードでは、ご自身の **Last.fm API キー** が必要です。</string>
     <string name="NowPlayingNothingPlaying">再生中のものはありません</string>
     <string name="SemiTransparentDeletedMessages">半透明の削除済みメッセージ</string>
     <string name="HideHomeSearchField">ホームの検索欄を非表示</string>

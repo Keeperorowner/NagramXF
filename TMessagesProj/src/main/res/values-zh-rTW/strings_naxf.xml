@@ -102,10 +102,7 @@
     <string name="NowPlaying">正在播放</string>
     <string name="NowPlayingService">服務</string>
     <string name="NowPlayingLocalOnlyInfo">僅在本機顯示，只會在目前裝置上顯示。</string>
-    <string name="NowPlayingLastFmUsername">Last.fm 使用者名稱</string>
     <string name="NowPlayingStatsFmUsername">Stats.fm 使用者名稱</string>
-    <string name="NowPlayingLastFmApiKey">Last.fm API Key</string>
-    <string name="NowPlayingLastFmApiKeyInfo">本機模式需要填寫您自己的 **Last.fm API Key**。</string>
     <string name="NowPlayingNothingPlaying">目前沒有播放內容</string>
     <string name="NowPlayingNotWhitelistedInfo">你的卡片僅在本地可見，白名單內贊助者的卡片對所有人可見。</string>
     <string name="NowPlayingBindSuccess">綁定成功</string>
