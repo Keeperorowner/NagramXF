@@ -998,19 +998,32 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     }
 
     public int getVisualWidth() {
+        float width = getContentTextWidth();
+        if (hasVisibleAvatar()) {
+            width += dp(50 + 18) + rightAvatarPadding;
+        } else {
+            width += dp(36);
+        }
+        return (int) Math.ceil(width);
+    }
+
+    public float getContentTextWidth() {
         float width = 0;
         if (titleTextView != null) {
             width = Math.max(width, titleTextView.getExactWidthIncludeDrawables());
         }
-        if (subtitleTextView != null) {
+        if (subtitleTextView != null && subtitleTextView.getVisibility() != GONE) {
             width = Math.max(width, subtitleTextView.getExactWidthIncludeDrawables());
+        } else if (animatedSubtitleTextView != null && animatedSubtitleTextView.getVisibility() != GONE) {
+            float targetWidth = animatedSubtitleTextView.getDrawable().getAnimateToWidth();
+            width = Math.max(width, targetWidth > 0 ? targetWidth : animatedSubtitleTextView.getDrawable().getCurrentWidth());
         }
-        if (hasVisibleAvatar()) {
-            width += dp(52 + 12);
-        } else {
-            width += dp(30);
-        }
-        return (int) width;
+        return width;
+    }
+
+    public boolean hasVisibleSubtitle() {
+        View subtitle = getSubtitleTextView();
+        return subtitle != null && subtitle.getVisibility() != GONE;
     }
 
     public void setCommunityItemVisible(boolean visible) {

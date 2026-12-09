@@ -437,4 +437,6 @@
     <string name="SwipeActionsPreviewQuote">複製或翻譯一則訊息總要點好幾下，太麻煩了…</string>
     <string name="SwipeActionsPreviewMessage">試試左滑後上下拖動，一步就能切換全部常用操作！</string>
     <string name="SwipeActionsReaction">快速回應</string>
+    <string name="AdaptiveChatTitleWidth">標題背景自適應寬度</string>
+    <string name="AdaptiveChatTitleWidthInfo">依聊天或頻道名稱長度自動調整頂欄玻璃背景寬度。</string>
 </resources>

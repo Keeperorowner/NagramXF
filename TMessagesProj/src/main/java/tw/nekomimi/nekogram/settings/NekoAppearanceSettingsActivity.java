@@ -121,6 +121,7 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell chatListPreviewRow = cellGroup.appendCell(new ConfigCellCustom("ChatListPreview", ConfigCellCustom.CUSTOM_ITEM_ChatListPreview, false));
     private final AbstractConfigCell forceSnowfallRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getForceSnowfall(), getString(R.string.ForceSnowfallInfo), getString(R.string.ForceSnowfall)));
     private final AbstractConfigCell centerActionBarTitleRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getCenterActionBarTitle(), null, getString(R.string.CenterActionBarTitleType)));
+    private final AbstractConfigCell adaptiveChatTitleWidthRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getAdaptiveChatTitleWidth(), getString(R.string.AdaptiveChatTitleWidthInfo)));
     private final AbstractConfigCell folderNameAsTitleRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getFolderNameAsTitle()));
     private final AbstractConfigCell customTitleUserNameRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getCustomTitleUserName()));
     private final AbstractConfigCell customTitleRow = cellGroup.appendCell(new ConfigCellTextInput(null, NaConfig.INSTANCE.getCustomTitle(),
@@ -209,6 +210,7 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
                 chatListPreviewRow,
                 forceSnowfallRow,
                 centerActionBarTitleRow,
+                adaptiveChatTitleWidthRow,
                 folderNameAsTitleRow,
                 customTitleUserNameRow,
                 customTitleRow,

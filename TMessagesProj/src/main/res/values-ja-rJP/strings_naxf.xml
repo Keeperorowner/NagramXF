@@ -437,4 +437,6 @@
     <string name="SwipeActionsPreviewQuote">メッセージをコピーや翻訳するのに何回もタップするのが面倒…</string>
     <string name="SwipeActionsPreviewMessage">左にスワイプして上下にドラッグするだけで、一発で切り替えられます！</string>
     <string name="SwipeActionsReaction">クイックリアクション</string>
+    <string name="AdaptiveChatTitleWidth">タイトル背景の幅を自動調整</string>
+    <string name="AdaptiveChatTitleWidthInfo">チャットやチャンネル名の長さに合わせてヘッダーのガラス背景幅を自動調整します。</string>
 </resources>

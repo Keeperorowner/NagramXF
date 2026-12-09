@@ -630,6 +630,12 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val adaptiveChatTitleWidth =
+        addConfig(
+            "AdaptiveChatTitleWidth",
+            ConfigItem.configTypeBool,
+            false
+        )
     val showQuickReplyInBotCommands =
         addConfig(
             "ShowQuickReplyInBotCommands",

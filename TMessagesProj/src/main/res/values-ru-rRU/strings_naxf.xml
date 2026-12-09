@@ -437,4 +437,6 @@
     <string name="SwipeActionsPreviewQuote">Слишком много нажатий, чтобы просто скопировать или перевести сообщение…</string>
     <string name="SwipeActionsPreviewMessage">Просто свайпни влево и потяни вверх или вниз — всё в одно движение!</string>
     <string name="SwipeActionsReaction">Быстрая реакция</string>
+    <string name="AdaptiveChatTitleWidth">Адаптивная ширина заголовка</string>
+    <string name="AdaptiveChatTitleWidthInfo">Автоматически подстраивать ширину стеклянной подложки заголовка под длину названия чата или канала.</string>
 </resources>

@@ -363,4 +363,6 @@
     <string name="SwipeActionsPreviewQuote">메시지를 복사하거나 번역할 때마다 여러 번 탭하기 번거로워요…</string>
     <string name="SwipeActionsPreviewMessage">왼쪽으로 스와이프한 뒤 위아래로 드래그해 보세요 — 한 번에 해결돼요!</string>
     <string name="SwipeActionsReaction">빠른 반응</string>
+    <string name="AdaptiveChatTitleWidth">제목 배경 너비 자동 맞춤</string>
+    <string name="AdaptiveChatTitleWidthInfo">채팅 또는 채널 이름 길이에 맞춰 상단 유리 배경 너비를 자동으로 조절합니다.</string>
 </resources>

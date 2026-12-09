@@ -2543,9 +2543,6 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
         final boolean hasAvatar = chatAvatarContainer.hasVisibleAvatar();
         int visualWidth = chatAvatarContainer.getVisualWidth();
-        if (hasAvatar) {
-            //visualWidth = Math.max(visualWidth, dp(168));
-        }
 
         final int width = chatTitlePillLeftAligned ? visualWidth
                 : Math.min(getMeasuredWidth() - dp(6 + 46 + 6 + 6 + 46 + 6), visualWidth);
@@ -2557,8 +2554,30 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             animatorAvatarContainerWidth.forceFactor(width);
         }
         animatorAvatarContainerHasAvatar.setValue(hasAvatar, animated);
+
+        if (isAdaptiveWidthSupported()) {
+            final int contentWidth = (int) Math.ceil(chatAvatarContainer.getContentTextWidth());
+            final int minWidth = chatAvatarContainer.hasVisibleSubtitle() ? dp(96) : dp(84);
+            // 18dp visible horizontal padding per side + 6dp glassDrawable inset per side = 48dp
+            final int targetWidth = Math.max(minWidth, contentWidth + dp(48));
+            if (animated) {
+                if (animatorAdaptiveWidth.getToFactor() != targetWidth) {
+                    animatorAdaptiveWidth.animateTo(targetWidth);
+                }
+            } else {
+                animatorAdaptiveWidth.forceFactor(targetWidth);
+            }
+        }
     }
 
+    private boolean isAdaptiveWidthSupported() {
+        return NaConfig.INSTANCE.getAdaptiveChatTitleWidth().Bool()
+                && chatAvatarContainer != null
+                && !isActionModeShowed()
+                && !isSearchFieldVisible;
+    }
+
+    private final FactorAnimator animatorAdaptiveWidth = new FactorAnimator(0, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
     private final FactorAnimator animatorAvatarContainerWidth = new FactorAnimator(0, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
     private final BoolAnimator animatorAvatarContainerHasAvatar = new BoolAnimator(0, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
 
@@ -2692,9 +2711,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 final int widthDefault = rightDefault - leftDefault;
                 final int left, right;
                 if (chatAvatarContainer != null && !chatAvatarContainer.useSeparateAvatarPill()) {
-                    // the pill spans the header from the back button to the menu: a short name keeps
-                    // the full width instead of shrinking the pill into a chip around its text
-                    final int width = chatTitlePillLeftAligned ? Math.max(0, widthDefault - p * 2) : widthDefault;
+                    final int width;
+                    if (isAdaptiveWidthSupported()) {
+                        int adaptiveWidth = Math.min(widthDefault, Math.max(dp(100), (int) animatorAvatarContainerWidth.getFactor() + p * 2));
+                        width = lerp(adaptiveWidth, widthDefault, Math.max(searchFactor, actionModeFactor));
+                    } else {
+                        width = chatTitlePillLeftAligned ? Math.max(0, widthDefault - p * 2) : widthDefault;
+                    }
                     left = leftDefault;
                     right = left + width;
 
@@ -2704,9 +2727,42 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                             + p + dp(3);
                     chatAvatarContainer.setTranslationX(translationX);
                     chatAvatarContainer.setPivotX((chatAvatarContainer.getMeasuredWidth()) / 2f - translationX );
+                } else if (chatAvatarContainer != null && isAdaptiveWidthSupported()) {
+                    int adaptiveWidth = (int) animatorAdaptiveWidth.getFactor();
+                    if (adaptiveWidth <= 0) {
+                        checkAvatarContainerWidth(false);
+                        adaptiveWidth = (int) animatorAdaptiveWidth.getFactor();
+                    }
+                    final float expandProgress = Math.max(searchFactor, actionModeFactor);
+                    final int width = lerp(Math.min(adaptiveWidth, widthDefault), widthDefault, expandProgress);
+                    final SimpleTextView title = chatAvatarContainer.getTitleTextView();
+                    final float center = chatAvatarContainer.getWidth() > 0 && title != null && title.getWidth() > 0
+                            ? chatAvatarContainer.getX() + title.getLeft() + title.getWidth() / 2f
+                            : (leftDefault + rightDefault) / 2f;
+                    final int naturalLeft = Math.round(center - width / 2f);
+                    left = Math.max(leftDefault, Math.min(naturalLeft, rightDefault - width));
+                    right = left + width;
+                    final float textShift = lerp(left - naturalLeft, 0f, expandProgress);
+                    if (title != null) {
+                        title.setTranslationX(textShift);
+                    }
+                    final View subtitle = chatAvatarContainer.getSubtitleTextView();
+                    if (subtitle != null) {
+                        subtitle.setTranslationX(textShift);
+                    }
                 } else {
                     left = leftDefault;
                     right = rightDefault;
+                    if (chatAvatarContainer != null) {
+                        final SimpleTextView title = chatAvatarContainer.getTitleTextView();
+                        if (title != null && title.getTranslationX() != 0f) {
+                            title.setTranslationX(0f);
+                        }
+                        final View subtitle = chatAvatarContainer.getSubtitleTextView();
+                        if (subtitle != null && subtitle.getTranslationX() != 0f) {
+                            subtitle.setTranslationX(0f);
+                        }
+                    }
                 }
 
                 glassDrawable.setBounds(left, t, right, b);

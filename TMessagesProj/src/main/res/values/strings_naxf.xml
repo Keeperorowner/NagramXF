@@ -366,4 +366,6 @@
     <string name="SwipeActionsPreviewQuote">Too many taps just to copy or translate a message…</string>
     <string name="SwipeActionsPreviewMessage">Swipe left and drag up or down — done in one move!</string>
     <string name="SwipeActionsReaction">Quick Reaction</string>
+    <string name="AdaptiveChatTitleWidth">Adaptive Title Pill Width</string>
+    <string name="AdaptiveChatTitleWidthInfo">Automatically fit the chat header glass background to the title length.</string>
 </resources>
