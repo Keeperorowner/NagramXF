@@ -16,7 +16,6 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextDetailSettingsCell;
@@ -103,23 +102,10 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
         return "Nagram XF v" + versionName;
     }
 
-    private void showDonateDialog() {
+    private void openDonatePage() {
         android.app.Activity parent = getParentActivity();
         if (parent == null) return;
-        AlertDialog.Builder builder = new AlertDialog.Builder(parent, resourceProvider);
-        builder.setTitle(getString(R.string.Donate));
-        builder.setItems(new CharSequence[]{
-                getString(R.string.DonateAfdian),
-                getString(R.string.DonateKoFi)
-        }, (dialog, which) -> {
-            if (which == 0) {
-                Browser.openUrl(parent, "https://ifdian.net/a/nagramxf");
-            } else if (which == 1) {
-                Browser.openUrl(parent, "https://ko-fi.com/nagramxf");
-            }
-        });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        Browser.openUrl(parent, "https://nagramxf.com/donate");
     }
 
     @Override
@@ -297,7 +283,7 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
                     TextInfoPrivacyCell infoCell = (TextInfoPrivacyCell) holder.itemView;
                     if (position == donateInfoRow) {
                         infoCell.setBackground(new ColorDrawable(0x00000000));
-                        infoCell.setText(AndroidUtilities.replaceSingleTag(getString(R.string.DonateInfo), Theme.key_windowBackgroundWhiteLinkText, 0, () -> showDonateDialog(), resourceProvider));
+                        infoCell.setText(AndroidUtilities.replaceSingleTag(getString(R.string.DonateInfo), Theme.key_windowBackgroundWhiteLinkText, 0, this::openDonatePage, resourceProvider));
                     }
                     break;
             }
