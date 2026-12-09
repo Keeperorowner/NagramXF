@@ -32,6 +32,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          fetch-depth: 1
           submodules: recursive
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -41,7 +42,8 @@ jobs:
       - name: Set up Ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          append-timestamp: false
+          max-size: 4G
+          append-timestamp: true
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -81,7 +83,7 @@ jobs:
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
           export BUILD_TIMESTAMP=$(date +%s)
-          ./gradlew -PcanaryApks=true :TMessagesProj:assemblePluginStaging :TMessagesProj:assembleNormalStaging
+          ./gradlew -PcanaryApks=true :TMessagesProj:assemblePluginStaging :TMessagesProj:assembleNormalStaging --build-cache
       - name: Verify Canary APK contents and signatures
         run: |
           python -B Tools/check-canary-apks.py
