@@ -1,0 +1,301 @@
+package com.exteragram.messenger.preferences.chats.components;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Shader;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.widget.LinearLayout;
+
+import androidx.annotation.NonNull;
+
+import com.exteragram.messenger.utils.chats.SwipeAction;
+import com.exteragram.messenger.utils.chats.SwipeActionsHelper;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Components.BackgroundGradientDrawable;
+import org.telegram.ui.Components.CubicBezierInterpolator;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import xyz.nextalone.nagram.NaConfig;
+
+@SuppressLint("ViewConstructor")
+public class SwipeActionsCell extends LinearLayout {
+    private static final float SLIDE_OFFSET_DP = -64f;
+    private static final long STEP_DELAY_MS = 850L;
+    private static final long HOLD_END_MS = 650L;
+    private static final long RESTART_DELAY_MS = 700L;
+
+    private final Drawable shadowDrawable;
+    private final ChatMessageCell cell;
+    private final SwipeActionsHelper helper;
+    private final List<SwipeAction> actions = new ArrayList<>();
+
+    private BackgroundGradientDrawable.Disposable backgroundGradientDisposable;
+    private float slideOffset;
+    private int currentStep;
+    private ValueAnimator slideAnimator;
+    private boolean attached;
+
+    private final Runnable stepRunnable = this::advanceStep;
+    private final Runnable restartRunnable = this::startCycle;
+
+    public SwipeActionsCell(Context context) {
+        super(context);
+        setWillNotDraw(false);
+        setOrientation(VERTICAL);
+        setGravity(Gravity.CENTER_VERTICAL);
+        setPadding(0, AndroidUtilities.dp(24), 0, AndroidUtilities.dp(24));
+
+        shadowDrawable = Theme.getThemedDrawable(context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
+        helper = new SwipeActionsHelper(this, null);
+
+        int currentAccount = UserConfig.selectedAccount;
+        TLRPC.TL_message message = new TLRPC.TL_message();
+        message.message = LocaleController.getString(R.string.SwipeActionsPreviewMessage);
+        message.date = (int) (System.currentTimeMillis() / 1000) - 60;
+        message.dialog_id = 1;
+        message.flags = 257;
+        message.id = 1;
+        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id.user_id = 1;
+        message.media = new TLRPC.TL_messageMediaEmpty();
+        message.out = false;
+        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+
+        MessageObject messageObject = new MessageObject(currentAccount, message, true, false);
+        cell = new ChatMessageCell(context, currentAccount);
+        cell.setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {});
+        cell.isChat = false;
+        cell.setFullyDraw(true);
+        cell.setMessageObject(messageObject, null, false, false, false);
+        addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        updateActions();
+    }
+
+    public void updateActions() {
+        actions.clear();
+        actions.addAll(SwipeAction.enabled());
+        helper.start(actions);
+        if (attached) {
+            restartCycle();
+        } else {
+            slideOffset = 0f;
+            cell.setTranslationX(0f);
+            invalidate();
+        }
+    }
+
+    private void restartCycle() {
+        cancelCycle();
+        slideOffset = 0f;
+        cell.setTranslationX(0f);
+        currentStep = 0;
+        helper.start(actions);
+        invalidate();
+        if (!actions.isEmpty()) {
+            postDelayed(restartRunnable, 350L);
+        }
+    }
+
+    private void cancelCycle() {
+        removeCallbacks(stepRunnable);
+        removeCallbacks(restartRunnable);
+        if (slideAnimator != null) {
+            slideAnimator.cancel();
+            slideAnimator = null;
+        }
+    }
+
+    private void startCycle() {
+        if (!attached || actions.isEmpty()) {
+            return;
+        }
+        currentStep = 0;
+        helper.start(actions);
+        animateSlideTo(AndroidUtilities.dp(SLIDE_OFFSET_DP), 320L, () -> {
+            if (!attached || actions.isEmpty()) {
+                return;
+            }
+            helper.update(slideOffset, 0f, 0f);
+            if (actions.size() > 1) {
+                postDelayed(stepRunnable, STEP_DELAY_MS);
+            } else {
+                postDelayed(this::finishCycle, HOLD_END_MS);
+            }
+        });
+    }
+
+    private void advanceStep() {
+        if (!attached || actions.isEmpty()) {
+            return;
+        }
+        int next = currentStep + 1;
+        if (next < actions.size()) {
+            currentStep = next;
+            helper.select(currentStep);
+            postDelayed(stepRunnable, STEP_DELAY_MS);
+        } else if (NaConfig.INSTANCE.getSwipeActionsLoop().Bool() && actions.size() > 1 && currentStep < actions.size()) {
+            currentStep = actions.size();
+            helper.select(0);
+            postDelayed(this::finishCycle, HOLD_END_MS);
+        } else {
+            postDelayed(this::finishCycle, HOLD_END_MS);
+        }
+    }
+
+    private void finishCycle() {
+        if (!attached) {
+            return;
+        }
+        animateSlideTo(0f, 240L, () -> {
+            if (attached && !actions.isEmpty()) {
+                postDelayed(restartRunnable, RESTART_DELAY_MS);
+            }
+        });
+    }
+
+    private void animateSlideTo(float target, long duration, Runnable onEnd) {
+        if (slideAnimator != null) {
+            slideAnimator.cancel();
+        }
+        final float start = slideOffset;
+        slideAnimator = ValueAnimator.ofFloat(start, target);
+        slideAnimator.setDuration(duration);
+        slideAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        slideAnimator.addUpdateListener(anim -> {
+            slideOffset = (float) anim.getAnimatedValue();
+            cell.setTranslationX(slideOffset);
+            helper.update(slideOffset, 0f, 0f);
+            invalidate();
+        });
+        slideAnimator.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (!cancelled && onEnd != null) {
+                    onEnd.run();
+                }
+            }
+        });
+        slideAnimator.start();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        attached = true;
+        restartCycle();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        attached = false;
+        cancelCycle();
+        helper.detach();
+        if (backgroundGradientDisposable != null) {
+            backgroundGradientDisposable.dispose();
+            backgroundGradientDisposable = null;
+        }
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        super.onMeasure(
+                MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(170), MeasureSpec.EXACTLY)
+        );
+    }
+
+    @Override
+    protected void onDraw(@NonNull Canvas canvas) {
+        Drawable backgroundDrawable = Theme.getCachedWallpaperNonBlocking();
+        if (backgroundDrawable instanceof ColorDrawable || backgroundDrawable instanceof GradientDrawable || backgroundDrawable instanceof MotionBackgroundDrawable) {
+            backgroundDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+            if (backgroundDrawable instanceof BackgroundGradientDrawable) {
+                backgroundGradientDisposable = ((BackgroundGradientDrawable) backgroundDrawable).drawExactBoundsSize(canvas, this);
+            } else {
+                backgroundDrawable.draw(canvas);
+            }
+        } else if (backgroundDrawable instanceof BitmapDrawable) {
+            BitmapDrawable bitmapDrawable = (BitmapDrawable) backgroundDrawable;
+            if (bitmapDrawable.getTileModeX() == Shader.TileMode.REPEAT) {
+                canvas.save();
+                float scale = 2.0f / AndroidUtilities.density;
+                canvas.scale(scale, scale);
+                backgroundDrawable.setBounds(0, 0, (int) Math.ceil(getMeasuredWidth() / scale), (int) Math.ceil(getMeasuredHeight() / scale));
+            } else {
+                int viewHeight = getMeasuredHeight();
+                float scaleX = (float) getMeasuredWidth() / (float) backgroundDrawable.getIntrinsicWidth();
+                float scaleY = (float) viewHeight / (float) backgroundDrawable.getIntrinsicHeight();
+                float scale = Math.max(scaleX, scaleY);
+                int width = (int) Math.ceil(backgroundDrawable.getIntrinsicWidth() * scale);
+                int height = (int) Math.ceil(backgroundDrawable.getIntrinsicHeight() * scale);
+                int x = (getMeasuredWidth() - width) / 2;
+                int y = (viewHeight - height) / 2;
+                canvas.save();
+                canvas.clipRect(0, 0, width, getMeasuredHeight());
+                backgroundDrawable.setBounds(x, y, x + width, y + height);
+            }
+            backgroundDrawable.draw(canvas);
+            canvas.restore();
+        } else {
+            Bitmap bitmap = null;
+            canvas.drawColor(Theme.getColor(Theme.key_chat_wallpaper));
+        }
+
+        if (shadowDrawable != null) {
+            shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+            shadowDrawable.draw(canvas);
+        }
+    }
+
+    @Override
+    protected void dispatchDraw(@NonNull Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (slideOffset < 0f && !actions.isEmpty()) {
+            float centerY = cell.getTop() + cell.getMeasuredHeight() / 2f;
+            float bubbleRight = cell.getBackgroundDrawableRight() + slideOffset;
+            helper.draw(canvas, slideOffset, false, centerY, bubbleRight);
+        }
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        return true;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        return false;
+    }
+}

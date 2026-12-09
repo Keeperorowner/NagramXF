@@ -9,6 +9,8 @@
 
 package org.telegram.ui;
 
+import com.exteragram.messenger.utils.chats.SwipeAction;
+import com.exteragram.messenger.utils.chats.SwipeActionsHelper;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
@@ -1310,6 +1312,200 @@ public class ChatActivity extends BaseFragment implements
     private boolean postponedScrollIsCanceled;
     private ChatActivityTextSelectionHelper textSelectionHelper;
     private View slidingView;
+    private SwipeActionsHelper swipeActionsHelper;
+
+    private ReactionsLayoutInBubble.VisibleReaction getSwipeQuickReaction(MessageObject message) {
+        if (message == null || message.isSponsored() || isSecretChat() || isInScheduleMode() || isInPreviewMode() || isQuickRepliesOrWelcomeMessagesMode()) {
+            return null;
+        }
+        if (!(currentChat == null || ChatObject.isChannelAndNotMegaGroup(currentChat) || ChatObject.canUserDoAction(currentChat, ChatObject.ACTION_SEND_REACTIONS))) {
+            return null;
+        }
+        String reactionString = getMediaDataController().getDoubleTapReaction();
+        if (TextUtils.isEmpty(reactionString)) {
+            return null;
+        }
+        if (reactionString.startsWith("animated_")) {
+            boolean available = dialog_id >= 0 || (chatInfo != null && ChatObject.reactionIsAvailable(chatInfo, reactionString));
+            return available ? ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reactionString) : null;
+        }
+        TLRPC.TL_availableReaction reaction = getMediaDataController().getReactionsMap().get(reactionString);
+        if (reaction == null) {
+            return null;
+        }
+        boolean available = dialog_id >= 0 || (chatInfo != null && ChatObject.reactionIsAvailable(chatInfo, reaction.reaction));
+        return available ? ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reaction) : null;
+    }
+
+    private java.util.List<SwipeAction> collectSwipeActions(MessageObject message, boolean allowReply) {
+        java.util.ArrayList<SwipeAction> result = new java.util.ArrayList<>();
+        if (message == null) {
+            return result;
+        }
+        java.util.List<SwipeAction> configured = SwipeAction.enabled();
+        if (configured.isEmpty()) {
+            return result;
+        }
+        boolean isActionCell = slidingView instanceof ChatActionCell;
+        if (isActionCell) {
+            if (allowReply && configured.contains(SwipeAction.REPLY)) {
+                result.add(SwipeAction.REPLY);
+            }
+            return result;
+        }
+        boolean noforwards = getMessagesController().isChatNoForwards(currentChat) || message.messageOwner.noforwards || isSecretChat();
+        MessageObject.GroupedMessages group = getValidGroupedMessage(message);
+        boolean allowChatActions = !isSecretChat() && !isInScheduleMode() && !isInPreviewMode() && !isQuickRepliesOrWelcomeMessagesMode();
+        boolean isAyuDeleted = message.isAyuDeleted();
+
+        for (SwipeAction action : configured) {
+            boolean allowed = false;
+            switch (action) {
+                case REACTION:
+                    allowed = getSwipeQuickReaction(message) != null;
+                    break;
+                case REPLY:
+                    allowed = allowReply;
+                    break;
+                case COPY:
+                    allowed = !noforwards && (!TextUtils.isEmpty(message.messageText) || !TextUtils.isEmpty(message.caption));
+                    break;
+                case FORWARD:
+                    allowed = !noforwards && !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16 && !isAyuDeleted;
+                    break;
+                case EDIT: {
+                    boolean canEdit = message.canEditMessage(currentChat);
+                    if (canEdit && group != null) {
+                        int captions = 0;
+                        for (int a = 0; a < group.messages.size(); a++) {
+                            if (!TextUtils.isEmpty(group.messages.get(a).caption)) {
+                                captions++;
+                            }
+                        }
+                        canEdit = captions < 2;
+                    }
+                    allowed = canEdit && !isAyuDeleted;
+                    break;
+                }
+                case SAVE:
+                    allowed = !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16 && !noforwards && !UserObject.isUserSelf(currentUser) && !isAyuDeleted;
+                    break;
+                case REPEAT: {
+                    boolean allowRepeat = allowChatActions
+                            && (currentChat == null || ((!ChatObject.isNotInChat(currentChat) || isThreadChat()) && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && ChatObject.canSendMessages(currentChat)))
+                            && !isAyuDeleted
+                            && (!isThreadChat() && !noforwards || getMessageHelper().getMessageForRepeat(message, group) != null);
+                    allowed = allowRepeat && !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16;
+                    break;
+                }
+                case DELETE:
+                    allowed = message.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat);
+                    break;
+                case TRANSLATE:
+                    allowed = !TextUtils.isEmpty(message.messageOwner.message) && !message.isSponsored() && !isAyuDeleted;
+                    break;
+                case READ_MESSAGE:
+                    allowed = !message.isOut() && !isSecretChat() && !isAyuDeleted;
+                    break;
+            }
+            if (allowed) {
+                result.add(action);
+            }
+        }
+        return result;
+    }
+
+    private void performSwipeAction(SwipeAction action, MessageObject message) {
+        if (action == null || message == null) {
+            return;
+        }
+        switch (action) {
+            case REACTION: {
+                ReactionsLayoutInBubble.VisibleReaction quickReaction = getSwipeQuickReaction(message);
+                if (quickReaction != null && slidingView != null) {
+                    ReactionsEffectOverlay.removeCurrent(false);
+                    selectReaction(slidingView, message, null, null, 0f, 0f, quickReaction, true, false, false, false);
+                }
+                break;
+            }
+            case REPLY: {
+                final boolean allowReplyOnOpenTopic = canSendMessageToTopic(message);
+                if (
+                        bottomChannelButtonsLayout != null && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE && !(bottomOverlayChatWaitsReply && allowReplyOnOpenTopic || message.wasJustSent) ||
+                        currentChat != null && (
+                                ChatObject.isNotInChat(currentChat) && !isThreadChat() ||
+                                ChatObject.isChannel(currentChat) && !ChatObject.canPost(currentChat) && !currentChat.megagroup ||
+                                !ChatObject.canSendMessages(currentChat)
+                        )
+                ) {
+                    if (message.getGroupId() != 0) {
+                        MessageObject.GroupedMessages group = getGroup(message.getGroupId());
+                        if (group != null && group.captionMessage != null) {
+                            message = group.captionMessage;
+                        }
+                    }
+                    replyingMessageObject = message;
+                    Bundle args = new Bundle();
+                    args.putBoolean("onlySelect", true);
+                    args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
+                    args.putBoolean("quote", true);
+                    args.putBoolean("reply_to", true);
+                    putReplyToArgs(args, message);
+                    args.putInt("messagesCount", 1);
+                    args.putBoolean("canSelectTopics", true);
+                    final DialogsActivity fragment = new DialogsActivity(args);
+                    fragment.setDelegate(ChatActivity.this);
+                    presentFragment(fragment);
+                } else {
+                    showFieldPanelForReply(message);
+                }
+                break;
+            }
+            case COPY:
+                selectedObject = message;
+                selectedObjectGroup = getValidGroupedMessage(message);
+                processSelectedOption(OPTION_COPY);
+                break;
+            case FORWARD:
+                selectedObject = message;
+                selectedObjectGroup = getValidGroupedMessage(message);
+                processSelectedOption(OPTION_FORWARD);
+                break;
+            case EDIT:
+                selectedObject = message;
+                selectedObjectGroup = getValidGroupedMessage(message);
+                if (message.isTodo()) {
+                    processSelectedOption(OPTION_EDIT_TODO);
+                } else {
+                    processSelectedOption(OPTION_EDIT);
+                }
+                break;
+            case SAVE:
+                selectedObject = message;
+                selectedObjectGroup = getValidGroupedMessage(message);
+                processSelectedOption(nkbtn_savemessage);
+                break;
+            case REPEAT:
+                selectedObject = message;
+                selectedObjectGroup = getValidGroupedMessage(message);
+                processSelectedOption(nkbtn_repeat);
+                break;
+            case DELETE:
+                selectedObject = message;
+                selectedObjectGroup = getValidGroupedMessage(message);
+                processSelectedOption(OPTION_DELETE);
+                break;
+            case TRANSLATE:
+                selectedObject = message;
+                selectedObjectGroup = getValidGroupedMessage(message);
+                MessageTransKt.translateMessages(ChatActivity.this);
+                break;
+            case READ_MESSAGE:
+                AyuGhostUtils.markReadOnServer(message, false);
+                BotWebViewVibrationEffect.SELECTION_CHANGE.vibrate();
+                break;
+        }
+    }
 
     private final float[] tmpOverlayPos = new float[2];
     private float[] computeArticleOverlayPos(View overlay) {
@@ -3904,6 +4100,10 @@ public class ChatActivity extends BaseFragment implements
         if (feedIntegration != null) {
             feedIntegration.destroy();
         }
+        if (swipeActionsHelper != null) {
+            swipeActionsHelper.detach();
+            swipeActionsHelper = null;
+        }
         if (ayuForwardHandler != null) {
             if (ayuForwardHandler.isForwarding()) {
                 ayuForwardHandler.detachFromFragment();
@@ -5518,6 +5718,35 @@ public class ChatActivity extends BaseFragment implements
             private final ArrayList<ChatMessageCell> drawReactionsAfter = new ArrayList<>();
             private final ArrayList<MessageObject.GroupedMessages> drawingGroups = new ArrayList<>(10);
 
+            {
+                if (swipeActionsHelper != null) {
+                    swipeActionsHelper.detach();
+                }
+                swipeActionsHelper = new SwipeActionsHelper(this, themeDelegate);
+            }
+
+            private float getSlidingBubbleRight() {
+                if (slidingView instanceof ChatActionCell) {
+                    return ((ChatActionCell) slidingView).getWalletActionRight();
+                }
+                if (!(slidingView instanceof ChatMessageCell)) {
+                    return 0f;
+                }
+                ChatMessageCell cell = (ChatMessageCell) slidingView;
+                float right = cell.getBackgroundDrawableRight();
+                MessageObject.GroupedMessages group = cell.getCurrentMessagesGroup();
+                if (group != null) {
+                    int count = getChildCount();
+                    for (int i = 0; i < count; i++) {
+                        View child = getChildAt(i);
+                        if (child instanceof ChatMessageCell && ((ChatMessageCell) child).getCurrentMessagesGroup() == group) {
+                            right = Math.max(right, ((ChatMessageCell) child).getBackgroundDrawableRight());
+                        }
+                    }
+                }
+                return right;
+            }
+
             private int startedTrackingX;
             private int startedTrackingY;
             private int startedTrackingPointerId;
@@ -5970,20 +6199,20 @@ public class ChatActivity extends BaseFragment implements
                         slidingView = view;
                         MessageObject message = getSlidingMessageObject();
                         boolean allowReplyOnOpenTopic = canSendMessageToTopic(message);
-                        if (message != null && message.isAyuDeleted()) {
+                        if (message == null || message.isAyuDeleted()
+                                || currentEncryptedChat == null && message.getId() < 0
+                                || hasTextSelection()
+                                || message.isEphemeral() && message.isOut()) {
                             slidingViewSetOffset(0);
                             slidingView = null;
                             return;
                         }
-                        if (
-                            chatMode != 0 && chatMode != MODE_QUICK_REPLIES && chatMode != MODE_SUGGESTIONS && (chatMode != MODE_SAVED || threadMessageId != getUserConfig().getClientUserId()) ||
-                            threadMessageObjects != null && threadMessageObjects.contains(message) ||
-                            getMessageType(message) == 1 && (message.getDialogId() == mergeDialogId || message.needDrawBluredPreview()) ||
-                            currentEncryptedChat == null && message.getId() < 0 ||
-                            currentChat != null && ChatObject.isForum(currentChat) && !allowReplyOnOpenTopic ||
-                            hasTextSelection() ||
-                            message.isEphemeral() && message.isOut()
-                        ) {
+                        boolean allowReply = (chatMode == 0 || chatMode == MODE_QUICK_REPLIES || chatMode == MODE_SUGGESTIONS || (chatMode == MODE_SAVED && threadMessageId == getUserConfig().getClientUserId()))
+                                && (threadMessageObjects == null || !threadMessageObjects.contains(message))
+                                && !(getMessageType(message) == 1 && (message.getDialogId() == mergeDialogId || message.needDrawBluredPreview()))
+                                && (currentChat == null || !ChatObject.isForum(currentChat) || allowReplyOnOpenTopic);
+                        swipeActionsHelper.start(collectSwipeActions(message, allowReply));
+                        if (swipeActionsHelper.size() == 0) {
                             slidingViewSetOffset(0);
                             slidingView = null;
                             return;
@@ -6020,6 +6249,7 @@ public class ChatActivity extends BaseFragment implements
                             wasTrackingVibrate = false;
                         }
                         slidingViewSetOffset(dx);
+                        swipeActionsHelper.update(dx, e.getX(), e.getY());
                         MessageObject messageObject = getSlidingMessageObject();
                         if (messageObject != null && (messageObject.isRoundVideo() || messageObject.isVideo())) {
                             updateTextureViewPosition(false, false);
@@ -6031,37 +6261,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 } else if (slidingView != null && (e == null || e.getPointerId(0) == startedTrackingPointerId && (e.getAction() == MotionEvent.ACTION_CANCEL || e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_POINTER_UP))) {
                     if (e != null && e.getAction() != MotionEvent.ACTION_CANCEL && Math.abs(getSlidingNonAnimationTranslationX(false)) >= AndroidUtilities.dp(50)) {
-                        MessageObject message = getSlidingMessageObject();
-                        final boolean allowReplyOnOpenTopic = canSendMessageToTopic(message);
-                        if (
-                            bottomChannelButtonsLayout != null && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE && !(bottomOverlayChatWaitsReply && allowReplyOnOpenTopic || message.wasJustSent) ||
-                            currentChat != null && (
-                                ChatObject.isNotInChat(currentChat) && !isThreadChat() ||
-                                ChatObject.isChannel(currentChat) && !ChatObject.canPost(currentChat) && !currentChat.megagroup ||
-                                !ChatObject.canSendMessages(currentChat)
-                            )
-                        ) {
-                            if (message.getGroupId() != 0) {
-                                MessageObject.GroupedMessages group = getGroup(message.getGroupId());
-                                if (group != null && group.captionMessage != null) {
-                                    message = group.captionMessage;
-                                }
-                            }
-                            replyingMessageObject = message;
-                            Bundle args = new Bundle();
-                            args.putBoolean("onlySelect", true);
-                            args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
-                            args.putBoolean("quote", true);
-                            args.putBoolean("reply_to", true);
-                            putReplyToArgs(args, message);
-                            args.putInt("messagesCount", 1);
-                            args.putBoolean("canSelectTopics", true);
-                            final DialogsActivity fragment = new DialogsActivity(args);
-                            fragment.setDelegate(ChatActivity.this);
-                            presentFragment(fragment);
-                        } else {
-                            showFieldPanelForReply(getSlidingMessageObject());
-                        }
+                        performSwipeAction(swipeActionsHelper.getSelected(), getSlidingMessageObject());
                     }
                     endTrackingX = slidingViewGetOffsetX();
                     if (endTrackingX == 0) {
@@ -6221,7 +6421,6 @@ public class ChatActivity extends BaseFragment implements
                         }
                         invalidate();
                     }
-                    drawReplyButton(c);
                 }
 
                 if (!NekoConfig.disableSwipeToNext.Bool() && pullingDownOffset != 0 && !isInPreviewMode() && !isInsideContainer && chatMode != MODE_SAVED && chatMode != MODE_SCHEDULED) {
@@ -6534,6 +6733,12 @@ public class ChatActivity extends BaseFragment implements
                     drawChatForegroundElements(canvas);
                 }
                 canvas.restore();
+                if (slidingView != null && swipeActionsHelper != null) {
+                    MessageObject messageObject = getSlidingMessageObject();
+                    float tx = getSlidingNonAnimationTranslationX(false);
+                    boolean isOut = messageObject != null && messageObject.isOut();
+                    swipeActionsHelper.draw(canvas, tx, isOut, slidingView.getTop() + slidingView.getMeasuredHeight() / 2.0f, getSlidingBubbleRight() + tx);
+                }
             }
 
             protected void drawChatForegroundElements(Canvas canvas, RectF position) {

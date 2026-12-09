@@ -425,4 +425,16 @@
     <string name="AIChatServiceAlreadyExistsInfo">既存のサービスが選択されました。</string>
     <string name="AIChatServiceDuplicate">同じ設定のサービスが既に存在します。</string>
     <string name="AIChatDeleteServiceInfo">**%1$s** を削除してもよろしいですか？</string>
+    <string name="SwipeActions">スワイプアクション</string>
+    <string name="SwipeActionsInfo">メッセージをスワイプして最初のアクションを実行し、上下にドラッグして他のアクションを選択できます。</string>
+    <string name="SwipeActionsBehavior">動作</string>
+    <string name="SwipeActionsLoop">アクションをループ</string>
+    <string name="SwipeActionsReversed">方向を反転</string>
+    <string name="SwipeActionsBehaviorInfo">ループを有効にすると最後から最初に戻ります。方向を反転すると上下の選択方向が逆になります。</string>
+    <string name="SwipeActionsEnabled">有効</string>
+    <string name="SwipeActionsOrderInfo">アクションをタップして切り替え、ドラッグして順序を変更できます。</string>
+    <string name="SwipeActionsDisabled">無効</string>
+    <string name="SwipeActionsReadMessage">既読にする</string>
+    <string name="SwipeActionsPreviewMessage">左にスワイプして上下にドラッグするとアクションを切り替えられます</string>
+    <string name="SwipeActionsReaction">クイックリアクション</string>
 </resources>
