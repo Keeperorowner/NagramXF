@@ -813,7 +813,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         final boolean textPill = startFromPill && bar.isMenuContentFadeByShape();
         final float fadeEnd = textPill ? 0.5f : 0.3f;
         final float ia = 1f - Utilities.clamp01(cm / (opened ? fadeEnd : textPill ? 0.45f : 0.7f)); // closing: back once the items are gone
-        final View icon = startFromPill ? bar.getMenuView() : item.getIconView();
+        final View icon = startFromPill ? bar.getMenuPillContent(item) : item.getIconView();
         if (ia > 0.004f && icon != null) {
             computeViewRect(icon, tmpRect);
             final float s = 1f - 0.15f * Utilities.clamp01(cm / fadeEnd);
