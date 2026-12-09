@@ -71,20 +71,46 @@ public class SwipeActionsCell extends LinearLayout {
         helper = new SwipeActionsHelper(this, null);
 
         int currentAccount = UserConfig.selectedAccount;
+        int now = (int) (System.currentTimeMillis() / 1000);
+        String quoteText = LocaleController.getString(R.string.SwipeActionsPreviewQuote);
+
+        TLRPC.TL_message replyMessage = new TLRPC.TL_message();
+        replyMessage.message = quoteText;
+        replyMessage.date = now - 180;
+        replyMessage.dialog_id = 1;
+        replyMessage.flags = 257;
+        replyMessage.id = 1;
+        replyMessage.from_id = new TLRPC.TL_peerUser();
+        replyMessage.from_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+        replyMessage.media = new TLRPC.TL_messageMediaEmpty();
+        replyMessage.out = true;
+        replyMessage.peer_id = new TLRPC.TL_peerUser();
+        replyMessage.peer_id.user_id = 1;
+        MessageObject replyMessageObject = new MessageObject(currentAccount, replyMessage, true, false);
+        replyMessageObject.skipAyuFiltering = true;
+
         TLRPC.TL_message message = new TLRPC.TL_message();
         message.message = LocaleController.getString(R.string.SwipeActionsPreviewMessage);
-        message.date = (int) (System.currentTimeMillis() / 1000) - 60;
+        message.date = now - 60;
         message.dialog_id = 1;
-        message.flags = 257;
-        message.id = 1;
+        message.flags = 257 | 8;
+        message.id = 2;
         message.from_id = new TLRPC.TL_peerUser();
         message.from_id.user_id = 1;
         message.media = new TLRPC.TL_messageMediaEmpty();
         message.out = false;
         message.peer_id = new TLRPC.TL_peerUser();
         message.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+        message.reply_to = new TLRPC.TL_messageReplyHeader();
+        message.reply_to.flags = 16 | 64 | 1024;
+        message.reply_to.reply_to_msg_id = 1;
+        message.reply_to.quote = true;
+        message.reply_to.quote_text = quoteText;
 
         MessageObject messageObject = new MessageObject(currentAccount, message, true, false);
+        messageObject.skipAyuFiltering = true;
+        messageObject.customReplyName = LocaleController.getString(R.string.SwipeActionsPreviewAuthor);
+        messageObject.replyMessageObject = replyMessageObject;
         cell = new ChatMessageCell(context, currentAccount);
         cell.setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {});
         cell.isChat = false;

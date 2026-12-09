@@ -363,6 +363,8 @@
     <string name="SwipeActionsOrderInfo">Торкніться дії, щоб перемкнути її. Перетягуйте увімкнені дії, щоб змінити порядок.</string>
     <string name="SwipeActionsDisabled">Вимкнені</string>
     <string name="SwipeActionsReadMessage">Позначити прочитаним</string>
-    <string name="SwipeActionsPreviewMessage">Свайпніть ліворуч і потягніть угору чи вниз, щоб змінити дію</string>
+    <string name="SwipeActionsPreviewAuthor">NagramXF</string>
+    <string name="SwipeActionsPreviewQuote">Забагато натискань, щоб просто скопіювати чи перекласти повідомлення…</string>
+    <string name="SwipeActionsPreviewMessage">Просто свайпни вліво й потягни вгору або вниз — усе за один рух!</string>
     <string name="SwipeActionsReaction">Швидка реакція</string>
 </resources>

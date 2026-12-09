@@ -235,9 +235,9 @@ public final class OpenAICompatClient {
             String line;
             while ((line = reader.readLine()) != null) {
                 if (call.isCanceled()) return;
-                if (line.isEmpty() || !line.startsWith("data: ")) continue;
+                if (line.isEmpty() || !line.startsWith("data:")) continue;
 
-                String data = line.substring(6).trim();
+                String data = line.substring(5).trim();
                 if (data.equals("[DONE]")) {
                     String remaining = reasoningFilter.flush();
                     if (!TextUtils.isEmpty(remaining)) {
@@ -296,8 +296,8 @@ public final class OpenAICompatClient {
                 JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
                 if (delta == null) return new StreamResponsePart("", false);
                 Object content = delta.opt("content");
-                String text = (content == null || content == JSONObject.NULL) ? "" : content.toString();
-                return new StreamResponsePart(text, hasReasoning(delta));
+                String text = extractContentText(content);
+                return new StreamResponsePart(text != null ? text : "", hasReasoning(delta));
             }
         } catch (Exception ignored) {
         }
@@ -353,10 +353,35 @@ public final class OpenAICompatClient {
             if (message == null) {
                 return null;
             }
-            return message.optString("content", null);
+            return extractContentText(message.opt("content"));
         } catch (Exception ignore) {
             return null;
         }
+    }
+
+    private static String extractContentText(Object content) {
+        if (content == null || content == JSONObject.NULL) {
+            return null;
+        }
+        if (content instanceof String) {
+            return (String) content;
+        }
+        if (content instanceof JSONArray array) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < array.length(); i++) {
+                Object part = array.opt(i);
+                if (part instanceof JSONObject obj) {
+                    String text = obj.optString("text", null);
+                    if (text != null) {
+                        sb.append(text);
+                    }
+                } else if (part instanceof String s) {
+                    sb.append(s);
+                }
+            }
+            return sb.toString();
+        }
+        return content.toString();
     }
 
     private static List<String> parseModelIds(String body) throws Exception {

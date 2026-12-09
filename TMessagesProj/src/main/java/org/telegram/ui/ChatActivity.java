@@ -12909,13 +12909,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void updatePagedownButtonsPosition() {
-        updatePagedownButtonsPosition(shouldHideBottomBar());
-    }
-
-    private void updatePagedownButtonsPosition(boolean hideBottomBar) {
         if (sideControlsButtonsLayout != null) {
             float baseTranslationY2 = -windowInsetsStateHolder.getAnimatedMaxBottomInset()
-                - (hideBottomBar ? 0 : chatInputViewsContainer.getInputBubbleHeight())
+                - chatInputViewsContainer.getInputBubbleHeight()
                 - getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)
                 - dp(ChatInputViewsContainer.INPUT_BUBBLE_BOTTOM + 4)
                 - (hasMainTabs ? dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()) : 0);
@@ -14240,7 +14236,7 @@ public class ChatActivity extends BaseFragment implements
             // margin, mirroring the floating-button offset used by the
             // dialogs list.
             paddingBottom = blurredViewBottomOffset + dp(9 + 7)
-                + (shouldHideBottomBar() ? 0 : inputIslandHeightCurrent)
+                + inputIslandHeightCurrent
                 + getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)
                 + windowInsetsStateHolder.getAnimatedMaxBottomInset()
                 + (hasMainTabs ? dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()) : 0);
@@ -14276,7 +14272,7 @@ public class ChatActivity extends BaseFragment implements
         if (undoView != null) {
             undoView.setAdditionalTranslationY(
                 windowInsetsStateHolder.getAnimatedMaxBottomInset() + dp(9 + 7)
-                    + (shouldHideBottomBar() ? 0 : chatInputViewsContainer.getInputBubbleHeight())
+                    + chatInputViewsContainer.getInputBubbleHeight()
                     + getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM));
         }
 
@@ -20632,12 +20628,12 @@ public class ChatActivity extends BaseFragment implements
             return false;
         }
 
-        private void drawChildElement(Canvas canvas, float listTop, ChatMessageCell cell, int type, boolean hideBottomBar) {
+        private void drawChildElement(Canvas canvas, float listTop, ChatMessageCell cell, int type) {
             int restoreCount = canvas.save();
             float canvasOffsetX = chatListView.getLeft() + cell.getX();
             float canvasOffsetY = chatListView.getY() + cell.getY() + cell.getPaddingTop();
             float alpha = cell.shouldDrawAlphaLayer() ? cell.getAlpha() : 1f;
-            canvas.clipRect(chatListView.getLeft(), listTop, chatListView.getRight(), chatListView.getY() + chatListView.getMeasuredHeight() - blurredViewBottomOffset - windowInsetsStateHolder.getCurrentMaxBottomInset() - (hideBottomBar ? 0 : inputIslandHeightCurrent) - dp(9));
+            canvas.clipRect(chatListView.getLeft(), listTop, chatListView.getRight(), chatListView.getY() + chatListView.getMeasuredHeight() - blurredViewBottomOffset - windowInsetsStateHolder.getCurrentMaxBottomInset() - inputIslandHeightCurrent - dp(9));
             canvas.translate(canvasOffsetX, canvasOffsetY);
             cell.setInvalidatesParent(true);
             if (type == 0) {
@@ -20683,7 +20679,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
-            final boolean hideBottomBar = shouldHideBottomBar();
+            final boolean hideBottomBar = shouldCollapseInputIsland(false);
             chatActivityEnterView.checkAnimation();
             updateChatListViewTopPadding();
             if (invalidateMessagesVisiblePart || (chatListItemAnimator != null && chatListItemAnimator.isRunning())) {
@@ -20691,7 +20687,7 @@ public class ChatActivity extends BaseFragment implements
                 updateMessagesVisiblePart(false);
             }
             updateTextureViewPosition(false, false);
-            updatePagedownButtonsPosition(hideBottomBar);
+            updatePagedownButtonsPosition();
             if (scheduledOrNoSoundHint != null && scheduledOrNoSoundHint.isShowing()) {
                 scheduledOrNoSoundHint.updatePosition();
             }
@@ -20860,7 +20856,7 @@ public class ChatActivity extends BaseFragment implements
                             canvas.save();
                             float viewClipBottom2 = getMeasuredHeight()
                                     - windowInsetsStateHolder.getCurrentMaxBottomInset()
-                                    - (hideBottomBar ? 0 : inputIslandHeightCurrent)
+                                    - inputIslandHeightCurrent
                                     - dp(9)
                                     - (mentionContainer != null ? mentionContainer.clipBottom() : 0);
 
@@ -20880,7 +20876,7 @@ public class ChatActivity extends BaseFragment implements
                         float viewClipRight = chatListView.getRight();
                         float viewClipBottom = getMeasuredHeight()
                             - windowInsetsStateHolder.getCurrentMaxBottomInset()
-                            - (hideBottomBar ? 0 : inputIslandHeightCurrent)
+                            - inputIslandHeightCurrent
                             - getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)
                             - dp(9);
 
@@ -21042,14 +21038,14 @@ public class ChatActivity extends BaseFragment implements
                     int size = drawTimeAfter.size();
                     if (size > 0) {
                         for (int a = 0; a < size; a++) {
-                            drawChildElement(canvas, listTop, drawTimeAfter.get(a), 0, hideBottomBar);
+                            drawChildElement(canvas, listTop, drawTimeAfter.get(a), 0);
                         }
                         drawTimeAfter.clear();
                     }
                     size = drawNamesAfter.size();
                     if (size > 0) {
                         for (int a = 0; a < size; a++) {
-                            drawChildElement(canvas, listTop, drawNamesAfter.get(a), 1, hideBottomBar);
+                            drawChildElement(canvas, listTop, drawNamesAfter.get(a), 1);
                         }
                         drawNamesAfter.clear();
                     }
@@ -21060,7 +21056,7 @@ public class ChatActivity extends BaseFragment implements
                             if (cell.getCurrentPosition() == null && !cell.getTransitionParams().animateBackgroundBoundsInner) {
                                 continue;
                             }
-                            drawChildElement(canvas, listTop, cell, 2, hideBottomBar);
+                            drawChildElement(canvas, listTop, cell, 2);
                         }
                         drawCaptionAfter.clear();
                     }
@@ -21071,7 +21067,7 @@ public class ChatActivity extends BaseFragment implements
                             if (cell.getCurrentPosition() == null && !cell.getTransitionParams().animateBackgroundBoundsInner) {
                                 continue;
                             }
-                            drawChildElement(canvas, listTop, cell, 3, hideBottomBar);
+                            drawChildElement(canvas, listTop, cell, 3);
                         }
                     }
                     if (scrimViewReaction != null && scrimGroup != null) {
@@ -21094,7 +21090,7 @@ public class ChatActivity extends BaseFragment implements
                             if (cell.getCurrentPosition() == null && !cell.getTransitionParams().animateBackgroundBoundsInner) {
                                 continue;
                             }
-                            drawChildElement(canvas, listTop, cell, 4, hideBottomBar);
+                            drawChildElement(canvas, listTop, cell, 4);
                         }
                         drawReactionsAfter.clear();
                     }
@@ -31543,50 +31539,37 @@ public class ChatActivity extends BaseFragment implements
     }
 
     // hide bottom start
-    private Boolean cachedIsGestureNavigation = null;
-    private boolean isGesture() {
-        if (cachedIsGestureNavigation == null) {
-            cachedIsGestureNavigation = AndroidUtil.isGestureNavigation(getContext());
+    private boolean isBottomButtonHidden() {
+        if (isFeedSearch()) {
+            return true;
         }
-        return cachedIsGestureNavigation;
+        return NaConfig.INSTANCE.getDisableChannelMuteButton().Bool()
+                && chatMode == MODE_DEFAULT
+                && !isReport()
+                && currentChat != null
+                && ChatObject.isChannelAndNotMegaGroup(currentChat)
+                && !ChatObject.isNotInChat(currentChat)
+                && !ChatObject.canWriteToChat(currentChat)
+                && !isThreadChat();
     }
 
-    private boolean shouldHideBottomFor3ButtonNav() {
-        return NaConfig.INSTANCE.getDisableChannelMuteButton().Bool() && !isGesture() &&
-                chatMode == MODE_DEFAULT && !isReport() && currentChat != null &&
-                ChatObject.isChannelAndNotMegaGroup(currentChat) && !ChatObject.canWriteToChat(currentChat) && !ChatObject.isNotInChat(currentChat);
+    private boolean shouldCollapseInputIsland(boolean target) {
+        if (isBottomButtonHidden()) {
+            boolean actionVisible = bottomViewsVisibilityController.getVisibility(MESSAGE_ACTION_CONTAINER) > 0f
+                    || (target && bottomViewsVisibilityController.getCurrentPriorityContainerId() == MESSAGE_ACTION_CONTAINER);
+            boolean searchVisible = bottomViewsVisibilityController.getVisibility(MESSAGE_SEARCH_CONTAINER) > 0f
+                    || (target && bottomViewsVisibilityController.getCurrentPriorityContainerId() == MESSAGE_SEARCH_CONTAINER);
+            return !actionVisible && !searchVisible;
+        }
+        return false;
     }
 
-    private boolean shouldHideBottomForGesture() {
-        if (!NaConfig.INSTANCE.getDisableChannelMuteButton().Bool()) {
-            return false;
-        }
-        if (currentChat == null || !ChatObject.isChannelAndNotMegaGroup(currentChat)) {
-            return false;
-        }
-        if (!isGesture()) {
-            return false;
-        }
-        if (bottomOverlayChatText == null) {
-            return false;
-        }
-        if (bottomOverlayStartButton != null && bottomOverlayStartButton.getVisibility() == View.VISIBLE) {
-            return false;
-        }
-        if (bottomOverlayLinksText != null && bottomOverlayLinksText.getVisibility() == View.VISIBLE) {
-            return false;
-        }
-        if (actionBar != null && actionBar.isActionModeShowed()) {
-            return false;
-        }
-        if (searchItem != null && searchItemVisible) {
-            return false;
-        }
-        return chatMode == MODE_DEFAULT && !ChatObject.canWriteToChat(currentChat) && !ChatObject.isNotInChat(currentChat);
+    private boolean shouldHideInputIslandBackground() {
+        return isBottomButtonHidden() && bottomViewsVisibilityController.getVisibility(MESSAGE_SEARCH_CONTAINER) <= 0f;
     }
 
     private boolean shouldHideBottomBar() {
-        return isFeedSearch() || shouldHideBottomFor3ButtonNav() || shouldHideBottomForGesture();
+        return isBottomButtonHidden();
     }
 
     // hide bottom end
@@ -31944,7 +31927,7 @@ public class ChatActivity extends BaseFragment implements
                     adminItemsRow.setVisibility(adminVisibility);
                 }
             }
-            if (isInsideContainer || forceNoBottom || shouldHideBottomBar()) {
+            if (isInsideContainer || forceNoBottom || (isBottomButtonHidden() && !forceVisible && !bottomOverlayLinks)) {
                 bottomChannelButtonsLayout.setVisibility(View.GONE);
                 chatActivityEnterView.setVisibility(View.GONE);
             } else if (isReport()) {
@@ -32009,13 +31992,13 @@ public class ChatActivity extends BaseFragment implements
         bottomChannelButtonsLayout.showButton(ChatActivityChannelButtonsLayout.BUTTON_GIFT, !showSuggestButton && showGiftButton && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE, animated);
         bottomChannelButtonsLayout.showButton(ChatActivityChannelButtonsLayout.BUTTON_GIGA_GROUP_INFO, showGigaGroupButton && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE, animated);
 
-        final boolean hideBottomInputContainer = shouldHideBottomBar();
+        final boolean hideBottomInputContainer = isBottomButtonHidden() && !forceVisible && !bottomOverlayLinks;
         if (hideBottomInputContainer) {
             bottomOverlayChatText.setText("");
             bottomChannelButtonsLayout.setVisibility(View.GONE);
             chatActivityEnterView.setVisibility(View.GONE);
-            chatInputViewsContainer.setVisibility(View.GONE);
-            chatInputViewsContainer.setBackgroundWithFadeDrawable(null);
+            chatInputViewsContainer.setVisibility(View.VISIBLE);
+            chatInputViewsContainer.setBackgroundWithFadeDrawable(fadeDrawable);
         } else if (isReport()) {
             bottomChannelButtonsLayout.setVisibility(View.VISIBLE);
             chatActivityEnterView.setVisibility(View.INVISIBLE);
@@ -32053,7 +32036,7 @@ public class ChatActivity extends BaseFragment implements
             chatInputViewsContainer.setBackgroundWithFadeDrawable(fadeDrawable);
         }
         chatInputViewsContainer.getFadeView().invalidate();
-        checkUi_inputIslandHeight();
+        onBottomItemsVisibilityChanged();
 
         checkRaiseSensors();
     }
@@ -33825,7 +33808,6 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
-        cachedIsGestureNavigation = AndroidUtil.isGestureNavigation(getContext());
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         syncRecentDialogsSidebar(false);
@@ -53384,10 +53366,10 @@ public class ChatActivity extends BaseFragment implements
     /* */
 
     private float calculateInputIslandHeight(boolean target) {
+        final float defaultIslandHeight = shouldCollapseInputIsland(target) ? 0 : dp(44);
         final float enterViewIslandHeight = Math.max(
-            chatActivityEnterView != null ? chatActivityEnterView.getIslandTotalHeight(target): 0, dp(44));
+            chatActivityEnterView != null ? chatActivityEnterView.getIslandTotalHeight(target) : 0, defaultIslandHeight);
 
-        final float defaultIslandHeight = dp(44);
         final float enterViewFactor;
         float visibility;
         float pollAddVisibility;
@@ -53402,10 +53384,7 @@ public class ChatActivity extends BaseFragment implements
             pollAddVisibility = animatorPollAddAnswerVisibility.getFloatValue();
         }
 
-        if (shouldHideBottomBar()) {
-            return 0;
-        }
-        if (!isInsideContainer && !isInPreviewMode()) {
+        if (!isBottomButtonHidden() && !isInsideContainer && !isInPreviewMode()) {
             return lerp(Math.max(lerp(defaultIslandHeight, enterViewIslandHeight, enterViewFactor) * visibility, dp(44)), -dp(7), pollAddVisibility);
         } else {
             return lerp(defaultIslandHeight, enterViewIslandHeight, enterViewFactor) * visibility;
@@ -53438,9 +53417,8 @@ public class ChatActivity extends BaseFragment implements
 
     private static final Rect clipBoundsRect = new Rect();
     private void checkUi_BlurHeight() {
-        final boolean hideBottomBar = shouldHideBottomBar();
         final float inputHeight = windowInsetsStateHolder.getAnimatedMaxBottomInset()
-            + dp(9) + (hideBottomBar ? 0 : chatInputViewsContainer.getInputBubbleHeight()) + dp(7)
+            + dp(9) + chatInputViewsContainer.getInputBubbleHeight() + dp(7)
             + getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM);
 
         chatActivityFadeView.setFadeZoneBottom((int) inputHeight);
@@ -53733,7 +53711,7 @@ public class ChatActivity extends BaseFragment implements
             bottomOverlay.setTranslationY(dp(54) * hideFactor);
         }
         if (chatInputViewsContainer != null) {
-            chatInputViewsContainer.setInputBubbleAlpha((int) (255 * (1f - hideFactor)));
+            chatInputViewsContainer.setInputBubbleAlpha((int) ((shouldHideInputIslandBackground() ? 0f : 1f) * 255 * (1f - hideFactor)));
             chatInputViewsContainer.setInputBubbleTranslationY(dp(54) * hideFactor);
         }
         updateEnterViewGestureExclusionRects();

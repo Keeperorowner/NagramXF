@@ -355,6 +355,8 @@
     <string name="SwipeActionsOrderInfo">点击操作可启用或禁用，拖动已启用的操作可调整顺序。</string>
     <string name="SwipeActionsDisabled">已禁用</string>
     <string name="SwipeActionsReadMessage">标记为已读</string>
-    <string name="SwipeActionsPreviewMessage">向左滑动并上下拖动以切换操作</string>
+    <string name="SwipeActionsPreviewAuthor">NagramXF</string>
+    <string name="SwipeActionsPreviewQuote">复制或翻译一条消息总要点好几下，太麻烦了…</string>
+    <string name="SwipeActionsPreviewMessage">试试左滑后上下拖动，一步就能切换全部常用操作！</string>
     <string name="SwipeActionsReaction">快捷回应</string>
 </resources>

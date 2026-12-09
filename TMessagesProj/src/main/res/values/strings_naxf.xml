@@ -363,6 +363,8 @@
     <string name="SwipeActionsOrderInfo">Tap an action to toggle it. Drag enabled actions to change their order.</string>
     <string name="SwipeActionsDisabled">Disabled</string>
     <string name="SwipeActionsReadMessage">Mark as Read</string>
-    <string name="SwipeActionsPreviewMessage">Swipe left and drag vertically to switch actions</string>
+    <string name="SwipeActionsPreviewAuthor">NagramXF</string>
+    <string name="SwipeActionsPreviewQuote">Too many taps just to copy or translate a message…</string>
+    <string name="SwipeActionsPreviewMessage">Swipe left and drag up or down — done in one move!</string>
     <string name="SwipeActionsReaction">Quick Reaction</string>
 </resources>

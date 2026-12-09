@@ -5,8 +5,8 @@ import tw.nekomimi.nekogram.llm.preset.LlmPresetRegistry
 
 object LlmModelUtil {
 
-    private val gemma4ThoughtTagRegex = Regex(
-        "<thought>.*?</thought>",
+    private val thoughtTagRegex = Regex(
+        "<(?:think|thought)>.*?</(?:think|thought)>",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     )
 
@@ -221,10 +221,8 @@ object LlmModelUtil {
         if (content.isNullOrBlank()) {
             return ""
         }
-        var sanitized = content.trim()
-        if (isGemma4(model)) {
-            sanitized = gemma4ThoughtTagRegex.replace(sanitized, "").trim()
-        }
-        return sanitized
+        val trimmed = content.trim()
+        val stripped = thoughtTagRegex.replace(trimmed, "").trim()
+        return stripped.ifEmpty { trimmed }
     }
 }
