@@ -75,6 +75,8 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity impleme
     private final AbstractConfigCell forceOpenChatsDividerRow = cellGroup.appendCell(new ConfigCellDivider());
     private final AbstractConfigCell forceOpenChatsRow = cellGroup.appendCell(new ConfigCellCustom("MainTabsForceOpenChats", CellGroup.ITEM_TYPE_TEXT_CHECK, true));
     private final AbstractConfigCell forceOpenChatsInfoRow = cellGroup.appendCell(new ConfigCellCustom("MainTabsForceOpenChatsDesc", CellGroup.ITEM_TYPE_TEXT, false));
+    private final AbstractConfigCell disableNewsFeedRow = cellGroup.appendCell(new ConfigCellCustom("DisableNewsFeed", CellGroup.ITEM_TYPE_TEXT_CHECK, true, R.string.DisableNewsFeed));
+    private final AbstractConfigCell disableNewsFeedInfoRow = cellGroup.appendCell(new ConfigCellCustom("DisableNewsFeedDesc", CellGroup.ITEM_TYPE_TEXT, false));
 
     public MainTabsCustomizeActivity() {
         addRowsToMap(cellGroup);
@@ -114,7 +116,7 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity impleme
     }
 
     private void refreshFeedOptions(AbstractConfigCell animatedRow) {
-        useOfficialNewsRow.setEnabled(isFeedTabShown()
+        useOfficialNewsRow.setEnabled(isFeedTabShown() && !NaConfig.INSTANCE.getDisableNewsFeed().Bool()
                 && (MainTabsConfigManager.isOfficialNewsAvailable(currentAccount) || ExteraConfig.getUseOfficialNews()));
         if (listAdapter != null) {
             if (animatedRow != feedTabRow) {
@@ -201,6 +203,13 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity impleme
             if (view instanceof TextCheckCell textCheckCell) {
                 textCheckCell.setChecked(checked);
             }
+        } else if (row == disableNewsFeedRow) {
+            boolean checked = NaConfig.INSTANCE.getDisableNewsFeed().toggleConfigBool();
+            if (view instanceof TextCheckCell textCheckCell) {
+                textCheckCell.setChecked(checked);
+            }
+            refreshFeedOptions(view instanceof TextCheckCell ? row : null);
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
         }
     }
 
@@ -315,10 +324,12 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity impleme
                         isFeedTabShown(), true, cellGroup.needSetDivider(row), true);
             } else if (row == useOfficialNewsRow) {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
-                String description = getString(MainTabsConfigManager.isOfficialNewsAvailable(currentAccount)
+                boolean newsDisabled = NaConfig.INSTANCE.getDisableNewsFeed().Bool();
+                String description = getString(newsDisabled ? R.string.FeedOfficialNewsDisabled
+                        : MainTabsConfigManager.isOfficialNewsAvailable(currentAccount)
                         ? R.string.FeedUseOfficialNewsInfo : R.string.FeedOfficialNewsAccountUnavailable);
                 cell.setTextAndValueAndCheck(getString(R.string.FeedUseOfficialNews), description,
-                        ExteraConfig.getUseOfficialNews(), true, cellGroup.needSetDivider(row), true);
+                        ExteraConfig.getUseOfficialNews() && !newsDisabled, true, cellGroup.needSetDivider(row), true);
                 cell.setEnabled(useOfficialNewsRow.isEnabled());
             } else if (row == bottomBarDisplayModeRow) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
@@ -332,6 +343,13 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity impleme
             } else if (row == forceOpenChatsInfoRow) {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                 cell.setText(getString(R.string.MainTabsForceOpenChatsDesc));
+                cell.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
+            } else if (row == disableNewsFeedRow) {
+                TextCheckCell cell = (TextCheckCell) holder.itemView;
+                cell.setTextAndCheck(getString(R.string.DisableNewsFeed), NaConfig.INSTANCE.getDisableNewsFeed().Bool(), false);
+            } else if (row == disableNewsFeedInfoRow) {
+                TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
+                cell.setText(getString(R.string.DisableNewsFeedDesc));
                 cell.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
             }
         }

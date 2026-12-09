@@ -360,4 +360,7 @@
     <string name="SwipeActionsReaction">快捷回应</string>
     <string name="AdaptiveChatTitleWidth">标题背景自适应宽度</string>
     <string name="AdaptiveChatTitleWidthInfo">根据聊天或频道名称长度自动调整顶栏玻璃背景宽度。</string>
+    <string name="DisableNewsFeed">禁用新闻订阅</string>
+    <string name="DisableNewsFeedDesc">为所有账号关闭 Telegram 官方新闻订阅：频道显示常规的加入/静音按钮，订阅页保持自定义信息流。</string>
+    <string name="FeedOfficialNewsDisabled">已被“禁用新闻订阅”关闭。</string>
 </resources>

@@ -365,4 +365,7 @@
     <string name="SwipeActionsReaction">빠른 반응</string>
     <string name="AdaptiveChatTitleWidth">제목 배경 너비 자동 맞춤</string>
     <string name="AdaptiveChatTitleWidthInfo">채팅 또는 채널 이름 길이에 맞춰 상단 유리 배경 너비를 자동으로 조절합니다.</string>
+    <string name="DisableNewsFeed">뉴스 피드 비활성화</string>
+    <string name="DisableNewsFeedDesc">모든 계정에서 Telegram 공식 뉴스 피드를 끕니다. 채널에는 일반 참여 및 음소거 버튼이 표시되고, 피드 탭은 사용자 지정 피드를 유지합니다.</string>
+    <string name="FeedOfficialNewsDisabled">뉴스 피드 비활성화 설정으로 꺼져 있습니다.</string>
 </resources>

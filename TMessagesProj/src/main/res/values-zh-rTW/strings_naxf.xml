@@ -439,4 +439,7 @@
     <string name="SwipeActionsReaction">快速回應</string>
     <string name="AdaptiveChatTitleWidth">標題背景自適應寬度</string>
     <string name="AdaptiveChatTitleWidthInfo">依聊天或頻道名稱長度自動調整頂欄玻璃背景寬度。</string>
+    <string name="DisableNewsFeed">停用新聞訂閱</string>
+    <string name="DisableNewsFeedDesc">為所有帳號關閉 Telegram 官方新聞訂閱：頻道顯示常規的加入與靜音按鈕，訂閱分頁維持自訂資訊流。</string>
+    <string name="FeedOfficialNewsDisabled">已由「停用新聞訂閱」關閉。</string>
 </resources>
