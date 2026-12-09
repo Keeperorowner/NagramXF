@@ -12798,6 +12798,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         if (widePostsHideAuxiliaryActions) {
             drawSideButton = 0;
+            drawSummarizeButton = false;
             sideButtonVisible = false;
         }
     }
