@@ -10400,6 +10400,7 @@ public class ChatActivity extends BaseFragment implements
     private ActionBarMenuSubItem showFilteredMenuItem;
     private boolean showFilteredMenuItemRevealed = false;
     private AyuGramMenuPopupWrapper ayuGramMenuPopupWrapper;
+    private ActionBarMenuItem.Item ayuGramMenuItem;
 
     private void revealShowFilteredMenuItem() {
         if (showFilteredMenuItemRevealed) {
@@ -10422,15 +10423,6 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
 
-        boolean showGhostMode = !ChatObject.isChannelAndNotMegaGroup(currentChat);
-        boolean showSaveDeleted = NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool();
-        boolean showRegexFilters = NaConfig.INSTANCE.getRegexFiltersEnabled().Bool();
-        boolean showViewDeleted = showSaveDeleted && NaConfig.INSTANCE.getChatMenuItemViewDeleted().Bool();
-        boolean showClearDeleted = showSaveDeleted && NaConfig.INSTANCE.getChatMenuItemClearDeleted().Bool();
-        if (!showGhostMode && !showSaveDeleted && !showRegexFilters && !showViewDeleted && !showClearDeleted) {
-            return;
-        }
-
         Runnable dismissMenu = () -> {
             if (headerItem != null && headerItem.isSubMenuShowing()) {
                 headerItem.toggleSubMenu();
@@ -10439,7 +10431,10 @@ public class ChatActivity extends BaseFragment implements
 
         ActionBarPopupWindow.ActionBarPopupWindowLayout parentPopupLayout = headerItem.getPopupLayout();
         PopupSwipeBackLayout parentSwipeBack = parentPopupLayout != null ? parentPopupLayout.getSwipeBack() : null;
-        ayuGramMenuPopupWrapper = new AyuGramMenuPopupWrapper(this, parentSwipeBack, dialog_id, getResourceProvider(), dismissMenu, showGhostMode, showSaveDeleted, showRegexFilters, showViewDeleted, showClearDeleted);
+        ayuGramMenuPopupWrapper = createAyuGramPopupWrapper(parentSwipeBack, dismissMenu);
+        if (ayuGramMenuPopupWrapper == null) {
+            return;
+        }
 
         showFilteredMenuItem = ayuGramMenuPopupWrapper.showFilteredItem;
         showFilteredMenuItemRevealed = false;
@@ -10469,7 +10464,24 @@ public class ChatActivity extends BaseFragment implements
             });
         }
 
-        headerItem.lazilyAddSwipeBackItem(R.drawable.msg2_reactions2, null, getString(R.string.AyuGramMenu), ayuGramMenuPopupWrapper.swipeBack);
+        ayuGramMenuItem = headerItem.lazilyAddSwipeBackItem(R.drawable.msg2_reactions2, null, getString(R.string.AyuGramMenu), ayuGramMenuPopupWrapper.swipeBack);
+    }
+
+    /**
+     * The AyuGram panel for a given menu of the chat: the chat's own, or a copy of it in another menu
+     * (the sidebar's, where the swipe back page of the chat's menu is not shown).
+     */
+    @Nullable
+    private AyuGramMenuPopupWrapper createAyuGramPopupWrapper(PopupSwipeBackLayout popupSwipeBack, Runnable dismissMenu) {
+        boolean showGhostMode = !ChatObject.isChannelAndNotMegaGroup(currentChat);
+        boolean showSaveDeleted = NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool();
+        boolean showRegexFilters = NaConfig.INSTANCE.getRegexFiltersEnabled().Bool();
+        boolean showViewDeleted = showSaveDeleted && NaConfig.INSTANCE.getChatMenuItemViewDeleted().Bool();
+        boolean showClearDeleted = showSaveDeleted && NaConfig.INSTANCE.getChatMenuItemClearDeleted().Bool();
+        if (!showGhostMode && !showSaveDeleted && !showRegexFilters && !showViewDeleted && !showClearDeleted) {
+            return null;
+        }
+        return new AyuGramMenuPopupWrapper(this, popupSwipeBack, dialog_id, getResourceProvider(), dismissMenu, showGhostMode, showSaveDeleted, showRegexFilters, showViewDeleted, showClearDeleted);
     }
 
     private void checkInsets() {
@@ -11532,6 +11544,9 @@ public class ChatActivity extends BaseFragment implements
                     // the notifications menu, as in the chat's
                     o.add(subItem.getIconResId(), text, () -> openSidebarMuteMenu(o));
                 }
+            } else if (ayuGramMenuItem != null && subItem == ayuGramMenuItem.getView()) {
+                // the AyuGram panel is a swipe back page of the chat's menu: a copy of the item needs a page of its own
+                o.addIf(true, subItem.getIconResId(), iconDrawable, text, () -> openSidebarAyuGramMenu(o));
             } else if (subItem.getTag() instanceof Integer) {
                 final int id = (Integer) subItem.getTag();
                 o.addIf(true, subItem.getIconResId(), iconDrawable, text, () -> actionBar.getActionBarMenuOnItemClick().onItemClick(id));
@@ -11616,6 +11631,22 @@ public class ChatActivity extends BaseFragment implements
         final int index = layout.addViewToSwipeBack(wrapper.windowLayout);
         parent.dontDismiss();
         layout.getSwipeBack().openForeground(index);
+    }
+
+    /** The AyuGram panel for the chat menu copied into the sidebar, as a page of the copy's own. */
+    private void openSidebarAyuGramMenu(ItemOptions parent) {
+        final ActionBarPopupWindow.ActionBarPopupWindowLayout layout = (ActionBarPopupWindow.ActionBarPopupWindowLayout) parent.getLayout();
+        final PopupSwipeBackLayout swipeBack = layout.getSwipeBack();
+        if (swipeBack == null) {
+            return;
+        }
+        final AyuGramMenuPopupWrapper wrapper = createAyuGramPopupWrapper(swipeBack, parent::dismiss);
+        if (wrapper == null) {
+            return;
+        }
+        final int index = layout.addViewToSwipeBack(wrapper.swipeBack);
+        parent.dontDismiss();
+        swipeBack.openForeground(index);
     }
 
     private void openSidebarProfile() {
