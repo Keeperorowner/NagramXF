@@ -1,126 +1,205 @@
+import asyncio
+import html
 import os
-import contextlib
+import re
+import sys
 from pathlib import Path
-from sys import argv
 
-from pyrogram import Client
-from pyrogram.types import InputMediaDocument, LinkPreviewOptions
+from telethon import TelegramClient
 
-api_id = os.environ.get("APP_ID")
-api_hash = os.environ.get("APP_HASH")
-artifacts_path = Path("artifacts")
-test_version = argv[3] == "test" if len(argv) > 2 else None
-metadata_chat_id = argv[4] if len(argv) > 3 else None
+ABI_ORDER = {
+    "arm64-v8a": 0,
+    "armeabi-v7a": 1,
+    "x86_64": 2,
+    "x86": 3,
+    "universal": 4,
+}
 
-def find_apk(abi: str) -> Path:
-    dirs = list(artifacts_path.glob("*"))
-    for dir in dirs:
-        if dir.is_dir():
-            apks = list(dir.glob("*.apk"))
-            for apk in apks:
-                if abi in apk.name:
-                    return apk
 
-def get_commit_info():
-    commit_id_raw = os.environ.get("COMMIT_ID") or "unknown"
-    commit_id = commit_id_raw[:7]
-    commit_url = os.environ.get("COMMIT_URL") or "https://github.com/risin42/NagramX/commits"
-    commit_message = os.environ.get("COMMIT_MESSAGE") or "unknown"
-    return commit_id, commit_url, commit_message
+def read_app_version() -> str:
+    props = Path("gradle.properties")
+    gradle = Path("TMessagesProj/build.gradle")
+    ver_name = None
+    ver_code = None
+    if props.is_file():
+        m = re.search(
+            r"^\s*APP_VERSION_NAME\s*=\s*([^\s#]+)",
+            props.read_text(encoding="utf-8", errors="ignore"),
+            re.M,
+        )
+        if m:
+            ver_name = m.group(1).strip()
+    if gradle.is_file():
+        m = re.search(
+            r"\bverCode\s*=\s*(\d+)",
+            gradle.read_text(encoding="utf-8", errors="ignore"),
+        )
+        if m:
+            ver_code = m.group(1).strip()
+    if ver_name and ver_code:
+        return f"{ver_name} ({ver_code})"
+    return ver_name or ""
 
-def get_caption() -> str:
-    commit_id, commit_url, commit_message = get_commit_info()
-    pre = "Test version." if test_version else "Release version."
-    caption = f"{pre}\n\n"
-    caption += f"Commit Message:\n<blockquote expandable>{commit_message}</blockquote>\n\n"
-    caption += f"See commit details [{commit_id}]({commit_url})"
+
+def sort_by_abi(paths: list[Path]) -> list[Path]:
+    def key(path: Path) -> tuple[int, str]:
+        name = path.name.lower()
+        for abi, rank in ABI_ORDER.items():
+            if abi in name:
+                return (rank, path.name)
+        return (99, path.name)
+
+    return sorted(paths, key=key)
+
+
+def collect_apk_groups(artifacts_dir: Path) -> list[tuple[str, list[Path]]]:
+    normal: list[Path] = []
+    plugin: list[Path] = []
+    for p in artifacts_dir.rglob("*.apk"):
+        if not p.is_file():
+            continue
+        lower_name = p.name.lower()
+        lower_parent = str(p.parent).lower()
+        if "plugin" in lower_name or "plugin" in lower_parent:
+            plugin.append(p)
+        else:
+            normal.append(p)
+
+    groups: list[tuple[str, list[Path]]] = []
+    if normal:
+        groups.append(("Normal", sort_by_abi(normal)))
+    if plugin:
+        groups.append(("Plugin", sort_by_abi(plugin)))
+    return groups
+
+
+def build_caption(edition: str, apks: list[Path]) -> str:
+    custom = (os.environ.get("TELEGRAM_CAPTION") or "").strip()
+    channel = (os.environ.get("BUILD_CHANNEL") or "Build").strip()
+    version = read_app_version()
+
+    header = f"<b>NagramXF {html.escape(channel)} ({html.escape(edition)})</b>"
+    if version:
+        header += f" · <code>{html.escape(version)}</code>"
+
+    if custom:
+        caption = f"{header}\n\n{custom}"
+        return caption[:1021] + "..." if len(caption) > 1024 else caption
+
+    commit_id_raw = (os.environ.get("COMMIT_ID") or "").strip()
+    commit_short = commit_id_raw[:7] if commit_id_raw else "unknown"
+    repo = (os.environ.get("GITHUB_REPOSITORY") or "Keeperorowner/NagramXF").strip()
+    commit_url = (
+        f"https://github.com/{repo}/commit/{commit_id_raw}"
+        if commit_id_raw
+        else f"https://github.com/{repo}/commits"
+    )
+    commit_msg = (os.environ.get("COMMIT_MESSAGE") or "").strip()
+    commit_subject = commit_msg.splitlines()[0] if commit_msg else ""
+
+    lines = [header]
+    if commit_subject:
+        lines.append(f"<blockquote>{html.escape(commit_subject)}</blockquote>")
+    lines.append(
+        f'Commit: <a href="{html.escape(commit_url, quote=True)}"><code>{html.escape(commit_short)}</code></a>'
+    )
+    lines.append(f"Files: {len(apks)} APKs")
+
+    caption = "\n".join(lines)
+    if len(caption) > 1024:
+        caption = caption[:1021] + "..."
     return caption
 
-def get_document() -> list["InputMediaDocument"]:
-    documents = []
-    abis = ["arm64-v8a"]
-    for abi in abis:
-        if apk := find_apk(abi):
-            documents.append(
-                InputMediaDocument(
-                    media = str(apk),
-                )
-            )
-    if not documents:
-        documents.append(
-        InputMediaDocument(
-            media = str("TMessagesProj/src/main/" + "ic_launcher_nagram_block_round-playstore.png")
-        ))
-    base_caption = get_caption()
-    if base_caption and len(base_caption) > 1024:
-        base_caption = base_caption[:1020] + "..."
-    ai_summary = get_ai_summary()
-    if ai_summary and len(base_caption + ai_summary) > 1024:
-        ai_summary = ""
-    documents[-1].caption = base_caption + ai_summary
-    print(documents)
-    return documents
 
-def get_metadata():
-    commit_id = "<code>" + (os.environ.get("COMMIT_ID") or "unknown")[:7] + "</code>"
-    commit_message = "<code>" + (os.environ.get("COMMIT_MESSAGE") or "unknown") + "</code>"
-    build_timestamp = "<code>" + (os.environ.get("BUILD_TIMESTAMP") or "-1") + "</code>"
-    return build_timestamp + " " + commit_id + "\n" + commit_message
+def parse_chat_id(raw: str) -> int | str:
+    value = raw.strip()
+    try:
+        return int(value)
+    except ValueError:
+        return value
 
-def get_ai_summary():
-    ai_summary = os.environ.get("AI_SUMMARY", "")
-    if ai_summary:
-        return "\n\n" + "<blockquote expandable>" + normalize_message(ai_summary) + "</blockquote>"
-    return ""
 
-def normalize_message(text: str) -> str:
-    return (text or "").replace("\\n", "\n")
+async def send_group(
+    client: TelegramClient, chat_target: int | str, edition: str, apks: list[Path]
+) -> None:
+    caption = build_caption(edition, apks)
+    for start in range(0, len(apks), 10):
+        batch = [str(p) for p in apks[start : start + 10]]
+        is_last_batch = start + 10 >= len(apks)
+        captions = (
+            [""] * (len(batch) - 1) + [caption] if is_last_batch else [""] * len(batch)
+        )
 
-def retry(func):
-    async def wrapper(*args, **kwargs):
-        for _ in range(3):
+        last_err: Exception | None = None
+        for attempt in range(1, 4):
             try:
-                return await func(*args, **kwargs)
-            except Exception as e:
-                print(e)
-    return wrapper
+                await client.send_file(
+                    chat_target,
+                    file=batch,
+                    caption=captions,
+                    force_document=True,
+                    parse_mode="html",
+                    link_preview=False,
+                )
+                last_err = None
+                break
+            except Exception as exc:
+                last_err = exc
+                print(
+                    f"[{edition}] Upload attempt {attempt}/3 failed: {type(exc).__name__}"
+                )
+                if attempt < 3:
+                    await asyncio.sleep(5 * attempt)
+        if last_err is not None:
+            raise last_err
 
-@retry
-async def send_to_channel(client: "Client", cid: str):
-    with contextlib.suppress(ValueError):
-        cid = int(cid)
-    await client.send_media_group(
-        cid,
-        media = get_document(),
-    )
 
-@retry
-async def send_metadata(client: "Client", cid: str):
-    with contextlib.suppress(ValueError):
-        cid = int(cid)
-    await client.send_message(
-        chat_id = cid,
-        text = get_metadata(),
-    )
+async def upload() -> None:
+    api_id_raw = (os.environ.get("TG_API_ID") or "").strip()
+    api_hash = (os.environ.get("TG_API_HASH") or "").strip()
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    chat_id_raw = (os.environ.get("TG_CHAT_ID") or "").strip()
+    artifacts_dir = Path(os.environ.get("ARTIFACTS_DIR") or "artifacts")
 
-def get_client(bot_token: str):
-    return Client(
-        "helper_bot",
-        api_id=api_id,
-        api_hash=api_hash,
-        bot_token=bot_token,
-    )
+    missing = [
+        name
+        for name, val in (
+            ("TG_API_ID", api_id_raw),
+            ("TG_API_HASH", api_hash),
+            ("TG_BOT_TOKEN", bot_token),
+            ("TG_CHAT_ID", chat_id_raw),
+        )
+        if not val
+    ]
+    if missing:
+        raise RuntimeError(f"Missing required Telegram secret(s): {', '.join(missing)}")
 
-async def main():
-    bot_token = argv[1]
-    chat_id = argv[2]
-    client = get_client(bot_token)
-    await client.start()
-    await send_to_channel(client, chat_id)
-    if metadata_chat_id:
-        await send_metadata(client, metadata_chat_id)
-    await client.log_out()
+    groups = collect_apk_groups(artifacts_dir)
+    if not groups:
+        raise RuntimeError(f"No APK files found under {artifacts_dir}")
+
+    for edition, apks in groups:
+        print(f"Group [{edition}] ({len(apks)} APK(s)):")
+        for apk in apks:
+            size_mb = apk.stat().st_size / (1024 * 1024)
+            print(f"  - {apk.name} ({size_mb:.1f} MB)")
+
+    chat_target = parse_chat_id(chat_id_raw)
+    client = TelegramClient("ci_bot", int(api_id_raw), api_hash)
+
+    await client.start(bot_token=bot_token)
+    try:
+        for edition, apks in groups:
+            await send_group(client, chat_target, edition, apks)
+            print(f"Group [{edition}] uploaded successfully.")
+        print("Telegram upload completed successfully.")
+    finally:
+        await client.disconnect()
+
 
 if __name__ == "__main__":
-    from asyncio import run
-    run(main())
+    try:
+        asyncio.run(upload())
+    except Exception as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)

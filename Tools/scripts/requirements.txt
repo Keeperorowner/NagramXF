@@ -1,2 +1,2 @@
-git+https://github.com/risin42/pyrogram
-PyroTgCrypto==1.2.7
+telethon>=1.36.0,<2.0.0
+cryptg>=0.4.0
