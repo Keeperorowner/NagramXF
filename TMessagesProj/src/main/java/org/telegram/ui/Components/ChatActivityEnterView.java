@@ -304,7 +304,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             return;
         }
         int restoreCount = canvas.save();
-        canvas.translate(getX() + textFieldContainer.getX() + messageEditTextContainer.getX() + recordedAudioPanel.getX(), getY() + textFieldContainer.getY() + messageEditTextContainer.getY() + recordedAudioPanel.getY());
+        float offsetX = recordedAudioPanel.getParent() == messageEditTextContainer ? messageEditTextContainer.getX() : 0;
+        float offsetY = recordedAudioPanel.getParent() == messageEditTextContainer ? messageEditTextContainer.getY() : 0;
+        canvas.translate(getX() + textFieldContainer.getX() + offsetX + recordedAudioPanel.getX(), getY() + textFieldContainer.getY() + offsetY + recordedAudioPanel.getY());
         if (getAlpha() != 1f) {
             canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), (int) (255 * getAlpha()), Canvas.ALL_SAVE_FLAG);
         }
@@ -4110,6 +4112,14 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
                 return super.dispatchTouchEvent(ev);
             }
+
+            @Override
+            protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                if (shouldDrawRecordedAudioPanelInParent && child == recordedAudioPanel) {
+                    return true;
+                }
+                return super.drawChild(canvas, child, drawingTime);
+            }
         };
         textFieldContainer.setClipChildren(false);
         textFieldContainer.setClipToPadding(false);
@@ -5086,10 +5096,10 @@ public class ChatActivityEnterView extends FrameLayout implements
 //        });
 
         micOutline = getResources().getDrawable(R.drawable.input_mic).mutate();
-        ThemeBind.drawableColorFilter(this, micOutline, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+        ThemeBind.drawableColorFilter(this, micOutline, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
 
         cameraOutline = getResources().getDrawable(R.drawable.input_video).mutate();
-        ThemeBind.drawableColorFilter(this, cameraOutline, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+        ThemeBind.drawableColorFilter(this, cameraOutline, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
 
         audioVideoSendButton = new ChatActivityEnterViewAnimatedIconView(context, isIOSInputStyle() ? 32 : 24) {
             private final Rect tmpRectF = new Rect();
@@ -5098,7 +5108,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (dictHold()) {
                     if (dictHoldIcon == null) {
                         dictHoldIcon = getResources().getDrawable(R.drawable.input_dictation).mutate();
-                        dictHoldIcon.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+                        int dictColor = isIOSInputStyle()
+                                ? getThemedColor(Theme.key_actionBarActionModeDefaultIcon)
+                                : Color.WHITE;
+                        dictHoldIcon.setColorFilter(new PorterDuffColorFilter(dictColor, PorterDuff.Mode.SRC_IN));
                     }
                     final int cx = getMeasuredWidth() / 2, cy = getMeasuredHeight() / 2, h = dp(12);
                     dictHoldIcon.setBounds(cx - h, cy - h, cx + h, cy + h);
@@ -5728,6 +5741,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             public void setVisibility(int visibility) {
                 super.setVisibility(visibility);
                 updateSendAsButton();
+                updateSideBubbles();
             }
         };
         recordedAudioPanel.setVisibility(audioToSend == null ? GONE : VISIBLE);
@@ -5735,10 +5749,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         recordedAudioPanel.setFocusableInTouchMode(true);
         recordedAudioPanel.setClickable(true);
         if (isIOSInputStyle()) {
-            final int containerLeftMargin = ((FrameLayout.LayoutParams) messageEditTextContainer.getLayoutParams()).leftMargin;
-            final FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DEFAULT_HEIGHT, Gravity.BOTTOM);
-            lp.leftMargin = -containerLeftMargin;
-            messageEditTextContainer.addView(recordedAudioPanel, lp);
+            textFieldContainer.addView(recordedAudioPanel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DEFAULT_HEIGHT, Gravity.BOTTOM, 0, 0, 48, 0));
         } else {
             messageEditTextContainer.addView(recordedAudioPanel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DEFAULT_HEIGHT, Gravity.BOTTOM));
         }
@@ -12790,6 +12801,12 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
         if (recordedAudioPanel != null) {
             recordedAudioPanel.setVisibility(GONE);
         }
+        if (isIOSInputStyle() && attachButton != null) {
+            attachButton.setAlpha(attachButtonAlpha = 1.0f);
+            attachButton.setScaleX(1.0f);
+            attachButton.setScaleY(1.0f);
+        }
+        updateSideBubbles();
         isRecordingStateChanged();
     }
 
@@ -14394,12 +14411,14 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 ArrayList<Animator> animators = new ArrayList<>();
 
                 float alpha = 1.0f;
-                TLRPC.Chat chat = parentFragment == null ? null : parentFragment.getCurrentChat();
-                TLRPC.UserFull userFull = parentFragment == null ? userInfo : parentFragment.getCurrentUserInfo();
-                if (chat != null) {
-                    alpha = (ChatObject.canSendVoice(chat) || ChatObject.canSendRoundVideo(chat)) || dictHoldMode ? 1.0f : 0.5f;
-                } else if (userFull != null) {
-                    alpha = userFull.voice_messages_forbidden && !dictHoldMode ? 0.5f : 1.0f;
+                if (!audioVideoButtonContainerForbidden) {
+                    TLRPC.Chat chat = parentFragment == null ? null : parentFragment.getCurrentChat();
+                    TLRPC.UserFull userFull = parentFragment == null ? userInfo : parentFragment.getCurrentUserInfo();
+                    if (chat != null) {
+                        alpha = (ChatObject.canSendVoice(chat) || ChatObject.canSendRoundVideo(chat)) || dictHoldMode ? 1.0f : 0.5f;
+                    } else if (userFull != null) {
+                        alpha = userFull.voice_messages_forbidden && !dictHoldMode ? 0.5f : 1.0f;
+                    }
                 }
 
                 animators.add(ObjectAnimator.ofFloat(audioVideoSendButton, View.SCALE_X, 1f));
@@ -14583,7 +14602,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
         }
         if (recordedAudioPanel != null) {
             FrameLayout.LayoutParams layoutParams2 = (FrameLayout.LayoutParams) recordedAudioPanel.getLayoutParams();
-            layoutParams2.rightMargin = editingMessageObject == null ? Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT)) : 0;
+            int baseRight = isIOSInputStyle() ? dp(48) : 0;
+            layoutParams2.rightMargin = baseRight + (editingMessageObject == null ? Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT)) : 0);
             recordedAudioPanel.setLayoutParams(layoutParams2);
         }
         updateSideBubbles();
@@ -15023,7 +15043,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                     oldLayoutParams = recordedAudioPanel.getLayoutParams();
                     parent.removeView(recordedAudioPanel);
 
-                    FrameLayout.LayoutParams newLayoutParams = new FrameLayout.LayoutParams(parent.getMeasuredWidth() - (editingMessageObject == null ? Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT)) : 0), dp(DEFAULT_HEIGHT));
+                    int panelWidth = parent.getMeasuredWidth() - (isIOSInputStyle() ? dp(48) : 0) - (editingMessageObject == null ? Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT)) : 0);
+                    FrameLayout.LayoutParams newLayoutParams = new FrameLayout.LayoutParams(Math.max(0, panelWidth), dp(DEFAULT_HEIGHT));
                     newLayoutParams.gravity = Gravity.BOTTOM;
                     newLayoutParams.leftMargin = dp(7);
                     newLayoutParams.rightMargin = dp(7);
@@ -15982,7 +16003,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             }
             if (recordedAudioPanel != null) {
                 FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) recordedAudioPanel.getLayoutParams();
-                layoutParams.rightMargin = 0;
+                layoutParams.rightMargin = isIOSInputStyle() ? dp(48) : 0;
                 recordedAudioPanel.setLayoutParams(layoutParams);
             }
             getSendButtonInternal().setVisibility(GONE);
@@ -16449,6 +16470,12 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 ? getThemedColor(Theme.key_actionBarActionModeDefaultIcon)
                 : Color.WHITE;
         audioVideoSendButton.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        if (dictHoldIcon != null) {
+            int dictColor = isIOSInputStyle()
+                    ? getThemedColor(Theme.key_actionBarActionModeDefaultIcon)
+                    : Color.WHITE;
+            dictHoldIcon.setColorFilter(new PorterDuffColorFilter(dictColor, PorterDuff.Mode.SRC_IN));
+        }
         audioVideoSendButton.invalidateStateCache();
         audioVideoSendButton.invalidate();
         audioVideoButtonContainer.setBackground(isMenuState
@@ -21551,15 +21578,31 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             return;
         }
         final boolean recordedPanelShown = recordedAudioPanel != null && recordedAudioPanel.getVisibility() == VISIBLE && !recordingAudioVideo;
-        if (attachButton != null && isIOSInputStyle() && recordedPanelShown) {
-            attachButton.setAlpha(0.0f);
-        }
         if (!isIOSInputStyle()) {
             return;
         }
         if (recordedPanelShown) {
+            if (attachBubble != null) {
+                attachBubble.setVisibility(INVISIBLE);
+            }
+            if (attachButton != null) {
+                attachButton.setAlpha(0.0f);
+                attachButton.setClickable(false);
+            }
             updateBubbleOffsetsAndPositions(parentFragment.chatInputViewsContainer, 0f);
         } else if (!recordingAudioVideo) {
+            if (attachBubble != null && attachBubble.getVisibility() != VISIBLE) {
+                attachBubble.setVisibility(VISIBLE);
+            }
+            if (attachButton != null) {
+                attachButton.setClickable(true);
+                if (attachButton.getAlpha() < 1.0f && clipHoldUntil <= SystemClock.uptimeMillis()
+                        && attachButtonAnimator == null) {
+                    attachButton.setAlpha(attachButtonAlpha = 1.0f);
+                    attachButton.setScaleX(1.0f);
+                    attachButton.setScaleY(1.0f);
+                }
+            }
             if (bubblesProgress <= 0f) {
                 parentFragment.chatInputViewsContainer.setSideBubblesAlpha(0);
                 return;
