@@ -11,6 +11,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.Canvas;
+import android.graphics.Outline;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.os.Build;
@@ -25,6 +26,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -51,7 +53,6 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.HeaderCell;
-import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
@@ -92,6 +93,7 @@ public class PinnedReactionsActivity extends BaseFragment {
     private ImageView backButton;
     private FrameLayout actionBarContainer;
     private FilledTabsView tabsView;
+    private int bottomInset;
 
     public static String getRowDescription() {
         int count = PinnedElementsHelper.getFavoriteReactionsCount();
@@ -105,6 +107,7 @@ public class PinnedReactionsActivity extends BaseFragment {
 
     @Override
     public View createView(Context context) {
+        setHasOwnBackground(true);
 
         chatsPage = new Page(context, PAGE_CHATS, this);
         channelsPage = new Page(context, PAGE_CHANNELS, this);
@@ -112,8 +115,10 @@ public class PinnedReactionsActivity extends BaseFragment {
         actionBar.setCastShadows(false);
         actionBar.setVisibility(View.GONE);
         actionBar.setAllowOverlayTitle(false);
+        actionBar.setAddToContainer(false);
 
         FrameLayout frameLayout = getFrameLayout(context);
+        frameLayout.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
 
         Utilities.Callback2<Boolean, Integer> onScrollEndCallback = (Boolean isShowing, Integer page) -> {
             ReactionsContainerLayout preview = null;
@@ -186,7 +191,7 @@ public class PinnedReactionsActivity extends BaseFragment {
         frameLayout.addView(viewPager, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
         actionBarContainer = new FrameLayout(context);
-        actionBarContainer.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
+        actionBarContainer.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         frameLayout.addView(actionBarContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL));
 
         tabsView = new FilledTabsView(context);
@@ -201,14 +206,19 @@ public class PinnedReactionsActivity extends BaseFragment {
                 onScrollEndCallback.run(false, tab == PAGE_CHANNELS ? PAGE_CHATS : PAGE_CHANNELS);
             }, 100);
         });
-        tabsView.setBackgroundColor(AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_actionBarDefault, getResourceProvider())) > .721f ? Theme.getColor(Theme.key_actionBarDefaultIcon, getResourceProvider()) : Theme.adaptHSV(Theme.getColor(Theme.key_actionBarDefault, getResourceProvider()), +.08f, -.08f));
+        tabsView.setColors(
+                getThemedColor(Theme.key_windowBackgroundWhite),
+                getThemedColor(Theme.key_windowBackgroundGray),
+                getThemedColor(Theme.key_windowBackgroundWhiteGrayText2),
+                getThemedColor(Theme.key_windowBackgroundWhiteBlackText)
+        );
         actionBarContainer.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.CENTER));
 
         backButton = new ImageView(context);
         backButton.setScaleType(ImageView.ScaleType.CENTER);
-        backButton.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_actionBarWhiteSelector), Theme.RIPPLE_MASK_CIRCLE_20DP));
+        backButton.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP));
         backButton.setImageResource(R.drawable.ic_ab_back);
-        backButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_actionBarDefaultIcon), PorterDuff.Mode.SRC_IN));
+        backButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), PorterDuff.Mode.SRC_IN));
         backButton.setOnClickListener(v -> {
             if (onBackPressed(true)) {
                 finishFragment();
@@ -224,19 +234,26 @@ public class PinnedReactionsActivity extends BaseFragment {
 
     @NonNull
     private FrameLayout getFrameLayout(Context context) {
-        FrameLayout frameLayout = new FrameLayout(context) {
+        return new FrameLayout(context) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 if (actionBarContainer != null) {
+                    actionBarContainer.setPadding(0, AndroidUtilities.statusBarHeight, 0, 0);
                     actionBarContainer.getLayoutParams().height = ActionBar.getCurrentActionBarHeight() + AndroidUtilities.statusBarHeight;
-                    ((MarginLayoutParams) backButton.getLayoutParams()).topMargin = AndroidUtilities.statusBarHeight / 2;
-                    ((MarginLayoutParams) tabsView.getLayoutParams()).topMargin = AndroidUtilities.statusBarHeight / 2;
                 }
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             }
         };
-        frameLayout.setFitsSystemWindows(true);
-        return frameLayout;
+    }
+
+    private static void applyCardOutline(View view) {
+        view.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline outline) {
+                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(16));
+            }
+        });
+        view.setClipToOutline(true);
     }
 
     public boolean hasUnsavedChanged() {
@@ -330,6 +347,27 @@ public class PinnedReactionsActivity extends BaseFragment {
         Bulletin.removeDelegate(this);
     }
 
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        bottomInset = bottom;
+        if (chatsPage != null) {
+            chatsPage.applyInsets(bottom);
+        }
+        if (channelsPage != null) {
+            channelsPage.applyInsets(bottom);
+        }
+    }
+
+    @Override
+    public boolean isLightStatusBar() {
+        return AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_windowBackgroundGray)) > 0.721f;
+    }
+
     public void updateLightStatusBar() {
         if (getParentActivity() == null) return;
         AndroidUtilities.setLightStatusBar(getParentActivity().getWindow(), isLightStatusBar());
@@ -391,6 +429,7 @@ public class PinnedReactionsActivity extends BaseFragment {
 
             scrollView = new ScrollView(context);
             scrollView.setFillViewport(true);
+            scrollView.setClipToPadding(false);
 
             LinearLayout contentLayout = new LinearLayout(context);
             contentLayout.setOrientation(LinearLayout.VERTICAL);
@@ -404,9 +443,10 @@ public class PinnedReactionsActivity extends BaseFragment {
             enableReactionsCell.setTextAndCheck(getString(type == PAGE_CHATS ? R.string.PinnedReactions_Status_Chats : R.string.PinnedReactions_Status_Channels), false, false);
             enableReactionsCell.setColors(Theme.key_windowBackgroundCheckText, Theme.key_switchTrackBlue, Theme.key_switchTrackBlueChecked, Theme.key_switchTrackBlueThumb, Theme.key_switchTrackBlueThumbChecked);
             enableReactionsCell.setOnClickListener(v -> setCheckedEnableReactionCell(!enableReactionsCell.isChecked(), true, false));
-            contentLayout.addView(enableReactionsCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            applyCardOutline(enableReactionsCell);
+            contentLayout.addView(enableReactionsCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 8, 12, 0));
 
-            TextInfoPrivacyCell infoCell = new TextInfoPrivacyCell(context);
+            TextInfoPrivacyCell infoCell = new TextInfoPrivacyCell(context, 12, getResourceProvider());
             infoCell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4));
             infoCell.setTopPadding(12);
             infoCell.setBottomPadding(16);
@@ -414,11 +454,8 @@ public class PinnedReactionsActivity extends BaseFragment {
             contentLayout.addView(infoCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             reactionsPreview = new ReactionsContainerPreviewCell(context, getParentLayout(), null);
-            contentLayout.addView(reactionsPreview, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, dp(45)));
-
-            ShadowSectionCell shadowSectionCell = new ShadowSectionCell(context);
-            shadowSectionCell.setBackground(Theme.getThemedDrawable(context, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
-            contentLayout.addView(shadowSectionCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            applyCardOutline(reactionsPreview);
+            contentLayout.addView(reactionsPreview, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 112, 12, 0, 12, 12));
 
             HeaderCell headerCell = new HeaderCell(context);
             headerCell.setText(getString(R.string.PinnedReactions));
@@ -428,8 +465,10 @@ public class PinnedReactionsActivity extends BaseFragment {
 
             switchLayout = new LinearLayout(context);
             switchLayout.setOrientation(LinearLayout.VERTICAL);
+            switchLayout.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+            applyCardOutline(switchLayout);
 
-            contentLayout.addView(switchLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            contentLayout.addView(switchLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 0, 12, 16));
             switchLayout.addView(headerCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             editText = new CustomReactionEditText(context, getResourceProvider(), 150, true) {
@@ -454,7 +493,7 @@ public class PinnedReactionsActivity extends BaseFragment {
 
             switchLayout.addView(editText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-            actionButton = new ButtonWithCounterView(context, getResourceProvider());
+            actionButton = new ButtonWithCounterView(context, getResourceProvider()).setRound();
             actionButton.setText(new SpannableStringBuilder(getString(R.string.PinnedReactions_Apply)), false);
             actionButton.setOnClickListener(v -> buttonClick());
             addView(scrollView);
@@ -1007,18 +1046,22 @@ public class PinnedReactionsActivity extends BaseFragment {
             scrollView.setLayoutParams(marginLayoutParams);
         }
 
-        @Override
-        protected void dispatchDraw(@NonNull Canvas canvas) {
-            super.dispatchDraw(canvas);
-            if (getParentLayout() != null) {
-                getParentLayout().drawHeaderShadow(canvas, actionBarHeight);
-            }
+        public void applyInsets(int bottom) {
+            int inset = Math.max(bottom, AndroidUtilities.navigationBarHeight);
+            scrollView.setPadding(0, 0, 0, inset + dp(74));
+            ((MarginLayoutParams) actionButton.getLayoutParams()).bottomMargin = dp(13) + inset;
+            bottomDialogLayout.setPadding(0, 0, 0, inset);
+            requestLayout();
         }
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             actionBarHeight = ActionBar.getCurrentActionBarHeight() + AndroidUtilities.statusBarHeight;
+            int inset = Math.max(bottomInset, AndroidUtilities.navigationBarHeight);
             ((MarginLayoutParams) scrollView.getLayoutParams()).topMargin = actionBarHeight;
+            scrollView.setPadding(0, 0, 0, inset + dp(74));
+            ((MarginLayoutParams) actionButton.getLayoutParams()).bottomMargin = dp(13) + inset;
+            bottomDialogLayout.setPadding(0, 0, 0, inset);
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 
