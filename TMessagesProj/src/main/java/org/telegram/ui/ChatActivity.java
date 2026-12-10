@@ -23136,7 +23136,8 @@ public class ChatActivity extends BaseFragment implements
                 if (messageObject != null) {
                     ChatMessageCell cell = (ChatMessageCell) view;
                     MessageObject message = cell.getMessageObject();
-                    if (message != null && message.getId() == messageObject.getId()) {
+                    if (message != null && message.getId() == messageObject.getId()
+                            && (!isFeedSearch() || message.getDialogId() == messageObject.getDialogId())) {
                         if (message.pollMediaMapping != null && index >= 0 && index < message.pollMediaMapping.size()) {
                             imageReceiver = cell.getPhotoImage(message.pollMediaMapping.get(index));
                         } else {
@@ -41701,16 +41702,24 @@ public class ChatActivity extends BaseFragment implements
             MediaController.getInstance().cleanupPlayer(true, true, false, playingObject.equals(message));
         }
         boolean opened;
-        if (chatMode == MODE_SCHEDULED && (message.isVideo() || message.type == MessageObject.TYPE_PHOTO)) {
+        if ((chatMode == MODE_SCHEDULED || isFeedSearch()) && (message.isVideo() || message.type == MessageObject.TYPE_PHOTO)) {
             PhotoViewer.getInstance().setParentChatActivity(ChatActivity.this);
             ArrayList<MessageObject> arrayList = new ArrayList<>();
             for (int a = 0, N = messages.size(); a < N; a++) {
                 MessageObject m = messages.get(a);
-                if (m.isVideo() || m.type == MessageObject.TYPE_PHOTO) {
+                if (m != null && (m.isVideo() || m.type == MessageObject.TYPE_PHOTO)) {
                     arrayList.add(0, m);
                 }
             }
-            opened = PhotoViewer.getInstance().openPhoto(arrayList, arrayList.indexOf(message), dialog_id, 0, getTopicId(),photoViewerProvider);
+            int index = arrayList.indexOf(message);
+            if (index < 0) {
+                arrayList.clear();
+                arrayList.add(message);
+                index = 0;
+            }
+            if (!(opened = PhotoViewer.getInstance().openPhoto(arrayList, index, isFeedSearch() ? 0 : dialog_id, 0, isFeedSearch() ? 0 : getTopicId(), photoViewerProvider)) && startStream) {
+                getFileLoader().cancelLoadFile(message.getDocument());
+            }
         } else {
             boolean hasMediaHistory = message.type != 0;
             boolean discussion = isReplyChatComment();
