@@ -21,6 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -46,6 +47,7 @@ import org.telegram.ui.Cells.TextCheckCell2;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.AnimatedTextView;
+import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
@@ -1077,6 +1079,36 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
         }
     }
 
+    private CharSequence buildSwipeActionsValue() {
+        List<SwipeAction> enabled = SwipeAction.enabled();
+        if (enabled.isEmpty()) {
+            return getString(R.string.Disable);
+        }
+        Context context = getContext();
+        if (context == null) {
+            return String.valueOf(enabled.size());
+        }
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        int maxIcons = Math.min(enabled.size(), 5);
+        for (int i = 0; i < maxIcons; i++) {
+            if (i > 0) {
+                sb.append(' ');
+            }
+            Drawable drawable = ContextCompat.getDrawable(context, enabled.get(i).iconRes);
+            if (drawable != null) {
+                int start = sb.length();
+                sb.append('*');
+                ColoredImageSpan span = new ColoredImageSpan(drawable.mutate());
+                span.setSize(AndroidUtilities.dp(18));
+                sb.setSpan(span, start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        if (enabled.size() > maxIcons) {
+            sb.append(" +").append(String.valueOf(enabled.size() - maxIcons));
+        }
+        return sb;
+    }
+
     //impl ListAdapter
     private class ListAdapter extends BaseListAdapter {
 
@@ -1094,16 +1126,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
                 } else if (position == cellGroup.rows.indexOf(doubleTapActionOutRow)) {
                     textCell.setTextAndValue(getString(R.string.DoubleTapOutgoing), DoubleTap.doubleTapActionMap.get(NaConfig.INSTANCE.getDoubleTapActionOut().Int()), true);
                 } else if (position == cellGroup.rows.indexOf(swipeActionsRow)) {
-                    java.util.List<SwipeAction> enabled = SwipeAction.enabled();
-                    String value;
-                    if (enabled.isEmpty()) {
-                        value = getString(R.string.Disable);
-                    } else if (enabled.size() == 1) {
-                        value = getString(enabled.get(0).titleRes);
-                    } else {
-                        value = String.valueOf(enabled.size());
-                    }
-                    textCell.setTextAndValue(getString(R.string.SwipeActions), value, cellGroup.needSetDivider(swipeActionsRow));
+                    textCell.setTextAndValue(getString(R.string.SwipeActions), buildSwipeActionsValue(), cellGroup.needSetDivider(swipeActionsRow));
                 } else if (position == cellGroup.rows.indexOf(transcribeProviderCfCredentialsRow)) {
                     textCell.setTextAndValue(getString(R.string.CloudflareCredentials), "", true);
                 } else if (position == cellGroup.rows.indexOf(transcribeProviderGeminiApiKeyRow)) {

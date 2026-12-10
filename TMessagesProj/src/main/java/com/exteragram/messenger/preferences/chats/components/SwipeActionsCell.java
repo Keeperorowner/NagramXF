@@ -66,7 +66,7 @@ public class SwipeActionsCell extends LinearLayout {
         setWillNotDraw(false);
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(0, AndroidUtilities.dp(24), 0, AndroidUtilities.dp(24));
+        setPadding(0, AndroidUtilities.dp(20), 0, AndroidUtilities.dp(20));
 
         monetBackgroundDrawable = new ColorDrawable(Theme.getColor(Theme.key_windowBackgroundGray));
         shadowDrawable = Theme.getThemedDrawable(context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
@@ -258,10 +258,18 @@ public class SwipeActionsCell extends LinearLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int width = MeasureSpec.getSize(widthMeasureSpec);
         super.onMeasure(
-                MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(170), MeasureSpec.EXACTLY)
+                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         );
+        int desiredHeight = Math.max(getMeasuredHeight(), AndroidUtilities.dp(186));
+        if (desiredHeight != getMeasuredHeight()) {
+            super.onMeasure(
+                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(desiredHeight, MeasureSpec.EXACTLY)
+            );
+        }
     }
 
     @Override
