@@ -11645,6 +11645,19 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
         final int index = layout.addViewToSwipeBack(wrapper.swipeBack);
+        // The menu's window is measured by the page it shows: with the panel's page in the measurement the
+        // popup shrinks back to the chat menu only after the page has closed, and jumps at the animation's end.
+        final int menuWidth = layout.getWidth();
+        final int menuHeight = layout.getHeight();
+        wrapper.swipeBack.measure(
+                View.MeasureSpec.makeMeasureSpec(menuWidth > 0 ? menuWidth : AndroidUtilities.displaySize.x, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        if (menuWidth > 0) {
+            layout.setMinimumWidth(Math.max(menuWidth, wrapper.swipeBack.getMeasuredWidth()));
+        }
+        if (menuHeight > 0) {
+            layout.setMinimumHeight(Math.max(menuHeight, wrapper.swipeBack.getMeasuredHeight()));
+        }
         parent.dontDismiss();
         swipeBack.openForeground(index);
     }
