@@ -14119,7 +14119,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                             .scaleX(fadeAttach ? 0.5f : 1.0f)
                             .scaleY(fadeAttach ? 0.5f : 1.0f)
                             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-                            .setDuration(320);
+                            .setDuration(320)
+                            .withEndAction(() -> attachButtonAnimator = null);
                         attachButtonAnimator.start();
                     }
                 }
@@ -21597,7 +21598,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             if (attachButton != null) {
                 attachButton.setClickable(true);
                 if (attachButton.getAlpha() < 1.0f && clipHoldUntil <= SystemClock.uptimeMillis()
-                        && attachButtonAnimator == null) {
+                        && attachButtonAnimator == null && attachButton.isEnabled()) {
                     attachButton.setAlpha(attachButtonAlpha = 1.0f);
                     attachButton.setScaleX(1.0f);
                     attachButton.setScaleY(1.0f);
@@ -21650,7 +21651,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             attachButtonAnimator = null;
         }
         attachButton.setEnabled(!disabled);
-        attachButtonAnimator = attachButton.animate().alpha(attachButtonAlpha = alpha).setDuration(250);
+        attachButtonAnimator = attachButton.animate().alpha(attachButtonAlpha = alpha).setDuration(250)
+            .withEndAction(() -> attachButtonAnimator = null);
         attachButtonAnimator.start();
     }
 
@@ -22532,7 +22534,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             .scaleX(inInput ? 1.0f : 0.5f)
             .scaleY(inInput ? 1.0f : 0.5f)
             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-            .setDuration(320);
+            .setDuration(320)
+            .withEndAction(() -> attachButtonAnimator = null);
         attachButtonAnimator.start();
     }
 
