@@ -41,6 +41,7 @@ public class SwipeActionsHelper {
     private float anchorY;
     private boolean scrubActive;
     private boolean activated;
+    private int direction;
 
     private final SpringAnimation indexSpring;
     private final SpringAnimation stepSpring;
@@ -85,6 +86,7 @@ public class SwipeActionsHelper {
         animatedStep = 0f;
         scrubActive = false;
         activated = false;
+        direction = 0;
         indexSpring.cancel();
         stepSpring.cancel();
     }
@@ -137,10 +139,8 @@ public class SwipeActionsHelper {
         }
 
         if (scrubActive && actions.size() > 1) {
-            float dy = touchY - anchorY;
-            if (NaConfig.INSTANCE.getSwipeActionsReversed().Bool()) {
-                dy = -dy;
-            }
+            int dir = direction != 0 ? direction : 1;
+            float dy = (touchY - anchorY) * dir * (NaConfig.INSTANCE.getSwipeActionsReversed().Bool() ? -1 : 1);
             float stepPx = AndroidUtilities.dp(STEP_DISTANCE_DP);
             int steps = (int) (dy / stepPx);
             if (steps != 0) {
@@ -174,6 +174,12 @@ public class SwipeActionsHelper {
         }
     }
 
+    private int chooseDirection(float centerY) {
+        float needed = AndroidUtilities.dp(44f) + Math.max(0, actions.size() - 2) * AndroidUtilities.dp(38f);
+        float below = parent.getHeight() - centerY;
+        return (below >= needed || below >= centerY) ? 1 : -1;
+    }
+
     private void animateStepTo(float target) {
         if (detached) {
             animatedStep = target;
@@ -205,10 +211,13 @@ public class SwipeActionsHelper {
             );
         }
 
+        if (direction == 0) {
+            direction = chooseDirection(centerY);
+        }
+
         int count = actions.size();
         float spread = actions.size() > 1 ? animatedStep : 0f;
         float spacing = AndroidUtilities.dp(38) * spread;
-        boolean reversed = NaConfig.INSTANCE.getSwipeActionsReversed().Bool();
 
         for (int i = 0; i < count; i++) {
             float delta = i - animatedIndex;
@@ -218,7 +227,7 @@ public class SwipeActionsHelper {
             if (spread <= 0.01f && i != selectedIndex) {
                 continue;
             }
-            float yOffset = (reversed ? -delta : delta) * spacing;
+            float yOffset = delta * spacing * direction;
             float dist = Math.abs(delta);
             float scale = progress * (1f - Math.min(1f, dist) * 0.25f);
             float alpha = progress * (i == selectedIndex ? 1f : Math.max(0f, (1f - dist * 0.45f) * spread));
