@@ -13361,7 +13361,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     void markNotificationAsRead(long dialogId, long topicId, int maxId) {
         markDialogAsRead(dialogId, maxId, maxId, 0, false, topicId, 0, true, 0);
-        if (topicId != 0 && maxId > 0 && DialogObject.isChatDialog(dialogId)) {
+        if (topicId != 0 && maxId > 0 && (DialogObject.isChatDialog(dialogId) || isForum(dialogId))) {
             getMessagesStorage().updateRepliesMaxReadId(-dialogId, topicId, maxId, -1, true);
         }
     }
