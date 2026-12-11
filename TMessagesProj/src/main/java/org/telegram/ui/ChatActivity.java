@@ -10398,8 +10398,10 @@ public class ChatActivity extends BaseFragment implements
     private boolean hideFilteredMessages = true;
 
     private ActionBarMenuSubItem showFilteredMenuItem;
+    private ActionBarMenuSubItem sidebarFilteredMessagesItem;
     private boolean showFilteredMenuItemRevealed = false;
     private AyuGramMenuPopupWrapper ayuGramMenuPopupWrapper;
+    private ActionBarMenuItem.Item ayuGramMenuItem;
 
     private void revealShowFilteredMenuItem() {
         if (showFilteredMenuItemRevealed) {
@@ -10414,20 +10416,14 @@ public class ChatActivity extends BaseFragment implements
             if (item.getVisibility() != View.VISIBLE) {
                 item.setVisibility(View.VISIBLE);
             }
+            if (sidebarFilteredMessagesItem != null && sidebarFilteredMessagesItem.getVisibility() != View.VISIBLE) {
+                sidebarFilteredMessagesItem.setVisibility(View.VISIBLE);
+            }
         });
     }
 
     private void createAyuGramMenuItem() {
         if (headerItem == null || getParentActivity() == null) {
-            return;
-        }
-
-        boolean showGhostMode = !ChatObject.isChannelAndNotMegaGroup(currentChat);
-        boolean showSaveDeleted = NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool();
-        boolean showRegexFilters = NaConfig.INSTANCE.getRegexFiltersEnabled().Bool();
-        boolean showViewDeleted = showSaveDeleted && NaConfig.INSTANCE.getChatMenuItemViewDeleted().Bool();
-        boolean showClearDeleted = showSaveDeleted && NaConfig.INSTANCE.getChatMenuItemClearDeleted().Bool();
-        if (!showGhostMode && !showSaveDeleted && !showRegexFilters && !showViewDeleted && !showClearDeleted) {
             return;
         }
 
@@ -10439,37 +10435,76 @@ public class ChatActivity extends BaseFragment implements
 
         ActionBarPopupWindow.ActionBarPopupWindowLayout parentPopupLayout = headerItem.getPopupLayout();
         PopupSwipeBackLayout parentSwipeBack = parentPopupLayout != null ? parentPopupLayout.getSwipeBack() : null;
-        ayuGramMenuPopupWrapper = new AyuGramMenuPopupWrapper(this, parentSwipeBack, dialog_id, getResourceProvider(), dismissMenu, showGhostMode, showSaveDeleted, showRegexFilters, showViewDeleted, showClearDeleted);
+        ayuGramMenuPopupWrapper = createAyuGramPopupWrapper(parentSwipeBack, dismissMenu);
+        if (ayuGramMenuPopupWrapper == null) {
+            return;
+        }
 
         showFilteredMenuItem = ayuGramMenuPopupWrapper.showFilteredItem;
         showFilteredMenuItemRevealed = false;
         if (showFilteredMenuItem != null) {
-            showFilteredMenuItem.setTextAndIcon(getString(hideFilteredMessages ? R.string.ShowFilteredMessagesMenuText : R.string.HideFilteredMessagesMenuText), R.drawable.msg_clear_recent);
-            showFilteredMenuItem.setOnClickListener(v -> {
-                hideFilteredMessages = !hideFilteredMessages;
-                showFilteredMenuItem.setTextAndIcon(getString(hideFilteredMessages ? R.string.ShowFilteredMessagesMenuText : R.string.HideFilteredMessagesMenuText), R.drawable.msg_clear_recent);
-                if (messages != null) {
-                    for (int i = 0; i < messages.size(); i++) {
-                        MessageObject m = messages.get(i);
-                        if (m != null) {
-                            m.skipAyuFiltering = !hideFilteredMessages;
-                            m.forceUpdate = true;
-                            AyuFilter.refreshMaskStateForMessage(m);
-                            if (m.replyMessageObject != null) {
-                                m.replyMessageObject.skipAyuFiltering = !hideFilteredMessages;
-                                AyuFilter.refreshMaskStateForMessage(m.replyMessageObject);
-                            }
+            initFilteredMessagesItem(showFilteredMenuItem, dismissMenu);
+        }
+
+        ayuGramMenuItem = headerItem.lazilyAddSwipeBackItem(R.drawable.msg2_reactions2, null, getString(R.string.AyuGramMenu), ayuGramMenuPopupWrapper.swipeBack);
+    }
+
+    private CharSequence getFilteredMessagesText() {
+        return getString(hideFilteredMessages ? R.string.ShowFilteredMessagesMenuText : R.string.HideFilteredMessagesMenuText);
+    }
+
+    private void updateFilteredMessagesItems() {
+        final CharSequence text = getFilteredMessagesText();
+        if (showFilteredMenuItem != null) {
+            showFilteredMenuItem.setTextAndIcon(text, R.drawable.msg_clear_recent);
+        }
+        if (sidebarFilteredMessagesItem != null) {
+            sidebarFilteredMessagesItem.setTextAndIcon(text, R.drawable.msg_clear_recent);
+        }
+    }
+
+    /** The filtered-messages row is built hidden by the panel: both the chat's panel and the sidebar's set it up here. */
+    private void initFilteredMessagesItem(ActionBarMenuSubItem item, Runnable dismissMenu) {
+        item.setTextAndIcon(getFilteredMessagesText(), R.drawable.msg_clear_recent);
+        item.setOnClickListener(v -> {
+            hideFilteredMessages = !hideFilteredMessages;
+            updateFilteredMessagesItems();
+            if (messages != null) {
+                for (int i = 0; i < messages.size(); i++) {
+                    MessageObject m = messages.get(i);
+                    if (m != null) {
+                        m.skipAyuFiltering = !hideFilteredMessages;
+                        m.forceUpdate = true;
+                        AyuFilter.refreshMaskStateForMessage(m);
+                        if (m.replyMessageObject != null) {
+                            m.replyMessageObject.skipAyuFiltering = !hideFilteredMessages;
+                            AyuFilter.refreshMaskStateForMessage(m.replyMessageObject);
                         }
                     }
                 }
-                if (chatAdapter != null) {
-                    chatAdapter.notifyDataSetChanged(true);
-                }
-                dismissMenu.run();
-            });
-        }
+            }
+            if (chatAdapter != null) {
+                chatAdapter.notifyDataSetChanged(true);
+            }
+            dismissMenu.run();
+        });
+    }
 
-        headerItem.lazilyAddSwipeBackItem(R.drawable.msg2_reactions2, null, getString(R.string.AyuGramMenu), ayuGramMenuPopupWrapper.swipeBack);
+    /**
+     * The AyuGram panel for a given menu of the chat: the chat's own, or a copy of it in another menu
+     * (the sidebar's, where the swipe back page of the chat's menu is not shown).
+     */
+    @Nullable
+    private AyuGramMenuPopupWrapper createAyuGramPopupWrapper(PopupSwipeBackLayout popupSwipeBack, Runnable dismissMenu) {
+        boolean showGhostMode = !ChatObject.isChannelAndNotMegaGroup(currentChat);
+        boolean showSaveDeleted = NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool();
+        boolean showRegexFilters = NaConfig.INSTANCE.getRegexFiltersEnabled().Bool();
+        boolean showViewDeleted = showSaveDeleted && NaConfig.INSTANCE.getChatMenuItemViewDeleted().Bool();
+        boolean showClearDeleted = showSaveDeleted && NaConfig.INSTANCE.getChatMenuItemClearDeleted().Bool();
+        if (!showGhostMode && !showSaveDeleted && !showRegexFilters && !showViewDeleted && !showClearDeleted) {
+            return null;
+        }
+        return new AyuGramMenuPopupWrapper(this, popupSwipeBack, dialog_id, getResourceProvider(), dismissMenu, showGhostMode, showSaveDeleted, showRegexFilters, showViewDeleted, showClearDeleted);
     }
 
     private void checkInsets() {
@@ -11532,6 +11567,9 @@ public class ChatActivity extends BaseFragment implements
                     // the notifications menu, as in the chat's
                     o.add(subItem.getIconResId(), text, () -> openSidebarMuteMenu(o));
                 }
+            } else if (ayuGramMenuItem != null && subItem == ayuGramMenuItem.getView()) {
+                // the AyuGram panel is a swipe back page of the chat's menu: a copy of the item needs a page of its own
+                o.addIf(true, subItem.getIconResId(), iconDrawable, text, () -> openSidebarAyuGramMenu(o));
             } else if (subItem.getTag() instanceof Integer) {
                 final int id = (Integer) subItem.getTag();
                 o.addIf(true, subItem.getIconResId(), iconDrawable, text, () -> actionBar.getActionBarMenuOnItemClick().onItemClick(id));
@@ -11616,6 +11654,40 @@ public class ChatActivity extends BaseFragment implements
         final int index = layout.addViewToSwipeBack(wrapper.windowLayout);
         parent.dontDismiss();
         layout.getSwipeBack().openForeground(index);
+    }
+
+    /** The AyuGram panel for the chat menu copied into the sidebar, as a page of the copy's own. */
+    private void openSidebarAyuGramMenu(ItemOptions parent) {
+        final ActionBarPopupWindow.ActionBarPopupWindowLayout layout = (ActionBarPopupWindow.ActionBarPopupWindowLayout) parent.getLayout();
+        final PopupSwipeBackLayout swipeBack = layout.getSwipeBack();
+        if (swipeBack == null) {
+            return;
+        }
+        final AyuGramMenuPopupWrapper wrapper = createAyuGramPopupWrapper(swipeBack, parent::dismiss);
+        if (wrapper == null) {
+            return;
+        }
+        sidebarFilteredMessagesItem = wrapper.showFilteredItem;
+        if (sidebarFilteredMessagesItem != null) {
+            initFilteredMessagesItem(sidebarFilteredMessagesItem, parent::dismiss);
+            sidebarFilteredMessagesItem.setVisibility(showFilteredMenuItemRevealed ? View.VISIBLE : View.GONE);
+        }
+        final int index = layout.addViewToSwipeBack(wrapper.swipeBack);
+        // The menu's window is measured by the page it shows: with the panel's page in the measurement the
+        // popup shrinks back to the chat menu only after the page has closed, and jumps at the animation's end.
+        final int menuWidth = layout.getWidth();
+        final int menuHeight = layout.getHeight();
+        wrapper.swipeBack.measure(
+                View.MeasureSpec.makeMeasureSpec(menuWidth > 0 ? menuWidth : AndroidUtilities.displaySize.x, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        if (menuWidth > 0) {
+            layout.setMinimumWidth(Math.max(menuWidth, wrapper.swipeBack.getMeasuredWidth()));
+        }
+        if (menuHeight > 0) {
+            layout.setMinimumHeight(Math.max(menuHeight, wrapper.swipeBack.getMeasuredHeight()));
+        }
+        parent.dontDismiss();
+        swipeBack.openForeground(index);
     }
 
     private void openSidebarProfile() {
