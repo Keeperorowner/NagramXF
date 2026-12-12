@@ -293,7 +293,7 @@
     <string name="AIChatSearchProviderFailed">Поиск не удался. Проверьте API-ключ, квоту и соединение.</string>
     <string name="AIChatGenerateFromMessage">Сгенерировать из сообщения</string>
     <string name="AIChatSelected">Выбрано</string>
-    <string name="ClearConversationHistoryInfo">Очистить историю переписки с ИИ?</string>
+    <string name="ClearConversationHistoryInfo">Очистить историю диалога с ИИ?</string>
     <string name="AIChatHistoryCleared">История очищена</string>
 
     <!-- AI Error messages -->
@@ -302,18 +302,18 @@
     <string name="AIError400">Неверный запрос</string>
     <string name="AIError400Info">Запрос сформирован неверно. Проверьте свой промпт.</string>
     <string name="AIError401">Не авторизовано</string>
-    <string name="AIError401Info">Неверный API-ключ. Проверьте настройки сервиса.</string>
+    <string name="AIError401Info">Неверный ключ API. Проверьте настройки сервиса.</string>
     <string name="AIError402">Требуется оплата</string>
-    <string name="AIError402Info">Ваша API-квота исчерпана.</string>
+    <string name="AIError402Info">Квота вашего API исчерпана.</string>
     <string name="AIError403">Доступ запрещён</string>
-    <string name="AIError403Info">В доступе отказано. Проверьте права API.</string>
-    <string name="AIError408">Таймаут</string>
-    <string name="AIError408Info">Время ожидания запроса истекло. Повторите позже.</string>
+    <string name="AIError403Info">В доступе отказано. Проверьте разрешения API.</string>
+    <string name="AIError408">Тайм-аут</string>
+    <string name="AIError408Info">Время ожидания запроса истекло. Попробуйте позже.</string>
     <string name="AIError429">Превышен лимит</string>
     <string name="AIError429Info">Слишком много запросов. Подождите немного.</string>
     <string name="AIError502Info">Сервер временно недоступен.</string>
     <string name="AIError503">Сервис недоступен</string>
-    <string name="AIError503Info">Сервис перегружен. Повторите позже.</string>
+    <string name="AIError503Info">Сервис перегружен. Попробуйте позже.</string>
     <string name="TabStyleStroke">Обводка индикатора вкладок</string>
 
     <!-- AyuGram feature-gap completion -->
