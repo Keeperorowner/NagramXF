@@ -60,7 +60,7 @@
     <string name="RegexFiltersShadowBannedGroup">Group</string>
     <string name="UseSystemAiService">Use System Ai Service</string>
     <string name="UseSystemAiServiceDesc">Only support HyperOS and ColorOS</string>
-    <string name="AyuGramMenu" translatable="false">AyuGram</string>
+    <string name="AyuGramMenu">AyuGram</string>
     <string name="DeletedMarkText">Deleted Mark</string>
     <string name="DeletedMarkNothing">Nothing</string>
     <string name="DeletedMarkTrashBin">Trash Bin</string>
