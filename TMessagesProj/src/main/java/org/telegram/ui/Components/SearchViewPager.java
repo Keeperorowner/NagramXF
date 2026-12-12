@@ -1752,8 +1752,8 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         ArrayList<MessageObject> messageObjects = new ArrayList<>(selectedFiles.values());
         hideActionMode();
         MediaController.saveFilesFromMessages(getContext(), AccountInstance.getInstance(currentAccount), messageObjects, (count) -> {
-            if (count > 0 && getContext() != null) {
-                BulletinFactory.of(fragmentView, null).createDownloadBulletin(BulletinFactory.FileType.UNKNOWNS, count, null).show();
+            if (count > 0 && getContext() != null && parent.getFragmentView() instanceof FrameLayout) {
+                BulletinFactory.of((FrameLayout) parent.getFragmentView(), null).createDownloadBulletin(BulletinFactory.FileType.UNKNOWNS, count, null).show();
             }
         });
     }
