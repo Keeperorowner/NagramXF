@@ -9400,7 +9400,7 @@ public class MessagesController extends BaseController implements NotificationCe
             lastPasswordCheckTime = currentTime;
         }
         if (lastPushRegisterSendTime != 0 && Math.abs(SystemClock.elapsedRealtime() - lastPushRegisterSendTime) >= 3 * 60 * 60 * 1000) {
-            PushListenerController.sendRegistrationToServer(SharedConfig.pushType, SharedConfig.pushString);
+            PushListenerController.refreshRegistration();
         }
         getLocationController().update();
         checkPromoInfoInternal(false);
@@ -14975,11 +14975,14 @@ public class MessagesController extends BaseController implements NotificationCe
             lastPushRegisterSendTime = 0;
             return;
         }
-        // The unregistration registers it again when it ends
-        if (registeringForPush || getUserConfig().getClientUserId() == 0 || PushListenerController.isUnregistering(pushType, regid)) {
+        if (registeringForPush || getUserConfig().getClientUserId() == 0) {
             return;
         }
         if (getUserConfig().registeredForPush && regid.equals(SharedConfig.pushString)) {
+            return;
+        }
+        // The unregistration registers it again when it ends
+        if (!PushListenerController.registrationStarted(pushType, regid)) {
             return;
         }
         registeringForPush = true;
@@ -15007,11 +15010,9 @@ public class MessagesController extends BaseController implements NotificationCe
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             registeringForPush = false;
             boolean registered = response instanceof TLRPC.TL_boolTrue;
+            PushListenerController.registrationFinished(pushType, regid);
             if (!regid.equals(SharedConfig.pushString)) {
                 // Replaced or retired while in flight: undo it and register the token dropped meanwhile
-                if (registered) {
-                    PushListenerController.retireToken(pushType, regid);
-                }
                 registerForPush(SharedConfig.pushType, SharedConfig.pushString);
                 return;
             }
@@ -15033,6 +15034,10 @@ public class MessagesController extends BaseController implements NotificationCe
     /** Simple Push (token_type=4) next to Web Push; registeredForPush tracks only the Web Push token. */
     public void registerSimplePush(String token) {
         if (TextUtils.isEmpty(token) || getUserConfig().getClientUserId() == 0) {
+            return;
+        }
+        // The unregistration registers it again when it ends
+        if (!PushListenerController.registrationStarted(PushListenerController.PUSH_TYPE_SIMPLE, token)) {
             return;
         }
         if (SharedConfig.pushAuthKey == null) {
@@ -15059,13 +15064,8 @@ public class MessagesController extends BaseController implements NotificationCe
                     FileLog.d("account " + currentAccount + " simple push registration failed: " + error);
                 }
             }
-            if (response instanceof TLRPC.TL_boolTrue) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (!token.equals(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String())) {
-                        PushListenerController.retireToken(PushListenerController.PUSH_TYPE_SIMPLE, token);
-                    }
-                });
-            } else if (error == null || error.code != 400) {
+            AndroidUtilities.runOnUIThread(() -> PushListenerController.registrationFinished(PushListenerController.PUSH_TYPE_SIMPLE, token));
+            if (!(response instanceof TLRPC.TL_boolTrue) && (error == null || error.code != 400)) {
                 // A refresh skips Simple Push while the Web Push token is registered, until the
                 // periodic re-registration: retry a transient failure a few times with a growing delay
                 AndroidUtilities.runOnUIThread(() -> {

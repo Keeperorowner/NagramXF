@@ -67,12 +67,28 @@ public class UnifiedPushService extends PushService {
             return;
         }
 
-        String wpPriv = NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPrivateKey().String();
-        if (!TextUtils.isEmpty(wpPriv)) webPushPrivateKey = Base64.decode(wpPriv, Base64.DEFAULT);
-        String wpPub = NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPublicKey().String();
-        if (!TextUtils.isEmpty(wpPub)) webPushPublicKey = Base64.decode(wpPub, Base64.DEFAULT);
-        String wpAuth = NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushAuthSecret().String();
-        if (!TextUtils.isEmpty(wpAuth)) webPushAuthSecret = Base64.decode(wpAuth, Base64.DEFAULT);
+        // Imported settings may hold anything: load the three together or treat them as missing,
+        // so registration generates new keys and pushes fall back to a wake-up
+        try {
+            byte[] priv = decodeKey(NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPrivateKey().String());
+            byte[] pub = decodeKey(NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPublicKey().String());
+            byte[] auth = decodeKey(NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushAuthSecret().String());
+            if (priv == null || pub == null || pub.length != 65 || pub[0] != 0x04 || auth == null || auth.length != 16) {
+                return;
+            }
+            if (!WebPushDecryptor.isKeyPair(priv, pub)) {
+                return;
+            }
+            webPushPrivateKey = priv;
+            webPushPublicKey = pub;
+            webPushAuthSecret = auth;
+        } catch (IllegalArgumentException e) {
+            FileLog.e(e);
+        }
+    }
+
+    private static byte[] decodeKey(String value) {
+        return TextUtils.isEmpty(value) ? null : Base64.decode(value, Base64.DEFAULT);
     }
 
     public static synchronized void saveWebPushKeys() {
@@ -119,13 +135,34 @@ public class UnifiedPushService extends PushService {
         if (!isActive()) {
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        // Read before queueing: the endpoint is for the distributor saved when it arrived. None is saved
+        // after the subscription was dropped: the endpoint is from the dropped one.
+        boolean fcm;
+        try {
+            String distributor = UnifiedPush.getSavedDistributor(this);
+            if (distributor == null) {
+                return;
+            }
+            fcm = getPackageName().equals(distributor);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return;
+        }
+        afterInit(() -> {
+            PushListenerController.IPushListenerServiceProvider provider = PushListenerController.getProvider();
+            if (!(provider instanceof UnifiedPushListenerServiceProvider) || ((UnifiedPushListenerServiceProvider) provider).usesFcm() != fcm) {
+                // From the subscription of the other mode, dropped on the switch: the current one delivers its own
+                return;
+            }
             SharedConfig.pushStringGetTimeEnd = SystemClock.elapsedRealtime();
 
             if (DISTRIBUTOR_NTFY.equals(UnifiedPush.getAckDistributor(this))) {
                 // ntfy answers a Web Push with 200 instead of 201, which makes Telegram stop pushing, and the
                 // default gateway does not forward to ntfy.sh: keep a wake-up only Simple Push to ntfy itself
                 String previousSimplePushUrl = NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String();
+                if (!PushListenerController.markStale(PushListenerController.PUSH_TYPE_SIMPLE, previousSimplePushUrl)) {
+                    return;
+                }
                 NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().setConfigString("");
                 PushListenerController.retireToken(PushListenerController.PUSH_TYPE_SIMPLE, previousSimplePushUrl);
                 PushListenerController.sendRegistrationToServer(PushListenerController.PUSH_TYPE_SIMPLE, endpoint.getUrl());
@@ -142,7 +179,6 @@ public class UnifiedPushService extends PushService {
             String gateway = getGateway();
             // The embedded FCM distributor already points at the gateway's /fcm route, which
             // folds the headers itself and signs the push for FCM.
-            boolean fcm = endpoint.getUrl().startsWith(getFcmEndpoint(""));
 
             try {
                 String gatewayUrl = fcm
@@ -161,8 +197,18 @@ public class UnifiedPushService extends PushService {
                         ? endpoint.getUrl()
                         : gateway + URLEncoder.encode(endpoint.getUrl(), StandardCharsets.UTF_8.name());
                 String previousSimplePushUrl = NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String();
+                boolean replaced = !simplePushUrl.equals(previousSimplePushUrl);
+                if (replaced && !PushListenerController.markStale(PushListenerController.PUSH_TYPE_SIMPLE, previousSimplePushUrl)) {
+                    return;
+                }
+                // On disk before it becomes current and can be registered, so a restart does not lose track of it.
+                // Otherwise the previous URL stays current and the endpoint is delivered again on the next start.
+                if (replaced && !NaConfig.INSTANCE.getPreferences().edit().putString(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().getKey(), simplePushUrl).commit()) {
+                    FileLog.e("Failed to save the Simple Push URL");
+                    return;
+                }
                 NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().setConfigString(simplePushUrl);
-                if (!simplePushUrl.equals(previousSimplePushUrl)) {
+                if (replaced) {
                     PushListenerController.retireToken(PushListenerController.PUSH_TYPE_SIMPLE, previousSimplePushUrl);
                 }
 
@@ -275,15 +321,23 @@ public class UnifiedPushService extends PushService {
         onRegistrationLost(true);
     }
 
+    // A distributor may start the process: load the settings and the current tokens, then run on the global queue
+    private static void afterInit(Runnable runnable) {
+        AndroidUtilities.runOnUIThread(() -> {
+            ApplicationLoader.postInitApplication();
+            Utilities.globalQueue.postRunnable(runnable);
+        });
+    }
+
     private static void onRegistrationLost(boolean unregistered) {
         if (!isActive()) {
             return;
         }
-        SharedConfig.pushStringStatus = UP_FAILED;
-        Utilities.globalQueue.postRunnable(() -> {
+        afterInit(() -> {
+            SharedConfig.pushStringStatus = UP_FAILED;
             SharedConfig.pushStringGetTimeEnd = SystemClock.elapsedRealtime();
             if (unregistered) {
-                PushListenerController.retireUnifiedPush();
+                PushListenerController.retireCurrentUnifiedPush();
             }
             PushListenerController.sendRegistrationToServer(PushListenerController.PUSH_TYPE_WEB, null);
         });

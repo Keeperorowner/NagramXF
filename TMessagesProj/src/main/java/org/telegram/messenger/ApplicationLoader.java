@@ -630,8 +630,7 @@ public class ApplicationLoader extends Application {
     }
 
     private static void initPushServices() {
-        AndroidUtilities.runOnUIThread(() -> {
-            PushListenerController.tearDownPreviousMode();
+        AndroidUtilities.runOnUIThread(() -> PushListenerController.tearDownPreviousMode(() -> {
             if (getPushProvider().hasServices()) {
                 getPushProvider().onRequestPushToken();
             } else {
@@ -642,7 +641,7 @@ public class ApplicationLoader extends Application {
                 PushListenerController.sendRegistrationToServer(getPushProvider().getPushType(), null);
                 startPushService();
             }
-        }, 1000);
+        }), 1000);
     }
 
     /*private boolean checkPlayServices() {

@@ -24,7 +24,8 @@ public class UnifiedPushFcmDistributor extends EmbeddedDistributorReceiver {
         @NonNull
         @Override
         public String getEndpoint(@NonNull String token) {
-            return UnifiedPushService.getFcmEndpoint(token);
+            // Called with "%s" and then formatted with the FCM token: escape the configured gateway
+            return UnifiedPushService.getFcmEndpoint("").replace("%", "%%") + token;
         }
     };
 

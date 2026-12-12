@@ -155,6 +155,25 @@ public class WebPushDecryptor {
         return raw;
     }
 
+    /** True if the PKCS#8 private key and the raw P-256 public point form one key pair. */
+    public static boolean isKeyPair(byte[] pkcs8PrivateKey, byte[] rawPublicKey) {
+        try {
+            java.security.PrivateKey privateKey = KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(pkcs8PrivateKey));
+            byte[] probe = new byte[32];
+            new java.security.SecureRandom().nextBytes(probe);
+            java.security.Signature signer = java.security.Signature.getInstance("SHA256withECDSA");
+            signer.initSign(privateKey);
+            signer.update(probe);
+            byte[] signature = signer.sign();
+            java.security.Signature verifier = java.security.Signature.getInstance("SHA256withECDSA");
+            verifier.initVerify(rawToECPublicKey(rawPublicKey));
+            verifier.update(probe);
+            return verifier.verify(signature);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     // Wrap raw 65-byte P-256 point in X.509 SubjectPublicKeyInfo for KeyFactory
     private static ECPublicKey rawToECPublicKey(byte[] rawPoint) throws Exception {
         // DER header for P-256 public key: SEQUENCE { SEQUENCE { OID ecPublicKey, OID P-256 }, BIT STRING }
