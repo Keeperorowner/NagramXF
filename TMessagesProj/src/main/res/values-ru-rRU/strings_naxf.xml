@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Pillstack -->
-    <string name="PillStackPills">Панель капсул</string>
+    <string name="PillStackPills">Панель виджетов</string>
     <string name="PillStackPillsInfo">Интерактивные виджеты в поле поиска</string>
-    <string name="PillStackActivePills">Активные капсулы</string>
-    <string name="PillStackHiddenPills">Скрытые капсулы</string>
-    <string name="PillStackPillsSettingsInfo">Нажмите на капсулу, чтобы переключить видимость. Удерживайте для перетаскивания.</string>
+    <string name="PillStackActivePills">Активные виджеты</string>
+    <string name="PillStackHiddenPills">Скрытые виджеты</string>
+    <string name="PillStackPillsSettingsInfo">Нажмите на виджет, чтобы переключить видимость. Удерживайте для перетаскивания.</string>
     <string name="PillStackInfiniteScrolling">Бесконечная прокрутка</string>
     <string name="WeatherPill">Погода</string>
-    <string name="WeatherPillTopInfo">Показывать капсулу погоды рядом с поиском с температурой и условиями в вашем местоположении.</string>
+    <string name="WeatherPillTopInfo">Показывать виджет погоды в строке поиска.</string>
     <string name="WeatherLocation">Местоположение</string>
-    <string name="WeatherSettingsInfo">Капсула обновляется при открытии списка диалогов. Нажмите для быстрых действий.</string>
+    <string name="WeatherSettingsInfo">Виджет обновляется при открытии списка диалогов. Нажмите для быстрых действий.</string>
     <string name="WeatherLocationPermissionGrant">Предоставить разрешение на местоположение</string>
     <string name="WeatherLocationPermissionNo">Разрешите доступ к местоположению для получения погоды.</string>
     <string name="WeatherLocationServicesEnable">Включить службы геолокации</string>
@@ -203,7 +203,6 @@
     <string name="CreationDateSelfApproximately">Вы создали свой аккаунт примерно **%1$s**.</string>
     <string name="ForceSnowfall">Принудительный снегопад</string>
     <string name="ForceSnowfallInfo">Всегда показывать эффект снегопада в заголовке, боковом меню и фоне чата, независимо от даты.</string>
-    <string name="AyuGramMenu">Приватность</string>
     <string name="CameraType">Тип камеры</string>
     <string name="AlwaysSendInHD">Всегда отправлять в HD</string>
     <string name="ExtendedSettings">Расширенные настройки</string>
@@ -345,13 +344,13 @@
     <string name="NowPlayingStatsFmUsername">Имя пользователя Stats.fm</string>
     <string name="NowPlayingNotWhitelistedInfo">Ваша карточка видна только на этом устройстве. Карточки суппортеров из белого списка видны всем.</string>
     <string name="NowPlayingBindSuccess">Привязано</string>
-    <string name="AyuSpySettings">Режим «Шпиона»</string>
+    <string name="AyuSpySettings">Настройки слежки</string>
     <string name="AyuStatsHeader">Статистика</string>
     <string name="AyuStatsDeletedMessages">Удалённые сообщения</string>
     <string name="AyuStatsDeletedDialogs">Удалённые диалоги</string>
     <string name="AyuStatsReadMarks">Отметки о прочтении</string>
     <string name="AyuStatsLastSeen">Записи о последнем посещении</string>
-    <string name="AyuMomentsCustomHeader">Кастомизация</string>
+    <string name="AyuMomentsCustomHeader">Своё</string>
 
 
     <string name="ImportMergeResult">Объединено сообщений: %1$d.</string>
