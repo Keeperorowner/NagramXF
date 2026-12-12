@@ -259,22 +259,6 @@ public class MapLibreMapsProvider implements IMapsProvider {
 
             mapView = new MapView(context, options) {
                 @Override
-                public boolean dispatchTouchEvent(MotionEvent ev) {
-                    if (dispatchInterceptor != null) {
-                        return dispatchInterceptor.onInterceptTouchEvent(ev, super::dispatchTouchEvent);
-                    }
-                    return super.dispatchTouchEvent(ev);
-                }
-
-                @Override
-                public boolean onInterceptTouchEvent(MotionEvent ev) {
-                    if (interceptInterceptor != null) {
-                        return interceptInterceptor.onInterceptTouchEvent(ev, super::onInterceptTouchEvent);
-                    }
-                    return super.onInterceptTouchEvent(ev);
-                }
-
-                @Override
                 protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
                     super.onLayout(changed, left, top, right, bottom);
                     if (onLayoutListener != null) {
@@ -298,6 +282,21 @@ public class MapLibreMapsProvider implements IMapsProvider {
             attribution.setText(Html.fromHtml(ATTRIBUTION_BRIGHT));
 
             viewWrapper = new FrameLayout(context) {
+                private boolean dispatchToSuper(MotionEvent ev) {
+                    if (interceptInterceptor != null && interceptInterceptor.onInterceptTouchEvent(ev, e -> false)) {
+                        return true;
+                    }
+                    return super.dispatchTouchEvent(ev);
+                }
+
+                @Override
+                public boolean dispatchTouchEvent(MotionEvent ev) {
+                    if (dispatchInterceptor != null) {
+                        return dispatchInterceptor.onInterceptTouchEvent(ev, this::dispatchToSuper);
+                    }
+                    return dispatchToSuper(ev);
+                }
+
                 @Override
                 public void setTranslationY(float translationY) {
                     super.setTranslationY(translationY);
