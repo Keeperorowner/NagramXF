@@ -386,6 +386,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean firstGettingTask;
     public boolean registeringForPush;
     private long lastPushRegisterSendTime;
+    private int simplePushRetries;
     // stageQueue owns the reset; the main thread also uses it to gate pagination and invalidate on cleanup.
     private volatile DialogsReset dialogsReset;
     private DialogsReset pendingDifferenceReset;
@@ -15020,9 +15021,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 getUserConfig().registeredForPush = true;
                 getUserConfig().saveConfig(false);
-                if (pushType == PushListenerController.PUSH_TYPE_WEB) {
-                    registerSimplePush(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String());
-                }
+            }
+            if (pushType == PushListenerController.PUSH_TYPE_WEB) {
+                // Simple Push still wakes the app if the server rejects the Web Push token
+                simplePushRetries = 0;
+                registerSimplePush(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String());
             }
         }));
     }
@@ -15061,6 +15064,21 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (!token.equals(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String())) {
                         PushListenerController.retireToken(PushListenerController.PUSH_TYPE_SIMPLE, token);
                     }
+                });
+            } else if (error == null || error.code != 400) {
+                // A refresh skips Simple Push while the Web Push token is registered, until the
+                // periodic re-registration: retry a transient failure a few times with a growing delay
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (simplePushRetries >= 5) {
+                        return;
+                    }
+                    long delay = 30_000L << simplePushRetries++;
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (SharedConfig.pushType == PushListenerController.PUSH_TYPE_WEB
+                                && token.equals(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String())) {
+                            registerSimplePush(token);
+                        }
+                    }, delay);
                 });
             }
         });

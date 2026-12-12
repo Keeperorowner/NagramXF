@@ -123,8 +123,12 @@ public class PushListenerController {
         IPushListenerServiceProvider provider = getProvider();
         boolean unified = provider instanceof UnifiedPushListenerServiceProvider;
         int ownedType = unified ? PUSH_TYPE_WEB : provider instanceof GooglePushListenerServiceProvider ? PUSH_TYPE_FIREBASE : -1;
+        if (unified) {
+            Utilities.globalQueue.postRunnable(((UnifiedPushListenerServiceProvider) provider)::dropOtherDistributor);
+        }
         Utilities.stageQueue.postRunnable(() -> {
-            if (SharedConfig.pushType != ownedType) {
+            // UnifiedPush through ntfy registers a Simple Push token only
+            if (SharedConfig.pushType != ownedType && !(unified && SharedConfig.pushType == PUSH_TYPE_SIMPLE)) {
                 retireRegisteredToken();
             }
             if (!unified) {
@@ -139,7 +143,7 @@ public class PushListenerController {
     public static void retireUnifiedPush() {
         retireSimplePush();
         Utilities.stageQueue.postRunnable(() -> {
-            if (SharedConfig.pushType == PUSH_TYPE_WEB) {
+            if (SharedConfig.pushType == PUSH_TYPE_WEB || SharedConfig.pushType == PUSH_TYPE_SIMPLE) {
                 retireRegisteredToken();
             }
         });
@@ -256,7 +260,12 @@ public class PushListenerController {
                         // A request in flight registered it again
                         unregisterStaleTokens();
                     }
-                    if (isLive(pushType, token)) {
+                    if (pushType == PUSH_TYPE_SIMPLE && token.equals(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String())) {
+                        // The Simple Push next to Web Push became current again while being unregistered
+                        for (int a : accounts) {
+                            MessagesController.getInstance(a).registerSimplePush(token);
+                        }
+                    } else if (isLive(pushType, token)) {
                         // Became current again while being unregistered
                         for (int a : accounts) {
                             UserConfig.getInstance(a).registeredForPush = false;

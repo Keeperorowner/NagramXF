@@ -35,7 +35,8 @@ public class GooglePushListenerServiceProvider implements PushListenerController
     public void onRequestPushToken() {
         String currentPushString = SharedConfig.pushString;
         if (!TextUtils.isEmpty(currentPushString)) {
-            if (BuildVars.DEBUG_PRIVATE_VERSION && BuildVars.LOGS_ENABLED) {
+            // Right after a switch from UnifiedPush it is still the Web Push token, which carries its auth secret
+            if (BuildVars.DEBUG_PRIVATE_VERSION && BuildVars.LOGS_ENABLED && SharedConfig.pushType == PushListenerController.PUSH_TYPE_FIREBASE) {
                 FileLog.d("FCM regId = " + currentPushString);
             }
         } else {

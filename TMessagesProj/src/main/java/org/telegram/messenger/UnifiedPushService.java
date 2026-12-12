@@ -10,6 +10,7 @@ import androidx.annotation.NonNull;
 import org.telegram.tgnet.ConnectionsManager;
 import org.unifiedpush.android.connector.FailedReason;
 import org.unifiedpush.android.connector.PushService;
+import org.unifiedpush.android.connector.UnifiedPush;
 import org.unifiedpush.android.connector.data.PushEndpoint;
 import org.unifiedpush.android.connector.data.PushMessage;
 
@@ -26,6 +27,7 @@ public class UnifiedPushService extends PushService {
     public static final String UP_FCM_VAPID_DEFAULT = "BOocuINYMsroo0cng_bA3B1AhDGnfxkGuYE_J_gH5G3w_Ek1t_kAOXA8CZS1WtenzRFaGMwnTKGQ7Hp4h3Dmw1g";
 
     private static final String UP_FAILED = "__UNIFIEDPUSH_FAILED__";
+    private static final String DISTRIBUTOR_NTFY = "io.heckel.ntfy";
 
     private static long lastReceivedNotification = 0;
     private static long numOfReceivedNotifications = 0;
@@ -120,6 +122,16 @@ public class UnifiedPushService extends PushService {
         Utilities.globalQueue.postRunnable(() -> {
             SharedConfig.pushStringGetTimeEnd = SystemClock.elapsedRealtime();
 
+            if (DISTRIBUTOR_NTFY.equals(UnifiedPush.getAckDistributor(this))) {
+                // ntfy answers a Web Push with 200 instead of 201, which makes Telegram stop pushing, and the
+                // default gateway does not forward to ntfy.sh: keep a wake-up only Simple Push to ntfy itself
+                String previousSimplePushUrl = NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String();
+                NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().setConfigString("");
+                PushListenerController.retireToken(PushListenerController.PUSH_TYPE_SIMPLE, previousSimplePushUrl);
+                PushListenerController.sendRegistrationToServer(PushListenerController.PUSH_TYPE_SIMPLE, endpoint.getUrl());
+                return;
+            }
+
             if (!ensureWebPushKeys()) {
                 onRegistrationLost(false);
                 return;
@@ -174,9 +186,11 @@ public class UnifiedPushService extends PushService {
         lastReceivedNotification = receiveTime;
         numOfReceivedNotifications++;
 
-        // Released by the timeout: processRemoteMessage() returns before processing ends once the
-        // process has handled its first push, and the wake-up fallback only schedules network work
+        // Held until the push has been handled on stageQueue, where onInternalPushReceived() queues
+        // KeepAliveJob on globalQueue to keep the device awake for the network work, and the job has
+        // been enqueued. The timeout is only a fallback.
         PowerManager.WakeLock wakeLock = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nagram:wp");
+        wakeLock.setReferenceCounted(false);
         wakeLock.acquire(30_000);
 
         // A push may cold-start the process, before any endpoint callback loaded the keys
@@ -199,8 +213,13 @@ public class UnifiedPushService extends PushService {
                 }
                 // processRemoteMessage() can block on the first push of the process: keep it off the
                 // main thread and shared queues. Time is epoch, it becomes messageOwner.date.
-                new Thread(() -> PushListenerController.processRemoteMessage(
-                        PushListenerController.PUSH_TYPE_WEB, encoded, System.currentTimeMillis()), "WebPush").start();
+                new Thread(() -> {
+                    PushListenerController.processRemoteMessage(
+                            PushListenerController.PUSH_TYPE_WEB, encoded, System.currentTimeMillis());
+                    // processRemoteMessage() queued its work on the UI thread and then on stageQueue,
+                    // so the release queued the same way runs after it
+                    AndroidUtilities.runOnUIThread(() -> Utilities.stageQueue.postRunnable(() -> releaseAfterKeepAlive(wakeLock)));
+                }, "WebPush").start();
                 return;
             } catch (Exception e) {
                 if (BuildVars.LOGS_ENABLED) {
@@ -229,8 +248,14 @@ public class UnifiedPushService extends PushService {
                         ConnectionsManager.getInstance(a).resumeNetworkMaybe();
                     }
                 }
+                releaseAfterKeepAlive(wakeLock);
             });
         });
+    }
+
+    private static void releaseAfterKeepAlive(PowerManager.WakeLock wakeLock) {
+        // KeepAliveJob.startJob() enqueues the job on globalQueue
+        Utilities.globalQueue.postRunnable(wakeLock::release);
     }
 
     @Override

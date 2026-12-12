@@ -74,6 +74,26 @@ public class UnifiedPushListenerServiceProvider implements PushListenerControlle
         });
     }
 
+    /**
+     * Drops the subscription of the other UnifiedPush mode after a switch between a distributor app and the
+     * built-in FCM distributor, even when the new one cannot be set up. Call on the global queue before the token
+     * request, so the new registration is not unregistered.
+     */
+    public void dropOtherDistributor() {
+        try {
+            Context context = ApplicationLoader.applicationContext;
+            String current = UnifiedPush.getAckDistributor(context);
+            if (current == null || fcm == context.getPackageName().equals(current)) {
+                return;
+            }
+            UnifiedPush.unregister(context, INSTANCE);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return;
+        }
+        PushListenerController.retireUnifiedPush();
+    }
+
     public static void unregister() {
         try {
             UnifiedPush.unregister(ApplicationLoader.applicationContext, INSTANCE);
