@@ -12850,6 +12850,12 @@ public class ChatActivity extends BaseFragment implements
             if (sideControlsButtonsLayout != null) {
                 animators.add(ObjectAnimator.ofFloat(sideControlsButtonsLayout, View.ALPHA, enable ? 0 : 1));
             }
+            if (recentDialogsSidebarView != null) {
+                if (enable && recentDialogsSidebarView.isOpened()) {
+                    recentDialogsSidebarView.setOpened(false, true);
+                }
+                animators.add(ObjectAnimator.ofFloat(recentDialogsSidebarView, View.ALPHA, enable ? 0 : 1));
+            }
         }
         scrimAnimatorSet.playTogether(animators);
         scrimAnimatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -20596,7 +20602,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         private boolean drawChildUnpushed(Canvas canvas, View child, long drawingTime) {
-            if ((scrimView != null || messageEnterTransitionContainer.isRunning()) && (child == sideControlsButtonsLayout || child == floatingDateView || child == floatingTopicSeparator || child == fireworksOverlay || child == quickShareSelectorOverlay || child == gifHintTextView || child == emojiHintTextView || child == undoView || child == topUndoView)) {
+            if ((scrimView != null || messageEnterTransitionContainer.isRunning()) && (child == sideControlsButtonsLayout || child == recentDialogsSidebarView || child == floatingDateView || child == floatingTopicSeparator || child == fireworksOverlay || child == quickShareSelectorOverlay || child == gifHintTextView || child == emojiHintTextView || child == undoView || child == topUndoView)) {
                 return false;
             }
             if (child == undoView && PhotoViewer.getInstance().isVisible()) {
@@ -21191,6 +21197,9 @@ public class ChatActivity extends BaseFragment implements
             if (scrimView != null || messageEnterTransitionContainer.isRunning()) {
                 if (mentionContainer == null || mentionContainer.getVisibility() != View.VISIBLE) {
                     super.drawChild(canvas, sideControlsButtonsLayout, SystemClock.uptimeMillis());
+                    if (recentDialogsSidebarView != null && recentDialogsSidebarView.getVisibility() == View.VISIBLE) {
+                        super.drawChild(canvas, recentDialogsSidebarView, SystemClock.uptimeMillis());
+                    }
                 }
                 if (floatingDateView != null && floatingDateView.getTag() != null) {
                     super.drawChild(canvas, floatingDateView, SystemClock.uptimeMillis());
