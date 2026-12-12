@@ -203,6 +203,7 @@
     <string name="CreationDateSelfApproximately">Вы создали свой аккаунт примерно **%1$s**.</string>
     <string name="ForceSnowfall">Принудительный снегопад</string>
     <string name="ForceSnowfallInfo">Всегда показывать эффект снегопада в заголовке, боковом меню и фоне чата, независимо от даты.</string>
+    <string name="AyuGramMenu">Приватность</string>
     <string name="CameraType">Тип камеры</string>
     <string name="AlwaysSendInHD">Всегда отправлять в HD</string>
     <string name="ExtendedSettings">Расширенные настройки</string>
