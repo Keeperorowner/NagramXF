@@ -57,7 +57,6 @@ import org.telegram.ui.Components.MediaActionDrawable;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.ReplyMessageLine;
 import org.telegram.ui.Components.URLSpanBotCommand;
-import org.telegram.ui.Components.spoilers.SpoilerEffect;
 import org.telegram.ui.Stories.recorder.DominantColors;
 
 import xyz.nextalone.nagram.NaConfig;
@@ -268,7 +267,7 @@ class ChatMessageLinkPreview {
             canvas.save();
             float x = (Math.abs(cell.siteNameLeft) > 1 ? width - dp(cell.hasInvoicePreview ? 0 : 20) - cell.siteNameWidth - cell.siteNameLeft : 0) + (cell.hasInvoicePreview ? 0 : dp(10));
             canvas.translate(linkX + x, linkPreviewY - dp(1));
-            SpoilerEffect.layoutDrawMaybe(cell.siteNameLayout, canvas);
+            cell.siteNameLayout.draw(canvas);
             canvas.restore();
 
             if (cell.titleLabelLayout != null) {
@@ -480,7 +479,7 @@ class ChatMessageLinkPreview {
             TextPaint paint = cell.titleLayout.getPaint();
             int wasAlpha = paint.getAlpha();
             paint.setAlpha((int) (wasAlpha * alpha));
-            SpoilerEffect.layoutDrawMaybe(cell.titleLayout, canvas);
+            cell.titleLayout.draw(canvas);
             paint.setAlpha(wasAlpha);
             canvas.restore();
             linkPreviewY += cell.titleLayout.getLineBottom(cell.titleLayout.getLineCount() - 1);
@@ -498,7 +497,7 @@ class ChatMessageLinkPreview {
             TextPaint paint = authorLayout.getPaint();
             int wasAlpha = paint.getAlpha();
             paint.setAlpha((int) (wasAlpha * alpha));
-            SpoilerEffect.layoutDrawMaybe(authorLayout, canvas);
+            authorLayout.draw(canvas);
             paint.setAlpha(wasAlpha);
             canvas.restore();
             linkPreviewY += authorLayout.getLineBottom(authorLayout.getLineCount() - 1);
@@ -529,7 +528,7 @@ class ChatMessageLinkPreview {
             }
             int wasAlpha = paint.getAlpha();
             paint.setAlpha((int) (wasAlpha * alpha));
-            SpoilerEffect.layoutDrawMaybe(cell.descriptionLayout, canvas);
+            cell.descriptionLayout.draw(canvas);
             paint.setAlpha(wasAlpha);
             AnimatedEmojiSpan.drawAnimatedEmojis(canvas, cell.descriptionLayout, cell.animatedEmojiDescriptionStack, 0, null, 0, 0, 0, 1f, cell.getAdaptiveEmojiColorFilter(1, cell.descriptionLayout.getPaint().getColor()));
             canvas.restore();
@@ -741,7 +740,7 @@ class ChatMessageLinkPreview {
                 if (cell.instantViewLayout != null) {
                     canvas.save();
                     canvas.translate(l - cell.instantViewLayoutLeft, instantY);
-                    SpoilerEffect.layoutDrawMaybe(cell.instantViewLayout, canvas);
+                    cell.instantViewLayout.draw(canvas);
                     canvas.restore();
                 }
             } else {
@@ -803,7 +802,7 @@ class ChatMessageLinkPreview {
                 if (cell.instantViewLayout != null) {
                     canvas.save();
                     canvas.translate(linkX + cell.instantTextX, instantY + dp(10.5f));
-                    SpoilerEffect.layoutDrawMaybe(cell.instantViewLayout, canvas);
+                    cell.instantViewLayout.draw(canvas);
                     canvas.restore();
                 }
                 if (scaleRestore) {

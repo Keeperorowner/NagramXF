@@ -75,7 +75,7 @@ public class TLRPC {
     public static final int MESSAGE_FLAG_HAS_BOT_ID         = 0x00000800;
     public static final int MESSAGE_FLAG_EDITED             = 0x00008000;
 
-    public static final int LAYER = 236;
+    public static final int LAYER = 237;
 
     public static abstract class EmailVerifyPurpose extends TLObject {
 
@@ -4820,6 +4820,7 @@ public class TLRPC {
         public boolean encrypted_requests_disabled;
         public boolean call_requests_disabled;
         public boolean unconfirmed;
+        public boolean sim_bind_primary;
         public long hash;
         public String device_model;
         public String platform;
@@ -4846,6 +4847,7 @@ public class TLRPC {
             encrypted_requests_disabled = hasFlag(flags, FLAG_3);
             call_requests_disabled = hasFlag(flags, FLAG_4);
             unconfirmed = hasFlag(flags, FLAG_5);
+            sim_bind_primary = hasFlag(flags, FLAG_6);
             hash = stream.readInt64(exception);
             device_model = stream.readString(exception);
             platform = stream.readString(exception);
@@ -4868,6 +4870,7 @@ public class TLRPC {
             flags = setFlag(flags, FLAG_3, encrypted_requests_disabled);
             flags = setFlag(flags, FLAG_4, call_requests_disabled);
             flags = setFlag(flags, FLAG_5, unconfirmed);
+            flags = setFlag(flags, FLAG_6, sim_bind_primary);
             stream.writeInt32(flags);
             stream.writeInt64(hash);
             stream.writeString(device_model);
@@ -31980,6 +31983,8 @@ public class TLRPC {
                     return new TL_update.TL_updateGroupCallChainBlocks();
                 case TL_update.TL_updateReadFeed.constructor:
                     return new TL_update.TL_updateReadFeed();
+                case TL_update.TL_updateForYouSettings.constructor:
+                    return new TL_update.TL_updateForYouSettings();
                 case TL_update.TL_updateReadMonoForumInbox.constructor:
                     return new TL_update.TL_updateReadMonoForumInbox();
                 case TL_update.TL_updateReadMonoForumOutbox.constructor:
@@ -31998,6 +32003,8 @@ public class TLRPC {
                     return new TL_update.TL_updateManagedBot();
                 case TL_update.TL_updateAiComposeTones.constructor:
                     return new TL_update.TL_updateAiComposeTones();
+                case TL_account.updateSimBindState.constructor:
+                    return new TL_account.updateSimBindState();
                 case TL_update.TL_updateJoinChatWebViewDecision.constructor:
                     return new TL_update.TL_updateJoinChatWebViewDecision();
                 case TL_update.TL_updateWebBrowserSettings.constructor:
