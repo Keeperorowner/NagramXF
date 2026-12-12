@@ -2,6 +2,8 @@ package org.telegram.messenger;
 
 import static org.telegram.messenger.LocaleController.getString;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Base64;
@@ -28,73 +30,415 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 
+import tw.nekomimi.nekogram.config.ConfigItem;
 import xyz.nextalone.nagram.NaConfig;
 
 @Keep
 public class PushListenerController {
     public static final int PUSH_TYPE_FIREBASE = 2,
         PUSH_TYPE_SIMPLE = 4,
+        PUSH_TYPE_WEB = 10,
         PUSH_TYPE_HUAWEI = 13;
 
     @Retention(RetentionPolicy.SOURCE)
     @IntDef({
             PUSH_TYPE_FIREBASE,
             PUSH_TYPE_SIMPLE,
+            PUSH_TYPE_WEB,
             PUSH_TYPE_HUAWEI
     })
     public @interface PushType {}
 
     public static final int NOTIFICATION_ID = 1;
     private static CountDownLatch countDownLatch = new CountDownLatch(1);
+    // Retired tokens stay in prefs until every account has unregistered them, so failures are retried on the next start
+    private static final HashMap<String, Integer> retirements = new HashMap<>();
+    private static final Set<String> unregisteringTokens = Collections.synchronizedSet(new HashSet<>());
+    // Marked but still current until retireToken(): kept from being dropped as live meanwhile
+    private static final Set<String> switchingTokens = new HashSet<>();
+    // Tokens with a registerDevice request in flight, by count: their records are kept until it ends
+    private static final HashMap<String, Integer> registeringTokens = new HashMap<>();
+    // Set once the accounts are loaded; before that no account would unregister a retired token
+    private static volatile boolean accountsLoaded;
 
     public static void sendRegistrationToServer(@PushType int pushType, String token) {
-        Utilities.stageQueue.postRunnable(() -> {
-            ConnectionsManager.setRegId(token, pushType, SharedConfig.pushStringStatus);
-            if (token == null) {
+        Utilities.stageQueue.postRunnable(() -> registerOnStage(pushType, token));
+    }
+
+    // Re-sends the current token. It is read in the same task, so a newer endpoint stored meanwhile is not replaced
+    public static void refreshRegistration() {
+        Utilities.stageQueue.postRunnable(() -> registerOnStage(SharedConfig.pushType, SharedConfig.pushString));
+    }
+
+    private static void registerOnStage(@PushType int pushType, String token) {
+        if (token == null) {
+            ConnectionsManager.setRegId(null, pushType, SharedConfig.pushStringStatus);
+            return;
+        }
+        String previousToken = SharedConfig.pushString;
+        int previousType = SharedConfig.pushType;
+        boolean replaced = !TextUtils.equals(previousToken, token);
+        // Recorded before the switch, so a restart in between still retries it. The token
+        // is delivered again on the next start if the record cannot be saved.
+        if (replaced && !markStale(previousType, previousToken)) {
+            return;
+        }
+        boolean sendStat = SharedConfig.pushStringGetTimeStart != 0 && SharedConfig.pushStringGetTimeEnd != 0 && (!SharedConfig.pushStatSent || !TextUtils.equals(SharedConfig.pushString, token));
+        synchronized (SharedConfig.sync) {
+            // On disk before it becomes current and can be registered, so a restart does not lose track of it.
+            // Under the lock of saveConfig(), so a concurrent save does not write the previous token back.
+            // Otherwise the previous token stays current and the new one is delivered again on the next start.
+            if (replaced && !SharedConfig.getPreferences().edit().putString("pushString2", token).putInt("pushType", pushType).commit()) {
+                FileLog.e("Failed to save the push token");
                 return;
             }
-            boolean sendStat = false;
-            if (SharedConfig.pushStringGetTimeStart != 0 && SharedConfig.pushStringGetTimeEnd != 0 && (!SharedConfig.pushStatSent || !TextUtils.equals(SharedConfig.pushString, token))) {
-                sendStat = true;
+            if (sendStat) {
                 SharedConfig.pushStatSent = false;
             }
             SharedConfig.pushString = token;
             SharedConfig.pushType = pushType;
-            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                UserConfig userConfig = UserConfig.getInstance(a);
-                userConfig.registeredForPush = false;
-                userConfig.saveConfig(false);
-                if (userConfig.getClientUserId() != 0) {
-                    final int currentAccount = a;
-                    if (sendStat) {
-                        String tag = pushType == PUSH_TYPE_FIREBASE ? "fcm" : (pushType == PUSH_TYPE_HUAWEI ? "hcm" : "up");
-                        TLRPC.TL_help_saveAppLog req = new TLRPC.TL_help_saveAppLog();
-                        TLRPC.TL_inputAppEvent event = new TLRPC.TL_inputAppEvent();
-                        event.time = SharedConfig.pushStringGetTimeStart;
-                        event.type = tag + "_token_request";
-                        event.peer = 0;
-                        event.data = new TLRPC.TL_jsonNull();
-                        req.events.add(event);
+            SharedConfig.saveConfig();
+        }
+        ConnectionsManager.setRegId(token, pushType, SharedConfig.pushStringStatus);
+        if (replaced) {
+            // A new endpoint or distributor: Telegram would keep pushing to the old token too
+            retireToken(previousType, previousToken);
+        }
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            UserConfig userConfig = UserConfig.getInstance(a);
+            userConfig.registeredForPush = false;
+            userConfig.saveConfig(false);
+            if (userConfig.getClientUserId() != 0) {
+                final int currentAccount = a;
+                if (sendStat) {
+                    String tag = pushType == PUSH_TYPE_FIREBASE ? "fcm" : (pushType == PUSH_TYPE_HUAWEI ? "hcm" : "up");
+                    TLRPC.TL_help_saveAppLog req = new TLRPC.TL_help_saveAppLog();
+                    TLRPC.TL_inputAppEvent event = new TLRPC.TL_inputAppEvent();
+                    event.time = SharedConfig.pushStringGetTimeStart;
+                    event.type = tag + "_token_request";
+                    event.peer = 0;
+                    event.data = new TLRPC.TL_jsonNull();
+                    req.events.add(event);
 
-                        event = new TLRPC.TL_inputAppEvent();
-                        event.time = SharedConfig.pushStringGetTimeEnd;
-                        event.type = tag + "_token_response";
-                        event.peer = SharedConfig.pushStringGetTimeEnd - SharedConfig.pushStringGetTimeStart;
-                        event.data = new TLRPC.TL_jsonNull();
-                        req.events.add(event);
+                    event = new TLRPC.TL_inputAppEvent();
+                    event.time = SharedConfig.pushStringGetTimeEnd;
+                    event.type = tag + "_token_response";
+                    event.peer = SharedConfig.pushStringGetTimeEnd - SharedConfig.pushStringGetTimeStart;
+                    event.data = new TLRPC.TL_jsonNull();
+                    req.events.add(event);
 
-                        sendStat = false;
-                        SharedConfig.pushStatSent = true;
-                        SharedConfig.saveConfig();
-                        ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
-                    }
-                    AndroidUtilities.runOnUIThread(() -> MessagesController.getInstance(currentAccount).registerForPush(pushType, token));
+                    sendStat = false;
+                    SharedConfig.pushStatSent = true;
+                    SharedConfig.saveConfig();
+                    ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    // A register response handled on the UI thread meanwhile may have set it again
+                    userConfig.registeredForPush = false;
+                    MessagesController.getInstance(currentAccount).registerForPush(pushType, token);
+                });
+            }
+        }
+    }
+
+    // Retires the tokens of the previous push mode, then runs requestToken on the UI thread. A switch between
+    // UnifiedPush modes drops the other subscription first, so its tokens are not kept as current.
+    public static void tearDownPreviousMode(Runnable requestToken) {
+        // Called from initPushServices() after the accounts were loaded
+        accountsLoaded = true;
+        IPushListenerServiceProvider provider = getProvider();
+        boolean unified = provider instanceof UnifiedPushListenerServiceProvider;
+        int ownedType = unified ? PUSH_TYPE_WEB : provider instanceof GooglePushListenerServiceProvider ? PUSH_TYPE_FIREBASE : -1;
+        Utilities.stageQueue.postRunnable(() -> {
+            // UnifiedPush through ntfy registers a Simple Push token only
+            boolean retired = true;
+            if (SharedConfig.pushType != ownedType && !(unified && SharedConfig.pushType == PUSH_TYPE_SIMPLE)) {
+                retired = retireRegisteredToken();
+            }
+            if (!unified) {
+                retired &= retireSimplePush();
+                // Otherwise Telegram keeps the endpoint without a record to unregister it: retried on the next start
+                if (retired && commitTokens()) {
+                    Utilities.globalQueue.postRunnable(UnifiedPushListenerServiceProvider::unregister);
                 }
             }
+            AndroidUtilities.runOnUIThread(PushListenerController::unregisterStaleTokens);
+            if (!unified) {
+                AndroidUtilities.runOnUIThread(requestToken);
+            }
         });
+        if (unified) {
+            ((UnifiedPushListenerServiceProvider) provider).dropOtherDistributor(() -> AndroidUtilities.runOnUIThread(requestToken));
+        }
+    }
+
+    // Retires the UnifiedPush tokens before their subscription is dropped and runs onRetired on the global queue
+    // once they are cleared on disk, so a restart after the drop does not keep them as current. Not run if a
+    // token could not be retired: the subscription is kept then and the next start drops it again.
+    // Call on the queue that stores new Simple Push URLs, after the endpoints it already queued.
+    static void retireUnifiedPushTokens(Runnable onRetired) {
+        if (!retireSimplePush()) {
+            return;
+        }
+        Utilities.stageQueue.postRunnable(() -> {
+            if ((SharedConfig.pushType == PUSH_TYPE_WEB || SharedConfig.pushType == PUSH_TYPE_SIMPLE) && !retireRegisteredToken()) {
+                return;
+            }
+            if (commitTokens()) {
+                Utilities.globalQueue.postRunnable(onRetired);
+            }
+        });
+    }
+
+    // The tokens are cleared with apply(): writes them to disk
+    private static boolean commitTokens() {
+        return SharedConfig.getPreferences().edit().commit() && NaConfig.INSTANCE.getPreferences().edit().commit();
+    }
+
+    // Retires the current UnifiedPush tokens after the distributor dropped the subscription. Call on the queue
+    // that stores new Simple Push URLs; the token is retired after the registrations already queued.
+    public static void retireCurrentUnifiedPush() {
+        retireSimplePush();
+        Utilities.stageQueue.postRunnable(() -> {
+            if (SharedConfig.pushType == PUSH_TYPE_WEB || SharedConfig.pushType == PUSH_TYPE_SIMPLE) {
+                retireRegisteredToken();
+            }
+        });
+    }
+
+    // Returns false if the token is kept because its record could not be saved
+    private static boolean retireRegisteredToken() {
+        String token = SharedConfig.pushString;
+        if (TextUtils.isEmpty(token)) {
+            return true;
+        }
+        if (!markStale(SharedConfig.pushType, token)) {
+            return false;
+        }
+        SharedConfig.pushString = "";
+        SharedConfig.saveConfig();
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            UserConfig userConfig = UserConfig.getInstance(a);
+            userConfig.registeredForPush = false;
+            userConfig.saveConfig(false);
+        }
+        retireToken(SharedConfig.pushType, token);
+        return true;
+    }
+
+    private static boolean retireSimplePush() {
+        String token = NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String();
+        if (TextUtils.isEmpty(token)) {
+            return true;
+        }
+        if (!markStale(PUSH_TYPE_SIMPLE, token)) {
+            return false;
+        }
+        NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().setConfigString("");
+        retireToken(PUSH_TYPE_SIMPLE, token);
+        return true;
+    }
+
+    // Call before the token stops being the current one, then retireToken() after. While it is still
+    // current the record is dropped as live, so a restart in between does not unregister it.
+    // Returns false if the record could not be saved: keep the token then.
+    public static synchronized boolean markStale(@PushType int pushType, String token) {
+        if (TextUtils.isEmpty(token)) {
+            return true;
+        }
+        String entry = pushType + ":" + token;
+        // Written synchronously, so it reaches disk before the switch does
+        if (!setStale(entry, true, true)) {
+            FileLog.e("Failed to save the retired push token");
+            return false;
+        }
+        switchingTokens.add(entry);
+        return true;
+    }
+
+    // Call after the token stopped being the current one, otherwise it is dropped as live
+    public static void retireToken(@PushType int pushType, String token) {
+        if (TextUtils.isEmpty(token)) {
+            return;
+        }
+        String entry = pushType + ":" + token;
+        synchronized (PushListenerController.class) {
+            setStale(entry, true);
+            switchingTokens.remove(entry);
+        }
+        AndroidUtilities.runOnUIThread(PushListenerController::unregisterStaleTokens);
+    }
+
+    private static SharedPreferences staleTokenPrefs() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("push_stale_tokens", Context.MODE_PRIVATE);
+    }
+
+    private static synchronized Set<String> getStaleTokens() {
+        return new HashSet<>(staleTokenPrefs().getStringSet("tokens", Collections.emptySet()));
+    }
+
+    private static void setStale(String entry, boolean stale) {
+        setStale(entry, stale, false);
+    }
+
+    private static synchronized boolean setStale(String entry, boolean stale, boolean sync) {
+        Set<String> tokens = getStaleTokens();
+        if (stale) {
+            retirements.put(entry, getRetirements(entry) + 1);
+        } else {
+            retirements.remove(entry);
+        }
+        if (sync) {
+            tokens.add(entry);
+            // Also flushes an earlier apply() of the entry
+            return staleTokenPrefs().edit().putStringSet("tokens", tokens).commit();
+        }
+        if (stale ? tokens.add(entry) : tokens.remove(entry)) {
+            staleTokenPrefs().edit().putStringSet("tokens", tokens).apply();
+        }
+        return true;
+    }
+
+    private static synchronized int getRetirements(String entry) {
+        Integer count = retirements.get(entry);
+        return count == null ? 0 : count;
+    }
+
+    // Under the lock of markStale(), so a token being switched away from or dropped is not dropped as live.
+    // Returns true if the entry is not to be unregistered now.
+    private static synchronized boolean dropIfCurrent(String entry, int pushType, String token, boolean noAccounts) {
+        if (switchingTokens.contains(entry) || registeringTokens.containsKey(entry)) {
+            return true;
+        }
+        if (noAccounts || isLive(pushType, token)) {
+            setStale(entry, false);
+            return true;
+        }
+        // Under the same lock as registrationStarted(), so a registration either keeps the record or is skipped
+        unregisteringTokens.add(entry);
+        return false;
+    }
+
+    // Returns true if the token was retired again since retiredBefore was read
+    private static synchronized boolean finishUnregistering(String entry, int retiredBefore, boolean failed) {
+        // Under the lock of registrationStarted(), like the start of the unregistration
+        unregisteringTokens.remove(entry);
+        if (getRetirements(entry) != retiredBefore) {
+            return true;
+        }
+        if (!failed) {
+            setStale(entry, false);
+        }
+        return false;
+    }
+
+    // Call right before sending registerDevice for the token, from any thread. Telegram may accept it after an
+    // unregistration that finished meanwhile, so its record is kept until registrationFinished().
+    // Returns false if the token is no longer current, or is being unregistered: the unregistration registers
+    // it again when it ends if it became current meanwhile.
+    public static synchronized boolean registrationStarted(@PushType int pushType, String token) {
+        String entry = pushType + ":" + token;
+        if (!isLive(pushType, token) || unregisteringTokens.contains(entry)) {
+            return false;
+        }
+        Integer count = registeringTokens.get(entry);
+        registeringTokens.put(entry, count == null ? 1 : count + 1);
+        return true;
+    }
+
+    // Call on the UI thread when the registerDevice request ended. A token that is no longer current is
+    // retired again, so it is unregistered after the registration.
+    public static void registrationFinished(@PushType int pushType, String token) {
+        String entry = pushType + ":" + token;
+        synchronized (PushListenerController.class) {
+            Integer count = registeringTokens.get(entry);
+            if (count == null || count <= 1) {
+                registeringTokens.remove(entry);
+            } else {
+                registeringTokens.put(entry, count - 1);
+            }
+        }
+        if (!isLive(pushType, token)) {
+            retireToken(pushType, token);
+        }
+    }
+
+    // The exact prefix retireToken() writes, or -1
+    private static int parseType(String prefix) {
+        for (int pushType : new int[]{PUSH_TYPE_FIREBASE, PUSH_TYPE_SIMPLE, PUSH_TYPE_WEB, PUSH_TYPE_HUAWEI}) {
+            if (Integer.toString(pushType).equals(prefix)) {
+                return pushType;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isLive(@PushType int pushType, String token) {
+        return pushType == SharedConfig.pushType && token.equals(SharedConfig.pushString)
+                || pushType == PUSH_TYPE_SIMPLE && token.equals(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String());
+    }
+
+    private static void unregisterStaleTokens() {
+        if (!accountsLoaded) {
+            // A push callback started the process: tearDownPreviousMode() runs it once the accounts are loaded
+            return;
+        }
+        ArrayList<Integer> accounts = new ArrayList<>();
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (UserConfig.getInstance(a).isClientActivated()) {
+                accounts.add(a);
+            }
+        }
+        for (String entry : getStaleTokens()) {
+            if (unregisteringTokens.contains(entry)) {
+                continue;
+            }
+            int separator = entry.indexOf(':');
+            int pushType = separator > 0 ? parseType(entry.substring(0, separator)) : -1;
+            if (pushType < 0 || separator == entry.length() - 1) {
+                // Not written by retireToken(), e.g. a restored backup
+                setStale(entry, false);
+                continue;
+            }
+            String token = entry.substring(separator + 1);
+            if (dropIfCurrent(entry, pushType, token, accounts.isEmpty())) {
+                continue;
+            }
+            int retiredBefore = getRetirements(entry);
+            int[] pending = {accounts.size()};
+            boolean[] failed = {false};
+            for (int account : accounts) {
+                MessagesController.getInstance(account).unregisterPush(pushType, token, done -> {
+                    failed[0] |= !done;
+                    if (--pending[0] > 0) {
+                        return;
+                    }
+                    if (finishUnregistering(entry, retiredBefore, failed[0])) {
+                        // A request in flight registered it again
+                        unregisterStaleTokens();
+                    }
+                    if (pushType == PUSH_TYPE_SIMPLE && token.equals(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String())) {
+                        // The Simple Push next to Web Push became current again while being unregistered
+                        for (int a : accounts) {
+                            MessagesController.getInstance(a).registerSimplePush(token);
+                        }
+                    } else if (isLive(pushType, token)) {
+                        // Became current again while being unregistered
+                        for (int a : accounts) {
+                            UserConfig.getInstance(a).registeredForPush = false;
+                            MessagesController.getInstance(a).registerForPush(SharedConfig.pushType, SharedConfig.pushString);
+                        }
+                    }
+                });
+            }
+        }
     }
 
     public static void processRemoteMessage(@PushType int pushType, String data, long time) {
@@ -294,12 +638,19 @@ public class PushListenerController {
                                     args[a] = loc_args.getString(a);
                                 }
                             } else {
+                                countDownLatch.countDown();
                                 return;
                             }
-                            if (args.length < 2) return;
+                            if (args.length < 2) {
+                                countDownLatch.countDown();
+                                return;
+                            }
 
                             final String data_url = custom.optString("url");
-                            if (TextUtils.isEmpty(data_url)) return;
+                            if (TextUtils.isEmpty(data_url)) {
+                                countDownLatch.countDown();
+                                return;
+                            }
 
                             final long dialogId = UserObject.OAUTH; // UserConfig.getInstance(currentAccount).getClientUserId();
                             final String messageText = LocaleController.formatString(R.string.BotAuthNotification, args[0], args[1]);
@@ -1818,14 +2169,27 @@ public class PushListenerController {
     public static IPushListenerServiceProvider getProvider() {
         if (instance != null)
             return instance;
-        switch (NaConfig.INSTANCE.getPushServiceType().Int()) {
+        // A push callback may start the process before postInitApplication() loads the settings: read the saved mode
+        ConfigItem pushServiceType = NaConfig.INSTANCE.getPushServiceType();
+        int type;
+        try {
+            type = NaConfig.getPreferences().getInt(pushServiceType.getKey(), pushServiceType.Int());
+        } catch (ClassCastException e) {
+            // An imported value of another type: loading the settings replaces it with the default too
+            type = pushServiceType.Int();
+        }
+        switch (type) {
             case 1:
             case 3: {
                 instance = new GooglePushListenerServiceProvider();
                 break;
             }
             case 2: {
-                instance = new UnifiedPushListenerServiceProvider();
+                instance = new UnifiedPushListenerServiceProvider(false);
+                break;
+            }
+            case 4: {
+                instance = new UnifiedPushListenerServiceProvider(true);
                 break;
             }
             default: {
