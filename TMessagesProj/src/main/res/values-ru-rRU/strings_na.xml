@@ -29,7 +29,7 @@
     <string name="InputMessageId">Введите ID сообщения</string>
     <string name="ToTheMessage">К сообщению</string>
     <string name="ZalgoFilter">Фильтровать символы «Zalgo»</string>
-    <string name="ZalgoFilterNotice">Все символы «Z̷͍͌ā̸̜l̸̞̂g̷̝͘o̶̩̓» в никнеймах и сообщениях будут удалены.</string>
+    <string name="ZalgoFilterNotice">Все искажающие текст символы «Zalgo» в никнеймах и сообщениях будут удалены.</string>
     <string name="AlwaysShowDownloadIcon">Всегда показывать значок «Загрузки»</string>
     <string name="HideTitle">Скрыть заголовок</string>
     <string name="IgnoreUnreadCount">Скрыть количество непрочитанных</string>
@@ -105,4 +105,5 @@
     <string name="VideoPlayerDecoderPreferSW">Предпочтение SW</string>
     <string name="VideoPlayerDecoderHardware">Только HW</string>
     <string name="VideoPlayerDecoderPreferHW">Предпочтение HW</string>
+    <string name="ShowForwardCount">Показывать количество пересылок</string>
 </resources>

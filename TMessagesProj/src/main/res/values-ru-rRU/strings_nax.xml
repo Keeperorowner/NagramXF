@@ -59,7 +59,7 @@
     <string name="LlmModelName">Модель</string>
     <string name="LlmApiUrlNotice">Базовый URL API. Если оставить поле пустым, по умолчанию будет использоваться конечная точка, совместимая с Gemini OpenAI.</string>
     <string name="LlmApiKeyNotice">Введите один или несколько ключей API, разделенных запятыми (например: ключ1,ключ2). Несколько ключей будут использоваться поочерёдно.</string>
-    <string name="LlmProviderPreset">Поставщик модели</string>
+    <string name="LlmProviderPreset">Поставщик</string>
     <string name="LlmProviderCustom">Пользовательский</string>
     <string name="LlmProviderOpenAIKey">Ключ API OpenAI</string>
     <string name="LlmProviderGeminiKey">Ключ API Gemini</string>
@@ -74,7 +74,7 @@
     <string name="LlmContextSize">Количество контекстных сообщений</string>
     <string name="LlmUseContextInAutoTranslate">Использовать контекст при автоматическом переводе</string>
     <string name="LlmUseContextInAutoTranslateNotice">Может увеличить использование токенов и задержку.</string>
-    <string name="LlmTemperature">Температура</string>
+    <string name="LlmTemperature">ИИ-температура</string>
     <string name="LlmModelsLoadFailed">Не удалось загрузить список моделей.</string>
     <string name="LlmTest">Тест</string>
     <string name="LlmTestResultHttpStatusCode">HTTP-код</string>
@@ -84,7 +84,7 @@
     <string name="TranslucentDeletedMessages">Полупрозрачные удалённые сообщения</string>
     <string name="ArticleTranslationProvider">Сервис перевода статей</string>
     <string name="EnableSeparateArticleTranslator">Использовать другой сервис для статей</string>
-    <string name="DisableCrashlyticsCollection">Отключить Firebase Crashlytics</string>
+    <string name="DisableCrashlyticsCollection">Отключить отправку отчетов о сбоях</string>
     <string name="ShowStickersRowToplevel">Показывать «Стикеры и эмодзи» в основных настройках</string>
     <string name="HideShareButtonInChannel">Скрыть боковую кнопку «Поделиться»</string>
     <string name="DeleteCloudBackup">Очистить облачные данные</string>
@@ -115,11 +115,11 @@
     <string name="ShadowBanRemoved">Удалено из **пользовательских фильтров**.</string>
     <string name="botCommandConfirmTitle">Отправить команду</string>
     <string name="botCommandConfirmText">Вы хотите отправить эту команду?\n\n%s</string>
-    <string name="MessageSavingSaveMediaInPrivateChats">… в личных чатах</string>
-    <string name="MessageSavingSaveMediaInPublicChannels">… в публичных каналах</string>
-    <string name="MessageSavingSaveMediaInPrivateChannels">… в частных каналах</string>
-    <string name="MessageSavingSaveMediaInPublicGroups">… в публичных группах</string>
-    <string name="MessageSavingSaveMediaInPrivateGroups">… в частных группах</string>
+    <string name="MessageSavingSaveMediaInPrivateChats">В личных чатах</string>
+    <string name="MessageSavingSaveMediaInPublicChannels">В публичных каналах</string>
+    <string name="MessageSavingSaveMediaInPrivateChannels">В частных каналах</string>
+    <string name="MessageSavingSaveMediaInPublicGroups">В публичных группах</string>
+    <string name="MessageSavingSaveMediaInPrivateGroups">В частных группах</string>
     <string name="TelegramUIAutoTranslate">Переводить чаты целиком</string>
     <string name="TranslatorMode">С исходным текстом</string>
     <string name="TranslatorModeAppend">Добавлять</string>
@@ -172,7 +172,7 @@
     <string name="TgBrowserOpenFail_Desc">Выбранная операция недоступна, поскольку встроенный браузер отключён.</string>
     <string name="MapPreviewProviderYandexNax">Яндекс</string>
     <string name="GhostMode">Режим «Призрака»</string>
-    <string name="GhostEssentialsHeader">Настройки «Призрака»</string>
+    <string name="GhostEssentialsHeader">Основные</string>
     <string name="EnableGhostMode">Включить «Призрака»</string>
     <string name="DisableGhostMode">Отключить «Призрака»</string>
     <string name="GhostModeEnabled">Режим «Призрака» включён</string>
@@ -219,8 +219,8 @@
     <string name="TranscribeProviderGeminiPrompt">Промпт (необязательно)</string>
     <string name="uploadBoost">Увеличить скорость отправки</string>
     <string name="HideDividers">Скрыть разделители</string>
-    <string name="IconReplacements">Замена значков</string>
-    <string name="IconReplacementSolar">Solar от @Design480</string>
+    <string name="IconReplacements">Стиль значков</string>
+    <string name="IconReplacementSolar">Solar</string>
     <string name="DebugMenuEnableInvoicePayment">Включить оплату счетов</string>
     <string name="DebugMenuDisableInvoicePayment">Отключить оплату счетов</string>
     <string name="DebugMenuUseCamera2Api">Использовать API Camera 2</string>
@@ -238,7 +238,7 @@
     <string name="DebugMenuMakeMemoryDump">Создать дамп памяти</string>
     <string name="DebugMenuShowFrameMetrics">Показать метрики кадров</string>
     <string name="DebugMenuHideFrameMetrics">Скрыть метрики кадров</string>
-    <string name="TranslateMessageLLM">Перевести с помощью ИИ</string>
+    <string name="TranslateMessageLLM">Перевести ИИ</string>
     <string name="EditLocalNameOverride">Изменение локального названия.</string>
     <string name="ResetChatNameOverrides">Сбросить названия чатов</string>
     <string name="ResetChatNameNotification">Изменённые названия чатов очищены.</string>
@@ -247,7 +247,7 @@
     <string name="OpenAiApiCredentialsDialog">Настройте API, совместимый с OpenAI. Вы можете обратиться к этой **документации**.\n</string>
     <string name="OpenAiCredentialsNotSet">Учётные данные API не настроены.</string>
     <string name="ApiNotSupportedOnAndroidVersion">Этот поставщик API не поддерживается на вашей версии Android (требуется Android 8.0+).</string>
-    <string name="AppIconTelegramOriginal">Классическая</string>
+    <string name="AppIconTelegramOriginal">Оригинальная</string>
     <string name="BurnTtlMessage">Сжечь</string>
     <string name="StreamMkvNax">Показывать MKV как видео</string>
     <string name="StreamAllVideoNax">Стриминг всех видео</string>
@@ -491,9 +491,9 @@
     <string name="ChatHistory_ChatsRemoved_many">Удалено %1$d чатов</string>
     <string name="AppIconNagram">Nagram</string>
     <string name="AppIconTelegram">Telegram</string>
-    <string name="AyuMoments">AyuMoments</string>
+    <string name="AyuMoments">Приватность</string>
     <string name="BackAnimationSpring">Пружинная</string>
-    <string name="IconReplacementRemix">Иконки Remix</string>
+    <string name="IconReplacementRemix">Remix</string>
     <string name="LlmApiUrl">URL API</string>
     <string name="OpenAiApiBaseUrlHint">URL API ([…]/chat/completions)</string>
     <string name="TranscribeProviderGemini">Gemini</string>
