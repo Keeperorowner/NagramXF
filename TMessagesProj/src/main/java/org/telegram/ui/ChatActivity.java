@@ -32079,49 +32079,15 @@ public class ChatActivity extends BaseFragment implements
         bottomChannelButtonsLayout.showButton(ChatActivityChannelButtonsLayout.BUTTON_GIFT, !showSuggestButton && showGiftButton && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE, animated);
         bottomChannelButtonsLayout.showButton(ChatActivityChannelButtonsLayout.BUTTON_GIGA_GROUP_INFO, showGigaGroupButton && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE, animated);
 
-        final boolean hideBottomInputContainer = isBottomButtonHidden() && !forceVisible && !bottomOverlayLinks;
+        final boolean hideBottomInputContainer = isBottomButtonHidden() && !forceVisible && !bottomOverlayLinks
+                && !inPreviewMode && !isFeedSearch() && !(searchItem != null && searchItemVisible) && chatMode != MODE_SEARCH;
         if (hideBottomInputContainer) {
             bottomOverlayChatText.setText("");
             bottomChannelButtonsLayout.setVisibility(View.GONE);
             chatActivityEnterView.setVisibility(View.GONE);
-            chatInputViewsContainer.setVisibility(View.VISIBLE);
-            chatInputViewsContainer.setBackgroundWithFadeDrawable(fadeDrawable);
-        } else if (isReport()) {
-            bottomChannelButtonsLayout.setVisibility(View.VISIBLE);
-            chatActivityEnterView.setVisibility(View.INVISIBLE);
-            chatInputViewsContainer.setVisibility(View.VISIBLE);
-            chatInputViewsContainer.setBackgroundWithFadeDrawable(fadeDrawable);
-        } else if (chatMode == MODE_PINNED ||
-                currentChat != null && (!ChatObject.isMonoForum(currentChat) || !isSubscriberSuggestions) && ((ChatObject.isNotInChat(currentChat) && !UserObject.isBotForum(currentUser) || !ChatObject.canWriteToChat(currentChat)) && (currentChat.join_to_send || !isThreadChat() || ChatObject.isForum(currentChat)) || forumTopic != null && forumTopic.closed && !ChatObject.canManageTopic(currentAccount, currentChat, forumTopic) || shouldDisplaySwipeToLeftToReplyInForum()) ||
-                currentUser != null && (UserObject.isDeleted(currentUser) || userBlocked || UserObject.isReplyUser(currentUser))) {
-            if (chatActivityEnterView.isEditingMessage()) {
-                chatActivityEnterView.setVisibility(View.VISIBLE);
-                bottomChannelButtonsLayout.setVisibility(View.INVISIBLE);
-                chatActivityEnterView.setFieldFocused();
-                AndroidUtilities.runOnUIThread(() -> chatActivityEnterView.openKeyboard(), 100);
-            } else {
-                bottomChannelButtonsLayout.setVisibility(View.VISIBLE);
-                chatActivityEnterView.setFieldFocused(false);
-                chatActivityEnterView.setVisibility(View.INVISIBLE);
-                chatActivityEnterView.closeKeyboard();
-                if (suggestEmojiPanel != null) {
-                    suggestEmojiPanel.forceClose();
-                }
-            }
-            chatInputViewsContainer.setVisibility(View.VISIBLE);
-            chatInputViewsContainer.setBackgroundWithFadeDrawable(fadeDrawable);
-        } else {
-            if (!sentBotStart && botUser != null && currentUser != null && currentUser.bot || currentUser != null && currentUser.id == UserObject.VERIFY || chatMode == MODE_SAVED && getSavedDialogId() != getUserConfig().getClientUserId()) {
-                bottomChannelButtonsLayout.setVisibility(View.VISIBLE);
-                chatActivityEnterView.setVisibility(View.INVISIBLE);
-            } else {
-                chatActivityEnterView.setVisibility(View.VISIBLE);
-                chatActivityEnterView.setFieldFocused(false);
-                bottomChannelButtonsLayout.setVisibility(View.INVISIBLE);
-            }
-            chatInputViewsContainer.setVisibility(View.VISIBLE);
-            chatInputViewsContainer.setBackgroundWithFadeDrawable(fadeDrawable);
         }
+        chatInputViewsContainer.setVisibility(View.VISIBLE);
+        chatInputViewsContainer.setBackgroundWithFadeDrawable(fadeDrawable);
         chatInputViewsContainer.getFadeView().invalidate();
         onBottomItemsVisibilityChanged();
 
