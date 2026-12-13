@@ -5,7 +5,6 @@ import android.util.Base64
 import androidx.core.content.edit
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
-import org.telegram.messenger.BuildConfig
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.SharedConfig
 import tw.nekomimi.nekogram.NekoConfig
@@ -2209,8 +2208,7 @@ object NaConfig {
                     getPreferences().edit().remove(o.key).apply()
                 }
             }
-            val lastIcon = if (BuildConfig.CANARY) 4 else 3
-            if (notificationIcon.Int() !in 0..lastIcon) {
+            if (notificationIcon.Int() !in 0..4) {
                 notificationIcon.changed(notificationIcon.defaultValue)
             }
             configLoaded = true
