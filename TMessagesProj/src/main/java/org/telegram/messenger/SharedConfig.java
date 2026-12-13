@@ -289,7 +289,7 @@ public class SharedConfig {
     public static int passportConfigHash;
 
     private static boolean configLoaded;
-    private static final Object sync = new Object();
+    static final Object sync = new Object();
     private static final Object localIdSync = new Object();
 
 //    public static int saveToGalleryFlags;

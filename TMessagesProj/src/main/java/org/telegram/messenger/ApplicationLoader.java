@@ -631,16 +631,22 @@ public class ApplicationLoader extends Application {
 
     private static void initPushServices() {
         AndroidUtilities.runOnUIThread(() -> {
-            if (getPushProvider().hasServices()) {
-                getPushProvider().onRequestPushToken();
-            } else {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.d("No valid " + getPushProvider().getLogTitle() + " APK found.");
-                }
-                SharedConfig.pushStringStatus = "__NO_GOOGLE_PLAY_SERVICES__";
-                PushListenerController.sendRegistrationToServer(getPushProvider().getPushType(), null);
+            // The in-app service does not wait for the previous mode to be torn down
+            if (!getPushProvider().hasServices()) {
                 startPushService();
             }
+            PushListenerController.tearDownPreviousMode(() -> {
+                if (getPushProvider().hasServices()) {
+                    getPushProvider().onRequestPushToken();
+                } else {
+                    if (BuildVars.LOGS_ENABLED) {
+                        FileLog.d("No valid " + getPushProvider().getLogTitle() + " APK found.");
+                    }
+                    SharedConfig.pushStringStatus = "__NO_GOOGLE_PLAY_SERVICES__";
+                    PushListenerController.sendRegistrationToServer(getPushProvider().getPushType(), null);
+                    startPushService();
+                }
+            });
         }, 1000);
     }
 
