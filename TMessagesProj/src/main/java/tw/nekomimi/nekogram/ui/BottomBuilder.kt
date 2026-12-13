@@ -283,6 +283,7 @@ class BottomBuilder(val ctx: Context, val needFocus: Boolean = true, val bgColor
 
     fun create(): BottomSheet {
         return builder.create().also {
+            it.fixNavigationBar(bgColor)
             onShowListener?.also(it::setOnShowListener)
         }
     }
