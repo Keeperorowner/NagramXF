@@ -36,6 +36,7 @@
     <string name="SquareFloatingButton">四角いフローティングボタン</string>
     <string name="SeparateHeaders">セクションヘッダーを分離</string>
     <string name="PushServiceTypeUnifiedGateway">Unified Push ゲートウェイ</string>
+    <string name="PushServiceTypeUnifiedFcmVapidKey">ゲートウェイ VAPID キー</string>
     <string name="RegexFiltersEnabled">メッセージフィルターを有効化</string>
     <string name="RegexFiltersMaskMessages">フィルタまたはブロックされたメッセージを非表示ではなくマスクする</string>
     <string name="RegexFiltersMaskMessagesShort">非表示の代わりにマスク</string>
