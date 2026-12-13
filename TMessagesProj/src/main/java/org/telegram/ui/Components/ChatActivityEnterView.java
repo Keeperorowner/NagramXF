@@ -695,10 +695,10 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     /** [DICT-HOLD] the button dictates now: the voice slot is the dictation's, and it's in that mode (not round video) */
     private boolean dictHold() {
-        return dictHoldMode && !(hasRecordVideo && isInVideoMode());
+        return dictHoldMode && !useMediaMenuForRecorder() && !(hasRecordVideo && isInVideoMode());
     }
     private boolean useMediaMenuForRecorder() {
-        return NekoConfig.useChatAttachMediaMenu.Bool() && !isStories && !isIOSInputStyle() && !dictHoldMode;
+        return NekoConfig.useChatAttachMediaMenu.Bool() && !isStories && !isIOSInputStyle();
     }
 
     private Drawable dictHoldIcon;
