@@ -8234,6 +8234,7 @@ public class ChatActivity extends BaseFragment implements
         progressView.addView(progressView2, LayoutHelper.createFrame(36, 36, Gravity.CENTER));
 
         progressBar = new RadialProgressView(context, themeDelegate);
+        progressBar.setStyle(RadialProgressView.STYLE_M3_LOADING);
         progressBar.setSize(AndroidUtilities.dp(28));
         progressBar.setProgressColor(getThemedColor(isCompactMode() ? Theme.key_chat_compact_progress : Theme.key_chat_serviceText));
         progressView.addView(progressBar, LayoutHelper.createFrame(32, 32, Gravity.CENTER));

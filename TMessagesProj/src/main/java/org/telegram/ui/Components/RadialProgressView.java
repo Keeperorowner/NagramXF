@@ -10,6 +10,7 @@ package org.telegram.ui.Components;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
@@ -18,6 +19,9 @@ import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 
 import androidx.annotation.Keep;
+import androidx.annotation.NonNull;
+
+import com.google.android.material.loadingindicator.LoadingIndicator;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -52,8 +56,14 @@ public class RadialProgressView extends View implements Theme.Colorable {
     private boolean toCircle;
     private float toCircleProgress;
 
+    public static final int STYLE_CLASSIC = 0;
+    public static final int STYLE_M3_LOADING = 1;
+
     private boolean noProgress = true;
     private final Theme.ResourcesProvider resourcesProvider;
+    private int currentStyle = STYLE_CLASSIC;
+    private LoadingIndicator m3IndicatorView;
+    private Drawable m3Drawable;
 
     public RadialProgressView(Context context) {
         this(context, null);
@@ -129,7 +139,38 @@ public class RadialProgressView extends View implements Theme.Colorable {
                 background.setAlpha(a);
             }
             progressPaint.setAlpha(a);
+            if (m3Drawable != null) {
+                m3Drawable.setAlpha(a);
+            }
         }
+    }
+
+    public void setStyle(int style) {
+        if (currentStyle == style) {
+            return;
+        }
+        Drawable oldDrawable = m3Drawable;
+        currentStyle = style;
+        if (style == STYLE_M3_LOADING) {
+            if (m3IndicatorView == null) {
+                m3IndicatorView = new LoadingIndicator(getContext());
+                m3IndicatorView.setContainerColor(Color.TRANSPARENT);
+            }
+            m3IndicatorView.setIndicatorSize(size);
+            m3IndicatorView.setIndicatorColor(progressColor);
+            m3Drawable = m3IndicatorView.getDrawable();
+        } else {
+            m3Drawable = null;
+        }
+        if (oldDrawable != null && oldDrawable != m3Drawable) {
+            oldDrawable.setVisible(false, false);
+            oldDrawable.setCallback(null);
+        }
+        if (m3Drawable != null) {
+            m3Drawable.setCallback(this);
+            setM3Visible(isShown(), true);
+        }
+        invalidate();
     }
 
     public void setNoProgress(boolean value) {
@@ -246,6 +287,9 @@ public class RadialProgressView extends View implements Theme.Colorable {
 
     public void setSize(int value) {
         size = value;
+        if (m3IndicatorView != null) {
+            m3IndicatorView.setIndicatorSize(size);
+        }
         invalidate();
     }
 
@@ -256,6 +300,9 @@ public class RadialProgressView extends View implements Theme.Colorable {
     public void setProgressColor(int color) {
         progressColor = color;
         progressPaint.setColor(progressColor);
+        if (m3IndicatorView != null) {
+            m3IndicatorView.setIndicatorColor(progressColor);
+        }
     }
 
     public void toCircle(boolean toCircle, boolean animated) {
@@ -267,6 +314,13 @@ public class RadialProgressView extends View implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (currentStyle != STYLE_CLASSIC && m3Drawable != null) {
+            int x = (getMeasuredWidth() - size) / 2;
+            int y = (getMeasuredHeight() - size) / 2;
+            m3Drawable.setBounds(x, y, x + size, y + size);
+            m3Drawable.draw(canvas);
+            return;
+        }
         int x = (getMeasuredWidth() - size) / 2;
         int y = (getMeasuredHeight() - size) / 2;
         cicleRect.set(x, y, x + size, y + size);
@@ -275,6 +329,13 @@ public class RadialProgressView extends View implements Theme.Colorable {
     }
 
     public void draw(Canvas canvas, float cx, float cy) {
+        if (currentStyle != STYLE_CLASSIC && m3Drawable != null) {
+            int x = (int) (cx - size / 2f);
+            int y = (int) (cy - size / 2f);
+            m3Drawable.setBounds(x, y, x + size, y + size);
+            m3Drawable.draw(canvas);
+            return;
+        }
         cicleRect.set(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy +  size / 2f);
         canvas.drawArc(cicleRect, radOffset, drawingCircleLenght = currentCircleLength, false, progressPaint);
         updateAnimation();
@@ -286,5 +347,28 @@ public class RadialProgressView extends View implements Theme.Colorable {
 
     private int getThemedColor(int key) {
         return Theme.getColor(key, resourcesProvider);
+    }
+
+    @Override
+    protected boolean verifyDrawable(@NonNull Drawable who) {
+        return who == m3Drawable || super.verifyDrawable(who);
+    }
+
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        setM3Visible(isVisible, false);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        setM3Visible(false, false);
+        super.onDetachedFromWindow();
+    }
+
+    private void setM3Visible(boolean visible, boolean restart) {
+        if (m3Drawable != null) {
+            m3Drawable.setVisible(visible, restart && visible);
+        }
     }
 }

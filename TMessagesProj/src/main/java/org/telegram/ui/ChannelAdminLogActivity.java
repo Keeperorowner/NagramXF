@@ -1470,6 +1470,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         progressView.addView(progressView2, LayoutHelper.createFrame(36, 36, Gravity.CENTER));
 
         progressBar = new RadialProgressView(context);
+        progressBar.setStyle(RadialProgressView.STYLE_M3_LOADING);
         progressBar.setSize(dp(28));
         progressBar.setProgressColor(Theme.getColor(Theme.key_chat_serviceText));
         progressView.addView(progressBar, LayoutHelper.createFrame(32, 32, Gravity.CENTER));
