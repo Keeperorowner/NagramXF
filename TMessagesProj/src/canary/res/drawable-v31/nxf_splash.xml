@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="320dp" android:height="320dp"
+            android:viewportWidth="384" android:viewportHeight="384">
+            <group android:translateX="72" android:translateY="72">
+                <path android:fillColor="@color/nxf_type_bg"
+                    android:pathData="M0 120 A120 120 0 1 0 240 120 A120 120 0 1 0 0 120 Z" />
+                <group android:pivotX="120" android:pivotY="120" android:scaleX="0.81" android:scaleY="0.81">
+                    <group android:name="down">
+                        <path android:name="downInk" android:fillColor="@color/nxf_type_lime" android:pathData="@string/nxf_type_down" />
+                    </group>
+                    <group android:name="up">
+                        <path android:name="upInk" android:fillColor="@color/nxf_type_lime" android:pathData="@string/nxf_type_up" />
+                    </group>
+                    <group android:name="bars">
+                        <path android:name="barsInk" android:fillColor="@color/nxf_type_lime" android:pathData="@string/nxf_type_bars" />
+                    </group>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="down">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="184" android:interpolator="@interpolator/nxf_press">
+                <propertyValuesHolder android:propertyName="translateX" android:valueFrom="-28" android:valueTo="0" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="translateY" android:valueFrom="-34" android:valueTo="0" android:valueType="floatType" />
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="downInk">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.25" android:valueTo="1"
+                android:duration="72" android:interpolator="@interpolator/nxf_press" />
+        </aapt:attr>
+    </target>
+    <target android:name="up">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:startOffset="66" android:duration="189" android:interpolator="@interpolator/nxf_press">
+                <propertyValuesHolder android:propertyName="translateX" android:valueFrom="37" android:valueTo="0" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="translateY" android:valueFrom="-40" android:valueTo="0" android:valueType="floatType" />
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="upInk">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="120" android:interpolator="@android:interpolator/linear">
+                <propertyValuesHolder android:propertyName="fillAlpha" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="0" />
+                    <keyframe android:fraction="0.55" android:value="0" />
+                    <keyframe android:fraction="1" android:value="1" android:interpolator="@interpolator/nxf_press" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="bars">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="translateX" android:valueType="floatType" android:valueFrom="49" android:valueTo="0"
+                android:startOffset="155" android:duration="225" android:interpolator="@interpolator/nxf_press" />
+        </aapt:attr>
+    </target>
+    <target android:name="barsInk">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="214" android:interpolator="@android:interpolator/linear">
+                <propertyValuesHolder android:propertyName="fillAlpha" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="0" />
+                    <keyframe android:fraction="0.7243" android:value="0" />
+                    <keyframe android:fraction="1" android:value="1" android:interpolator="@interpolator/nxf_press" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+</animated-vector>

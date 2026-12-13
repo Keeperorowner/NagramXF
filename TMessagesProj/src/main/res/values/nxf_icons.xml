@@ -4,6 +4,10 @@
     <color name="nxf_swallow_bg">#E83E26</color>
     <color name="nxf_courier_bg">#FFC43C</color>
     <color name="nxf_type_bg">#191B1D</color>
+    <color name="nxf_type_lime">#C7F751</color>
+    <string name="nxf_type_down" translatable="false">M38 58 H89 L170 182 H120 Z</string>
+    <string name="nxf_type_up" translatable="false">M23 182 L137 58 H185 L71 182 Z</string>
+    <string name="nxf_type_bars" translatable="false">M137 58 H213 L205 91 H139 Z M111 110 H192 L184 143 H126 Z</string>
     <color name="nxf_paper">#FFF9E9</color>
     <color name="nxf_ink">#19181A</color>
     <string name="nxf_loop_path" translatable="false">M54 184 C85 160 79 100 111 100 C146 100 99 165 140 165 C198 165 202 59 125 59 C74 59 40 95 54 139</string>

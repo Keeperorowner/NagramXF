@@ -41,7 +41,7 @@ public class NotificationsService extends Service {
 //                    .setContentIntent(explainPendingIntent)
                     .setShowWhen(false)
                     .setOngoing(true)
-                    .setSmallIcon(R.drawable.neko_notification)
+                    .setSmallIcon(NotificationsController.getNotificationIconResId())
                     .setContentText(LocaleController.getString(R.string.NagramXPushService))
                     .build();
             try {

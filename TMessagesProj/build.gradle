@@ -302,6 +302,9 @@ android {
         }
     }
 
+    if (canaryBranding) {
+        sourceSets.staging.res.srcDir 'src/canary/res'
+    }
     sourceSets.plugin.jniLibs.srcDirs += "$buildDir/generated/chaquopyJniLibs"
     sourceSets.plugin.assets.srcDirs += "$buildDir/generated/chaquopyBootstrapNative"
     sourceSets.plugin.assets.srcDirs += "$buildDir/generated/chaquopyStdlib"

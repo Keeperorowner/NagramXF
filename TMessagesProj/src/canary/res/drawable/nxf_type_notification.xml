@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="208" android:viewportHeight="208">
+    <group android:translateX="-14" android:translateY="-16">
+        <path android:fillColor="#FFFFFF" android:pathData="@string/nxf_type_down" />
+        <path android:fillColor="#FFFFFF" android:pathData="@string/nxf_type_up" />
+        <path android:fillColor="#FFFFFF" android:pathData="@string/nxf_type_bars" />
+    </group>
+</vector>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nxf_notification_bg">@color/nxf_type_bg</color>
+    <item type="drawable" name="nxf_brand_notification">@drawable/nxf_type_notification</item>
+</resources>

@@ -4,13 +4,12 @@
         android:width="40dp"
         android:height="40dp">
         <shape android:shape="oval">
-            <solid android:color="#2ca5e0" />
+            <solid android:color="@color/nxf_notification_bg" />
         </shape>
     </item>
     <item
-        android:drawable="@drawable/notification"
-		android:gravity="center"
-        android:left="-2dp"
-        android:width="24dp"
-        android:height="24dp" />
+        android:drawable="@drawable/nxf_brand_notification"
+        android:gravity="center"
+        android:width="28dp"
+        android:height="28dp" />
 </layer-list>

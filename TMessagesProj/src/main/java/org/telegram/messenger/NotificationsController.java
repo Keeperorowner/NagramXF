@@ -459,7 +459,7 @@ public class NotificationsController extends BaseController implements Notificat
                 PendingIntent contentIntent = PendingIntent.getActivity(ApplicationLoader.applicationContext,
                         currentAccount, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 NotificationCompat.Builder builder = new NotificationCompat.Builder(ApplicationLoader.applicationContext, channelId)
-                        .setSmallIcon(R.drawable.notification)
+                        .setSmallIcon(getNotificationIconResId())
                         .setContentTitle(LocaleController.getString(R.string.AppName))
                         .setContentText(message)
                         .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
@@ -6763,20 +6763,14 @@ public class NotificationsController extends BaseController implements Notificat
         return dialogsNotificationsFacade;
     }
 
-    private int getNotificationIconResId() {
-        int notificationIconConfigValue = NaConfig.INSTANCE.getNotificationIcon().Int();
-        switch (notificationIconConfigValue) {
-            case 0:
-                return R.drawable.notification;
-            case 1:
-                return R.drawable.nxf_loop_notification;
-            case 2:
-                return R.drawable.nxf_swallow_notification;
-            case 3:
-                return R.drawable.neko_notification;
-        }
-
-        return R.drawable.notification;
+    static int getNotificationIconResId() {
+        return switch (NaConfig.INSTANCE.getNotificationIcon().Int()) {
+            case 0 -> R.drawable.notification;
+            case 2 -> R.drawable.nxf_swallow_notification;
+            case 3 -> R.drawable.nxf_courier_notification;
+            case 4 -> R.drawable.nxf_loop_notification;
+            default -> R.drawable.nxf_brand_notification;
+        };
     }
 
     public void loadTopicsNotificationsExceptions(long dialogId, Consumer<HashSet<Integer>> consumer) {

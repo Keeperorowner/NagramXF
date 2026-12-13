@@ -3,8 +3,8 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="240" android:viewportHeight="240">
     <group android:pivotX="120" android:pivotY="120" android:scaleX="0.54" android:scaleY="0.54">
-        <path android:fillColor="#C7F751" android:pathData="M38 58 H89 L170 182 H120 Z" />
-        <path android:fillColor="#C7F751" android:pathData="M23 182 L137 58 H185 L71 182 Z" />
-        <path android:fillColor="#C7F751" android:pathData="M137 58 H213 L205 91 H139 Z M111 110 H192 L184 143 H126 Z" />
+        <path android:fillColor="@color/nxf_type_lime" android:pathData="@string/nxf_type_down" />
+        <path android:fillColor="@color/nxf_type_lime" android:pathData="@string/nxf_type_up" />
+        <path android:fillColor="@color/nxf_type_lime" android:pathData="@string/nxf_type_bars" />
     </group>
 </vector>

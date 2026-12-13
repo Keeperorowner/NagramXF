@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -96,12 +97,20 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
             getString(R.string.StyleModern),
             getString(R.string.StyleMaterialDesign3)
     }, null));
-    private final AbstractConfigCell notificationIconRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getNotificationIcon(), new String[]{
-            getString(R.string.MapPreviewProviderTelegram),
-            getString(R.string.AppIconLoop),
-            getString(R.string.AppIconSwallow),
-            getString(R.string.NekoX)
-    }, null));
+    private final AbstractConfigCell notificationIconRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getNotificationIcon(), notificationIconLabels(), null));
+
+    private static String[] notificationIconLabels() {
+        String[] labels = new String[BuildConfig.CANARY ? 5 : 4];
+        labels[0] = getString(R.string.MapPreviewProviderTelegram);
+        labels[1] = getString(BuildConfig.CANARY ? R.string.AppIconCanary : R.string.AppIconLoop);
+        labels[2] = getString(R.string.AppIconSwallow);
+        labels[3] = getString(R.string.AppIconCourier);
+        if (BuildConfig.CANARY) {
+            labels[4] = getString(R.string.AppIconLoop);
+        }
+        return labels;
+    }
+
     private final AbstractConfigCell tabletModeRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NekoConfig.tabletMode, new String[]{
             getString(R.string.TabletModeDefault),
             getString(R.string.Enable),
