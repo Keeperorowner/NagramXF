@@ -1558,11 +1558,28 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 checkFeedTabUnread();
             });
         }
-        o.add(R.drawable.msg_settings, getString(R.string.FeedSettings), () -> presentFragment(new FeedChannelsActivity()));
+        o.add(R.drawable.msg_settings, getString(R.string.FeedSettings), () -> {
+            if (officialNews) {
+                openNewsSettings();
+            } else {
+                presentFragment(new FeedChannelsActivity());
+            }
+        });
         setupPopupMenuStyle(o);
         o.setGravity(Gravity.LEFT);
         o.show();
         return true;
+    }
+
+    private void openNewsSettings() {
+        for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
+            final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
+            if (fragment instanceof NewsActivity) {
+                ((NewsActivity) fragment).openNewsSettings();
+                return;
+            }
+        }
+        presentFragment(new NewsSettingsActivity(null));
     }
 
     public boolean openCallsSelector(View anchor) {
