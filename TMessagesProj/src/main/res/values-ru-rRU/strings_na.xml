@@ -20,7 +20,6 @@
     <string name="ShowRPCError">Показывать ошибки RPC</string>
     <string name="ShowPremiumStickersAnimation">Показывать анимацию Premium-стикеров</string>
     <string name="AppIconOriginal">Оригинал</string>
-    <string name="AppIconImprint">Оттиск</string>
     <string name="AppIconLoop">Петля</string>
     <string name="AppIconSwallow">Ласточка</string>
     <string name="AppIconCourier">Курьер</string>

@@ -281,8 +281,8 @@
             android:enabled="false"
             android:name="org.telegram.messenger.ImprintIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_nxf_imprint"
-            android:roundIcon="@mipmap/ic_launcher_nxf_imprint"
+            android:icon="${launcherIcon}"
+            android:roundIcon="${launcherIcon}"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
