@@ -278,7 +278,7 @@ android {
         staging {
             if (canaryBranding) {
                 buildConfigField 'boolean', 'CANARY', 'true'
-                manifestPlaceholders.launcherIcon = '@mipmap/ic_launcher_nxf_type'
+                manifestPlaceholders.launcherIcon = '@mipmap/ic_launcher_nxf_canary'
             }
             debuggable = false
             jniDebuggable = false

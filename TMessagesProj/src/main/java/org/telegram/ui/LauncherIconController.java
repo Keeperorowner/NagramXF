@@ -59,8 +59,8 @@ public class LauncherIconController {
 
     public enum LauncherIcon {
         // Keep the default component name stable so upgrades preserve launcher overrides.
-        BRAND("DarkBlueIcon", BuildConfig.CANARY ? R.color.nxf_type_bg : R.drawable.nxf_azure_bg,
-                BuildConfig.CANARY ? R.drawable.nxf_type_fg : R.drawable.nxf_duet_fg,
+        BRAND("DarkBlueIcon", BuildConfig.CANARY ? R.drawable.nxf_canary_bg : R.drawable.nxf_azure_bg,
+                R.drawable.nxf_duet_fg,
                 BuildConfig.CANARY ? R.string.AppIconCanary : R.string.AppIconOriginal),
         DUET("DuetIcon", R.drawable.nxf_azure_bg, R.drawable.nxf_duet_fg, R.string.AppIconOriginal),
         FOLD("FoldIcon", R.drawable.nxf_fold_bg, R.drawable.nxf_fold_fg, R.string.AppIconFold),
