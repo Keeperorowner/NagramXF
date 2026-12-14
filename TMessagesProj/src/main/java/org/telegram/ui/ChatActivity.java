@@ -34851,6 +34851,7 @@ public class ChatActivity extends BaseFragment implements
         forwardingMessage = null;
         forwardingMessageGroup = null;
         selectedObjectToEditCaption = null;
+        lastMessageMenuStatus = null;
         for (int a = 1; a >= 0; a--) {
             selectedMessagesCanCopyIds[a].clear();
             selectedMessagesCanStarIds[a].clear();
@@ -35082,7 +35083,10 @@ public class ChatActivity extends BaseFragment implements
             }
             // AyuMoments menu end
 
-            if (options.isEmpty() && optionsView == null) {
+            final boolean hasGroupedActions = GroupedIconsView.useGroupedIcons()
+                    && this.lastMessageMenuStatus != null
+                    && this.lastMessageMenuStatus.hasAnyAction();
+            if (options.isEmpty() && optionsView == null && !hasGroupedActions) {
                 return false;
             }
 
@@ -36372,7 +36376,8 @@ public class ChatActivity extends BaseFragment implements
                 boolean showDirectForwardHint = shouldShowDirectForwardHint(message);
                 scrimPopupContainerLayout.addView(popupLayout, LayoutHelper.createLinearRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, 0, isReactionsAvailable ? 36 : 0, 0));
                 scrimPopupContainerLayout.setPopupWindowLayout(popupLayout);
-                if (GroupedIconsView.useGroupedIcons()) {
+                FrameLayout groupedIconsContainer = null;
+                if (hasGroupedActions) {
                     popupLayout.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
                     float outerBubbleSpacing = -8f;
                     FrameLayout bottomContainer = new FrameLayout(contentView.getContext());
@@ -36386,6 +36391,7 @@ public class ChatActivity extends BaseFragment implements
                     bottomContainer.addView(groupedIconsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, 0));
                     scrimPopupContainerLayout.addView(bottomContainer, LayoutHelper.createLinearRelatively(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, outerBubbleSpacing, isReactionsAvailable ? 36 : 0, 0));
                     scrimPopupContainerLayout.applyViewBottom(bottomContainer);
+                    groupedIconsContainer = bottomContainer;
 
                     if (showDirectForwardHint) {
                         TextView tv = new TextView(contentView.getContext());
@@ -36501,6 +36507,12 @@ public class ChatActivity extends BaseFragment implements
                             popupLayout.precalculateHeight();
                         }
                     }
+                }
+                if (groupedIconsContainer != null && popupLayout.getItemsCount() == 0) {
+                    popupLayout.setVisibility(View.GONE);
+                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) groupedIconsContainer.getLayoutParams();
+                    lp.topMargin = 0;
+                    groupedIconsContainer.setLayoutParams(lp);
                 }
             }
 
@@ -53213,6 +53225,10 @@ public class ChatActivity extends BaseFragment implements
                                      boolean allowDelete, boolean allowEdit,
                                      boolean allowReply, boolean allowReplyPm,
                                      boolean allowForward) {
+        boolean hasAnyAction() {
+            return allowCopy || allowCopyPhoto || allowCopyLink || allowCopyLinkPm
+                    || allowDelete || allowEdit || allowReply || allowReplyPm || allowForward;
+        }
     }
 
     public boolean isBlockedUser(long senderId) {
