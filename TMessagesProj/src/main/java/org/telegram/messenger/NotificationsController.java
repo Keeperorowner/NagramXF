@@ -1117,7 +1117,20 @@ public class NotificationsController extends BaseController implements Notificat
 
     public void processReadMessages(LongSparseIntArray inbox, long dialogId, int maxDate, int maxId, boolean isPopup) {
         ArrayList<MessageObject> popupArrayRemove = new ArrayList<>(0);
+        final long accountUserId = getUserConfig().getClientUserId();
+        final long session = getMessagesStorage().getStorageSession();
+        // Forum popup reads subtract only the pushes they remove: a push read elsewhere first must not count twice.
+        final boolean isForumPopup = isPopup && dialogId != 0 && maxDate == 0 && getMessagesController().isForum(dialogId);
+        // Explicit dialog reads are followed by their own dialog unread update; inbox reads of forums are not.
+        // Forum status is taken here, in queue order, so that inbox and popup reads agree on it.
+        final HashSet<Long> inboxForums = new HashSet<>();
+        for (int b = 0; inbox != null && b < inbox.size(); b++) {
+            if (getMessagesController().isForum(inbox.keyAt(b))) {
+                inboxForums.add(inbox.keyAt(b));
+            }
+        }
         notificationsQueue.postRunnable(() -> {
+            LongSparseIntArray readForumDialogs = null;
             if (inbox != null) {
                 for (int b = 0; b < inbox.size(); b++) {
                     long key = inbox.keyAt(b);
@@ -1147,10 +1160,17 @@ public class NotificationsController extends BaseController implements Notificat
                             delayedPushMessages.remove(messageObject);
                             pushMessages.remove(a);
                             a--;
+                            if (inboxForums.contains(key)) {
+                                if (readForumDialogs == null) {
+                                    readForumDialogs = new LongSparseIntArray();
+                                }
+                                readForumDialogs.put(key, readForumDialogs.get(key) + 1);
+                            }
                         }
                     }
                 }
             }
+            int popupRemovedCount = 0;
             if (dialogId != 0 && (maxId != 0 || maxDate != 0)) {
                 for (int a = 0; a < pushMessages.size(); a++) {
                     MessageObject messageObject = pushMessages.get(a);
@@ -1194,8 +1214,21 @@ public class NotificationsController extends BaseController implements Notificat
                             delayedPushMessages.remove(messageObject);
                             popupArrayRemove.add(messageObject);
                             a--;
+                            if (isPopup) {
+                                popupRemovedCount++;
+                            }
                         }
                     }
+                }
+            }
+            if (isCurrentNotificationSession(accountUserId, session)) {
+                if (readForumDialogs != null) {
+                    for (int a = 0; a < readForumDialogs.size(); a++) {
+                        updateReadForumPushDialog(readForumDialogs.keyAt(a), readForumDialogs.valueAt(a), accountUserId, session);
+                    }
+                }
+                if (isForumPopup && popupRemovedCount > 0) {
+                    updateReadForumPushDialog(dialogId, popupRemovedCount, accountUserId, session);
                 }
             }
             if (!popupArrayRemove.isEmpty()) {
@@ -1207,6 +1240,11 @@ public class NotificationsController extends BaseController implements Notificat
                 });
             }
         });
+        if (isPopup && dialogId != 0 && maxDate == 0 && !isForumPopup) {
+            LongSparseIntArray dialogsToUpdate = new LongSparseIntArray(1);
+            dialogsToUpdate.put(dialogId, -1);
+            processDialogsUpdateRead(dialogsToUpdate);
+        }
     }
 
     void processReadTopicMessages(long dialogId, long topicId, int maxId, boolean isForum) {
@@ -1218,14 +1256,9 @@ public class NotificationsController extends BaseController implements Notificat
                 return;
             }
             int removedCount = 0;
-            boolean hasRemainingMessages = false;
             for (int i = pushMessages.size() - 1; i >= 0; i--) {
                 MessageObject message = pushMessages.get(i);
-                if (message.getDialogId() != dialogId) {
-                    continue;
-                }
-                if (!isReadTopicMessage(message, dialogId, topicId, maxId, isForum)) {
-                    hasRemainingMessages |= !message.isStoryPush && !message.isStoryReactionPush;
+                if (message.getDialogId() != dialogId || !isReadTopicMessage(message, dialogId, topicId, maxId, isForum)) {
                     continue;
                 }
                 pushMessages.remove(i);
@@ -1246,26 +1279,6 @@ public class NotificationsController extends BaseController implements Notificat
             if (removedCount == 0) {
                 return;
             }
-            int oldCount = pushDialogs.get(dialogId, 0);
-            int newCount = Math.max(hasRemainingMessages ? 1 : 0, oldCount - removedCount);
-            if (newCount == 0) {
-                pushDialogs.remove(dialogId);
-                pushDialogsOverrideMention.remove(dialogId);
-                smartNotificationsDialogs.remove(dialogId);
-            } else {
-                pushDialogs.put(dialogId, newCount);
-            }
-            if (!getMessagesController().isCommunity(dialogId)) {
-                if (getMessagesController().isForum(dialogId)) {
-                    total_unread_count += (newCount > 0 ? 1 : 0) - (oldCount > 0 ? 1 : 0);
-                } else {
-                    total_unread_count += newCount - oldCount;
-                }
-            }
-            if (SharedConfig.showNotificationsForAllAccounts || currentAccount == UserConfig.selectedAccount) {
-                showOrUpdateNotification(false);
-            }
-            int pushDialogsCount = pushDialogs.size();
             AndroidUtilities.runOnUIThread(() -> {
                 if (!isCurrentNotificationSession(accountUserId, session)) {
                     return;
@@ -1274,15 +1287,55 @@ public class NotificationsController extends BaseController implements Notificat
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.pushMessagesUpdated);
                 }
                 popupReplyMessages.removeIf(message -> isReadTopicMessage(message, dialogId, topicId, maxId, isForum));
-                if (oldCount != newCount) {
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.notificationsCountUpdated, currentAccount);
-                    getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadCounterChanged, pushDialogsCount);
-                }
             });
-            if (showBadgeNumber && oldCount != newCount) {
+            updateReadForumPushDialog(dialogId, removedCount, accountUserId, session);
+        }));
+    }
+
+    private boolean hasUnreadPushMessages(long dialogId) {
+        for (int i = 0; i < pushMessages.size(); i++) {
+            MessageObject message = pushMessages.get(i);
+            if (message.getDialogId() == dialogId && !message.isStoryPush && !message.isStoryReactionPush) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Storage sends no dialog-level unread update for forums, so read pushes must refresh the counters and the shade here.
+    private void updateReadForumPushDialog(long dialogId, int removedCount, long accountUserId, long session) {
+        int oldCount = pushDialogs.get(dialogId, 0);
+        int newCount = Math.max(hasUnreadPushMessages(dialogId) ? 1 : 0, oldCount - removedCount);
+        if (newCount == 0) {
+            pushDialogs.remove(dialogId);
+            pushDialogsOverrideMention.remove(dialogId);
+            smartNotificationsDialogs.remove(dialogId);
+        } else {
+            pushDialogs.put(dialogId, newCount);
+        }
+        if (!getMessagesController().isCommunity(dialogId)) {
+            if (getMessagesController().isForum(dialogId)) {
+                total_unread_count += (newCount > 0 ? 1 : 0) - (oldCount > 0 ? 1 : 0);
+            } else {
+                total_unread_count += newCount - oldCount;
+            }
+        }
+        if (SharedConfig.showNotificationsForAllAccounts || currentAccount == UserConfig.selectedAccount) {
+            showOrUpdateNotification(false);
+        }
+        if (oldCount != newCount) {
+            int pushDialogsCount = pushDialogs.size();
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!isCurrentNotificationSession(accountUserId, session)) {
+                    return;
+                }
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.notificationsCountUpdated, currentAccount);
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadCounterChanged, pushDialogsCount);
+            });
+            if (showBadgeNumber) {
                 setBadge(getTotalAllUnreadCount());
             }
-        }));
+        }
     }
 
     private long getPushTopicId(MessageObject messageObject) {
