@@ -20,6 +20,8 @@
     <string name="ShowMessageID">显示消息 ID</string>
     <string name="ShowRPCError">显示 RPC 错误</string>
     <string name="ShowPremiumStickersAnimation">显示 Premium 贴纸动画</string>
+    <string name="AppIconOriginal">原版</string>
+    <string name="AppIconImprint">蓝印</string>
     <string name="AppIconLoop">一笔</string>
     <string name="AppIconSwallow">燕递</string>
     <string name="AppIconCourier">信差</string>

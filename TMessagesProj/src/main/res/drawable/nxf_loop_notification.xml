@@ -3,7 +3,7 @@
     android:width="24dp" android:height="24dp"
     android:viewportWidth="180" android:viewportHeight="180">
     <group android:translateX="-30" android:translateY="-30">
-        <path android:pathData="@string/nxf_loop_path" android:strokeColor="#FFFFFF"
+        <path android:pathData="M54 184 C85 160 79 100 111 100 C146 100 99 165 140 165 C198 165 202 59 125 59 C74 59 40 95 54 139" android:strokeColor="#FFFFFF"
             android:strokeWidth="19" android:strokeLineCap="round" />
     </group>
 </vector>

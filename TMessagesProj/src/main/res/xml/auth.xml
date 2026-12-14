@@ -2,7 +2,7 @@
 
 <account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
     android:accountType="fork.risin42.nagramx"
-    android:icon="@mipmap/ic_launcher_nxf_loop"
-    android:smallIcon="@mipmap/ic_launcher_nxf_loop"
+    android:icon="@mipmap/ic_launcher_nxf_duet"
+    android:smallIcon="@mipmap/ic_launcher_nxf_duet"
     android:label="@string/AppName"
     android:accountPreferences="@xml/auth_menu"/>

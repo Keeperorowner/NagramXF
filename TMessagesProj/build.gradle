@@ -220,7 +220,7 @@ android {
         buildConfigField 'boolean', 'DEBUG_PRIVATE_VERSION', 'false'
         buildConfigField 'boolean', 'BUNDLE', 'false'
         buildConfigField 'boolean', 'CANARY', 'false'
-        manifestPlaceholders.launcherIcon = '@mipmap/ic_launcher_nxf_loop'
+        manifestPlaceholders.launcherIcon = '@mipmap/ic_launcher_nxf_duet'
 
         externalNativeBuild {
             cmake {

@@ -143,7 +143,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
         availableIcons.clear();
         availableIcons.addAll(Arrays.asList(LauncherIconController.LauncherIcon.values()));
         if (!BuildConfig.CANARY) {
-            availableIcons.remove(LauncherIconController.LauncherIcon.LOOP);
+            availableIcons.remove(LauncherIconController.LauncherIcon.DUET);
         }
         if (MessagesController.getInstance(currentAccount).premiumFeaturesBlocked()) {
             for (int i = 0; i < availableIcons.size(); i++) {

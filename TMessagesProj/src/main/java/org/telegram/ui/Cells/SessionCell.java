@@ -367,7 +367,7 @@ public class SessionCell extends FrameLayout {
             colorKey = Theme.key_avatar_backgroundCyan;
             colorKey2 = Theme.key_avatar_background2Cyan;
         } else if (session.app_name.contains("Nagram XF") || session.app_name.contains("NagramXF")) {
-            iconId = R.drawable.nxf_loop_notification;
+            iconId = R.drawable.nxf_duet_mark;
             colorKey = Theme.key_avatar_backgroundBlue;
             colorKey2 = Theme.key_avatar_background2Blue;
         } else if (platform.contains("android")) {
