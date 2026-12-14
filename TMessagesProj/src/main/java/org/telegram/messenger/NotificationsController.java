@@ -1413,6 +1413,7 @@ public class NotificationsController extends BaseController implements Notificat
             boolean allowPinned = preferences.getBoolean("PinnedMessages", true);
             int popup = 0;
             boolean hasScheduled = false;
+            HashSet<Long> appendedDialogs = new HashSet<>();
 
             for (int a = 0; a < messageObjects.size(); a++) {
                 MessageObject messageObject = messageObjects.get(a);
@@ -1593,7 +1594,9 @@ public class NotificationsController extends BaseController implements Notificat
                         hasScheduled = messageObject.messageOwner.from_scheduled;
                     }
                     delayedPushMessages.add(messageObject);
-                    appendMessage(messageObject);
+                    if (appendMessage(messageObject)) {
+                        appendedDialogs.add(originalDialogId);
+                    }
                     if (mid != 0) {
                         if (sparseArray == null) {
                             sparseArray = new SparseArray<>();
@@ -1678,12 +1681,15 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     canAddValue = canAddValue && !messageObject.isStoryPush;
 
+                    boolean forumMessageAdded = false;
                     if (canAddValue) {
                         if (getMessagesController().isCommunity(dialog_id)) {
 
                         } else if (getMessagesController().isForum(dialog_id)) {
                             total_unread_count -= currentCount != null && currentCount > 0 ? 1 : 0;
                             total_unread_count += newCount > 0 ? 1 : 0;
+                            // A forum counts once in the total, so a new push to a forum that already has some does not change it.
+                            forumMessageAdded = appendedDialogs.contains(dialog_id);
                         } else {
                             if (currentCount != null) {
                                 total_unread_count -= currentCount;
@@ -1692,7 +1698,7 @@ public class NotificationsController extends BaseController implements Notificat
                         }
                         pushDialogs.put(dialog_id, newCount);
                     }
-                    if (old_unread_count != total_unread_count || storiesUpdated) {
+                    if (old_unread_count != total_unread_count || storiesUpdated || forumMessageAdded) {
                         delayedPushMessages.clear();
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d("NotificationsController processNewMessages: added branch: " + notifyCheck);
@@ -1719,17 +1725,18 @@ public class NotificationsController extends BaseController implements Notificat
         });
     }
 
-    private void appendMessage(MessageObject messageObject) {
+    private boolean appendMessage(MessageObject messageObject) {
         for (int i = 0; i < pushMessages.size(); i++) {
             if (
                 pushMessages.get(i).getId() == messageObject.getId() &&
                 pushMessages.get(i).getDialogId() == messageObject.getDialogId() &&
                 pushMessages.get(i).isStoryPush == messageObject.isStoryPush
             ) {
-                return;
+                return false;
             }
         }
         pushMessages.add(0, messageObject);
+        return true;
     }
 
     public int getTotalUnreadCount() {
