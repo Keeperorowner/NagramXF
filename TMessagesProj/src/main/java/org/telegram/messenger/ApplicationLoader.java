@@ -434,6 +434,9 @@ public class ApplicationLoader extends Application {
 
         applicationHandler = new Handler(applicationContext.getMainLooper());
 
+        ExteraConfig.loadConfig();
+        PluginsController.prepareNativeRuntimeEarly();
+
         if (NekoConfig.useOpenFreeMap.Bool()) {
             MapLibre.getInstance(applicationContext);
         }
