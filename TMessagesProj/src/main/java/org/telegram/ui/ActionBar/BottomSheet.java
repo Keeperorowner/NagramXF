@@ -2617,6 +2617,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 //            AndroidUtilities.setLightNavigationBar(getWindow(), !useLightNavBar);
 //        }
         AndroidUtilities.setNavigationBarColor(this, overlayDrawNavBarColor);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && getWindow() != null) {
+            getWindow().setNavigationBarDividerColor(Color.TRANSPARENT);
+        }
         AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(overlayDrawNavBarColor) > .721);
     }
 

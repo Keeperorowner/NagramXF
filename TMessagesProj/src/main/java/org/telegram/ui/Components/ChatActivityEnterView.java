@@ -16465,7 +16465,6 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                     : Color.WHITE;
             dictHoldIcon.setColorFilter(new PorterDuffColorFilter(dictColor, PorterDuff.Mode.SRC_IN));
         }
-        audioVideoSendButton.invalidateStateCache();
         audioVideoSendButton.invalidate();
         audioVideoButtonContainer.setBackground(isMenuState
                 ? Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector))
