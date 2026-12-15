@@ -17,6 +17,7 @@ import org.telegram.messenger.MessageObject
 import org.telegram.messenger.MessagesStorage
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.TranslateController
+import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_iv
 import org.telegram.ui.ChatActivity
@@ -108,9 +109,48 @@ object RichMessageTransHelper {
         }
     }
 
+    @JvmStatic
     fun hasActiveTranslation(messageObject: MessageObject?): Boolean {
         val language = getTranslatedLanguage(messageObject) ?: return false
         return hasFullCache(messageObject?.messageOwner?.rich_message, language)
+    }
+
+    @JvmStatic
+    fun translateRichMessage(
+        messageObject: MessageObject?,
+        language: String?,
+        callback: Utilities.Callback<Boolean>,
+    ) {
+        val richMessage = messageObject?.messageOwner?.rich_message
+        if (richMessage == null || language.isNullOrBlank()) {
+            AndroidUtilities.runOnUIThread { callback.run(false) }
+            return
+        }
+        val target = language.code2Locale
+        val targetLanguage = normalizeLanguage(language)
+        val effectiveProvider = if (NekoConfig.translationProvider.Int() == Translator.providerTelegram) {
+            Translator.providerGoogle
+        } else {
+            0
+        }
+        AppScope.io.launch {
+            val texts = collectPlainTexts(richMessage)
+                .filter { getCachedTranslation(richMessage, targetLanguage, it) == null }
+            val dispatcher = Dispatchers.IO.limitedParallelism(5)
+            val success = runCatching {
+                supervisorScope {
+                    texts.map { text ->
+                        async(dispatcher) {
+                            if (!isActive) return@async
+                            val translated = Translator.translate(target, text, effectiveProvider)
+                            putCachedTranslation(richMessage, targetLanguage, text, translated)
+                        }
+                    }.awaitAll()
+                }
+                hasFullCache(richMessage, targetLanguage)
+            }.getOrDefault(false)
+            AndroidUtilities.runOnUIThread { callback.run(success) }
+        }
     }
 
     @JvmStatic
@@ -120,8 +160,9 @@ object RichMessageTransHelper {
         return texts
     }
 
+    @JvmStatic
     fun normalizeLanguage(language: String?): String {
-        return language.orEmpty().lowercase()
+        return language.orEmpty().replace('_', '-').lowercase(Locale.ROOT)
     }
 
     private fun collectCaption(caption: TL_iv.PageCaption?, out: MutableSet<String>) {
@@ -135,10 +176,12 @@ object RichMessageTransHelper {
             is TL_iv.pageBlockPreformatted -> return
             is TL_iv.pageBlockBlockquote -> {
                 collectRichText(block.text, out)
+                collectRichText(block.caption, out)
                 return
             }
             is TL_iv.pageBlockBlockquoteBlocks -> {
                 block.blocks.forEach { collectBlock(it, out) }
+                collectRichText(block.caption, out)
                 return
             }
         }
@@ -193,14 +236,17 @@ object RichMessageTransHelper {
         when (richText) {
             null,
             is TL_iv.textEmpty,
+            is TL_iv.textFixed,
             is TL_iv.textEmail,
             is TL_iv.textPhone,
             is TL_iv.textMention,
             is TL_iv.textHashtag,
             is TL_iv.textBotCommand,
+            is TL_iv.textCashtag,
             is TL_iv.textAutoUrl,
             is TL_iv.textAutoEmail,
             is TL_iv.textAutoPhone,
+            is TL_iv.textTonAddress,
             is TL_iv.textBankCard,
             is TL_iv.textMentionName -> return
             is TL_iv.textPlain -> {
@@ -324,7 +370,7 @@ private suspend fun ChatActivity.translateSingleMessage(
     // Translate original content if needed
     if (needsOriginal) {
         val success = when {
-            msg.isRich -> translateRichMessageContent(msg, targetLocale)
+            msg.isRich -> translateRichMessageContent(msg, targetLocale, provider)
             msg.isPoll -> translatePoll(msg, targetLocale, provider) &&
                     (msg.messageOwner.message.isNullOrEmpty() ||
                             translateMessageContent(msg, targetLocale, provider, translatorMode, llmContext))
@@ -373,10 +419,16 @@ private suspend fun ChatActivity.translateSummary(
 
 private suspend fun ChatActivity.translateRichMessageContent(
     msg: MessageObject,
-    target: Locale
+    target: Locale,
+    provider: Int = 0,
 ): Boolean {
     val richMessage = msg.messageOwner.rich_message ?: return false
-    val targetLanguage = target.locale2code
+    val targetLanguage = RichMessageTransHelper.normalizeLanguage(target.locale2code)
+    val effectiveProvider = when {
+        provider != 0 -> provider
+        NekoConfig.translationProvider.Int() == Translator.providerTelegram -> Translator.providerGoogle
+        else -> 0
+    }
     val texts = RichMessageTransHelper.collectPlainTexts(richMessage)
         .filter { RichMessageTransHelper.getCachedTranslation(richMessage, targetLanguage, it) == null }
 
@@ -386,7 +438,7 @@ private suspend fun ChatActivity.translateRichMessageContent(
             texts.map { text ->
                 async(dispatcher) {
                     if (!isActive) return@async
-                    val translated = Translator.translate(target, text, Translator.providerGoogle) // Google Translate is forced here due to rate limits
+                    val translated = Translator.translate(target, text, effectiveProvider)
                     RichMessageTransHelper.putCachedTranslation(richMessage, targetLanguage, text, translated)
                 }
             }.awaitAll()
@@ -394,7 +446,7 @@ private suspend fun ChatActivity.translateRichMessageContent(
         RichMessageTransHelper.hasFullCache(richMessage, targetLanguage)
     }.getOrElse { e ->
         handleTranslationError(parentActivity, e, msg, translateController) {
-            translateMessages(target, 0, listOf(msg))
+            translateMessages(target, provider, listOf(msg))
         }
         false
     }

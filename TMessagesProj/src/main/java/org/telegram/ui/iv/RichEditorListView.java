@@ -5136,21 +5136,26 @@ public class RichEditorListView extends UniversalRecyclerView {
         if (v instanceof RichTextCell) {
             ((RichTextCell) v).getEditText().deleteToEndSilently(caret);
         }
+        final int prevItemCount = itemRows.size();
         adapter.updateWithoutNotify();
         // Insert notifications do not rebind adjacent surviving cells, whose list-edge padding
         // may have changed now that this row has been split.
         refreshVisibleListPaddingAround(idx + 1);
         final int insertPos = itemRows.indexOf(nextRow);
-        if (insertPos < 0) {
-            adapter.notifyDataSetChanged();
+        if (insertPos < 0 || itemRows.size() - prevItemCount != 1 || isComputingLayout()) {
+            adapter.update(false);
         } else {
             final RecyclerView.ItemAnimator animator = getItemAnimator();
-            setItemAnimator(null);
+            if (animator != null) {
+                setItemAnimator(null);
+            }
             adapter.notifyItemInserted(insertPos);
             if (row.num > 0 && insertPos + 1 < itemRows.size()) {
                 adapter.notifyItemRangeChanged(insertPos + 1, itemRows.size() - insertPos - 1);
             }
-            post(() -> setItemAnimator(animator));
+            if (animator != null) {
+                post(() -> setItemAnimator(animator));
+            }
         }
         if (history != null) history.record();
         post(() -> {
@@ -5319,17 +5324,26 @@ public class RichEditorListView extends UniversalRecyclerView {
                 });
                 return true;
             }
+            final int prevItemCount = itemRows.size();
             adapter.updateWithoutNotify();
             // Removal changes both sides of the join. Refresh the new neighbors without an
             // adapter rebind so the focused editor and its selection remain intact.
             refreshVisibleListPaddingAround(idx);
-            final RecyclerView.ItemAnimator animator = getItemAnimator();
-            setItemAnimator(null);
-            adapter.notifyItemRemoved(removePos);
-            if ((prev.num > 0 || row.num > 0) && removePos < itemRows.size()) {
-                adapter.notifyItemRangeChanged(removePos, itemRows.size() - removePos);
+            if (removePos < 0 || prevItemCount - itemRows.size() != 1 || isComputingLayout()) {
+                adapter.update(false);
+            } else {
+                final RecyclerView.ItemAnimator animator = getItemAnimator();
+                if (animator != null) {
+                    setItemAnimator(null);
+                }
+                adapter.notifyItemRemoved(removePos);
+                if ((prev.num > 0 || row.num > 0) && removePos < itemRows.size()) {
+                    adapter.notifyItemRangeChanged(removePos, itemRows.size() - removePos);
+                }
+                if (animator != null) {
+                    post(() -> setItemAnimator(animator));
+                }
             }
-            post(() -> setItemAnimator(animator));
             if (history != null) history.record();
             return true;
         }
