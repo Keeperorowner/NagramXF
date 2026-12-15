@@ -857,10 +857,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         boolean hidePremium = NaConfig.INSTANCE.getHidePremiumSection().Bool();
         boolean hideHelp = NaConfig.INSTANCE.getHideHelpSection().Bool();
-        if (!(hidePremium && hideHelp)) {
+        boolean showWalletBelow = !walletAbove && getMessagesController().config.walletAvailable.get();
+        if (!(hidePremium && hideHelp) || showWalletBelow) {
             items.add(UItem.asShadow(null));
         }
-        if (!walletAbove && getMessagesController().config.walletAvailable.get()) {
+        if (showWalletBelow) {
             final GramWallet wallet = GramWallet.getInstance(currentAccount);
             items.add(SettingCell.Factory.of(25, 0, 0, Theme.isCurrentThemeDark() ? R.drawable.settings_wallet_dark : R.drawable.settings_wallet, TextCell.applyNewSpanTimed(getString(R.string.WalletAttachMoney), 1790679020), null, wallet.getBalance() > 0 ? GramWallet.formatGrams(wallet.getBalance()) : null));
             items.add(UItem.asShadow(null));
