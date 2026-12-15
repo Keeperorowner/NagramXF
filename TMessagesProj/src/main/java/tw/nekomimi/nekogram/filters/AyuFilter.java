@@ -452,7 +452,7 @@ public class AyuFilter {
     }
 
     public static void syncMaskedSpoilerRevealState(MessageObject msg, MessageObject.GroupedMessages group) {
-        if (msg != null && shouldMaskMessage(msg, group)) {
+        if (msg != null && (shouldMaskMessage(msg, group) || (shouldHideOnlyMatched() && isFiltered(msg, group)))) {
             msg.isSpoilersRevealed = false;
         }
     }
@@ -465,8 +465,20 @@ public class AyuFilter {
         for (int i = 0; i < spans.length; i++) {
             text.removeSpan(spans[i]);
         }
-        if (shouldMaskMessage(msg, group) && text.length() > 0) {
+        if (text.length() == 0) {
+            return;
+        }
+        if (shouldMaskMessage(msg, group)) {
             text.setSpan(new FilterMaskSpan(), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } else if (shouldHideOnlyMatched() && isFiltered(msg, group) && msg != null) {
+            ArrayList<int[]> ranges = findFilteredRanges(text, msg.getDialogId());
+            for (int[] range : ranges) {
+                int start = Math.max(0, Math.min(range[0], text.length()));
+                int end = Math.max(start, Math.min(range[1], text.length()));
+                if (end > start) {
+                    text.setSpan(new FilterMaskSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+            }
         }
     }
 

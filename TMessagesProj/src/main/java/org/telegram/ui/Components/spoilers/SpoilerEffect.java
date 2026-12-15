@@ -677,6 +677,9 @@ public class SpoilerEffect extends Drawable {
         if (textLayout == null) {
             return;
         }
+        if (NekoConfig.showSpoilersDirectly.Bool() && !AyuFilter.hasMaskedFilterSpan(spannable)) {
+            return;
+        }
         TextStyleSpan[] spans = spannable.getSpans(0, textLayout.getText().length(), TextStyleSpan.class);
         for (int i = 0; i < Math.min(MAX_SPOILERS_COUNT, spans.length); ++i) {
             if (spans[i].isSpoiler()) {

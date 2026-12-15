@@ -147,6 +147,7 @@ import me.vkryl.android.util.ClickHelper;
 import me.vkryl.core.BitwiseUtils;
 
 import ru.noties.jlatexmath.JLatexMathDrawable;
+import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.parts.RichMessageTransHelper;
 
 public class RichMessageLayout {
@@ -7380,7 +7381,7 @@ public class RichMessageLayout {
 
         @Override
         protected boolean isSpoiler() {
-            return block != null && block.spoiler;
+            return !NekoConfig.showSpoilersDirectly.Bool() && block != null && block.spoiler;
         }
     }
 
@@ -7508,7 +7509,7 @@ public class RichMessageLayout {
 
         @Override
         protected boolean isSpoiler() {
-            return block != null && block.spoiler;
+            return !NekoConfig.showSpoilersDirectly.Bool() && block != null && block.spoiler;
         }
     }
 
@@ -8542,6 +8543,7 @@ public class RichMessageLayout {
         }
 
         private boolean isSpoiler() {
+            if (NekoConfig.showSpoilersDirectly.Bool()) return false;
             if (pageBlock instanceof TL_iv.pageBlockPhoto) return ((TL_iv.pageBlockPhoto) pageBlock).spoiler;
             if (pageBlock instanceof TL_iv.pageBlockVideo) return ((TL_iv.pageBlockVideo) pageBlock).spoiler;
             return false;

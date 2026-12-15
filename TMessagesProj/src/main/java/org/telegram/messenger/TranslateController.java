@@ -307,8 +307,10 @@ public class TranslateController extends BaseController {
         synchronized (this) {
             translatableDialogs.add(dialogId);
             detectedDialogLanguage.put(dialogId, from);
-            // the chat goes on in the language News translated it into
-            if (!to.equals(getDialogTranslateTo(dialogId))) translateDialogLanguage.put(dialogId, to);
+            // keep the user's explicit per-chat target language if already configured
+            if (translateDialogLanguage.get(dialogId) == null && !to.equals(getDialogTranslateTo(dialogId))) {
+                translateDialogLanguage.put(dialogId, to);
+            }
             translatingDialogs.put(dialogId, true);
         }
         saveTranslatingDialogsCache();
@@ -330,6 +332,10 @@ public class TranslateController extends BaseController {
      */
     public boolean applyNewsTranslation(TLRPC.Message m) {
         if (m == null || m.id <= 0) return false;
+        if (NekoConfig.translationProvider.Int() != Translator.providerTelegram
+                || MessageHelper.shouldKeepOriginalForDisplay(NaConfig.INSTANCE.getTranslatorMode().Int(), false, true)) {
+            return false;
+        }
         final NewsTranslation t;
         synchronized (newsTranslations) {
             if (newsTranslations.isEmpty()) return false;
