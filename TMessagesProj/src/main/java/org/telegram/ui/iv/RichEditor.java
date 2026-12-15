@@ -168,7 +168,11 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     private void updateAnimatingLocations() {
         animateInputView.getLocationInWindow(location);
         if (animateFromRect == null) animateFromRect = new RectF();
-        animateFromRect = new RectF(animateInputBackground.getBounds());
+        if (animateInputBackground != null) {
+            animateFromRect = new RectF(animateInputBackground.getBounds());
+        } else {
+            animateFromRect.set(0, 0, animateInputView.getWidth(), animateInputView.getHeight());
+        }
         animateFromRect.offset(location[0], location[1]);
 
         if (animateEnterViewFrom == null) animateEnterViewFrom = new int[2];
@@ -223,8 +227,10 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                     animateEnterView.sendButtonContainer.setVisibility(View.VISIBLE);
 //                    topGradient.setVisibility(View.VISIBLE);
 //                    bottomGradient.setVisibility(View.VISIBLE);
-                    animateInputBackground.setRadius(dp(ChatInputViewsContainer.INPUT_BUBBLE_RADIUS));
-                    animateInputBackground.setAlpha(0xFF);
+                    if (animateInputBackground != null) {
+                        animateInputBackground.setRadius(dp(ChatInputViewsContainer.INPUT_BUBBLE_RADIUS));
+                        animateInputBackground.setAlpha(0xFF);
+                    }
                     animateInputView.drawInputBackground = true;
                     animateInputView.invalidate();
                     callback.run();
