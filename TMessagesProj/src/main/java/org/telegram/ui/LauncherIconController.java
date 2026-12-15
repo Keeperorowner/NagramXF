@@ -67,6 +67,7 @@ public class LauncherIconController {
         LOOP("LoopIcon", R.color.nxf_loop_bg, R.drawable.nxf_loop_fg, R.string.AppIconLoop),
         SWALLOW("SwallowIcon", R.color.nxf_swallow_bg, R.drawable.nxf_swallow_fg, R.string.AppIconSwallow),
         COURIER("CourierIcon", R.color.nxf_courier_bg, R.drawable.nxf_courier_fg, R.string.AppIconCourier),
+        TYPE("TypeIcon", R.color.nxf_type_bg, R.drawable.nxf_type_fg, R.string.AppIconType),
         TELEGRAM("TelegramIcon", R.drawable.icon_background, R.mipmap.icon_foreground, R.string.AppIconTelegram),
         VINTAGE("VintageIcon", R.drawable.icon_6_background_sa, R.mipmap.icon_6_foreground_sa, R.string.AppIconVintage),
         AQUA("AquaIcon", R.drawable.icon_4_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAqua),

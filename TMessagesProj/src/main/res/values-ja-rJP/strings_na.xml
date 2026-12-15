@@ -24,6 +24,7 @@
     <string name="AppIconSwallow">ツバメ</string>
     <string name="AppIconCourier">配達ねこ</string>
     <string name="AppIconFold">折り翼</string>
+    <string name="AppIconType">タイプ</string>
     <string name="AppIconCanary">Canary</string>
     <string name="InputMessageId">メッセージ ID を入力</string>
     <string name="ToTheMessage">メッセージに移動</string>

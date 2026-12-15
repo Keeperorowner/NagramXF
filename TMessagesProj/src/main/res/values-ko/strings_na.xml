@@ -23,6 +23,7 @@
     <string name="AppIconSwallow">제비</string>
     <string name="AppIconCourier">배달 고양이</string>
     <string name="AppIconFold">접힌 날개</string>
+    <string name="AppIconType">타입</string>
     <string name="AppIconCanary">Canary</string>
     <string name="InputMessageId">메시지 ID 입력</string>
     <string name="ToTheMessage">이동</string>

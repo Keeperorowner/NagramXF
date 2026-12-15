@@ -25,7 +25,8 @@
     <string name="AppIconSwallow">燕遞</string>
     <string name="AppIconCourier">信差</string>
     <string name="AppIconFold">折翼</string>
-    <string name="AppIconCanary">快印</string>
+    <string name="AppIconType">快印</string>
+    <string name="AppIconCanary">Canary</string>
     <string name="InputMessageId">輸入訊息 ID</string>
     <string name="ToTheMessage">前往訊息</string>
     <string name="ZalgoFilter">過濾 \"Zalgo\" 符號</string>
