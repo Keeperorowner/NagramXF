@@ -4896,36 +4896,34 @@ public class ChatActivityEnterView extends FrameLayout implements
                 super.dispatchDraw(canvas);
             }
         };
-        if (NekoConfig.useChatAttachMediaMenu.Bool() && !isStories && !isIOSInputStyle()) {
-            audioVideoButtonContainer.setOnClickListener(v -> {
-                if (!useMediaMenuForRecorder()) {
-                    if (dictHold() && recordCircle != null && recordCircle.isSendButtonVisible()) {
-                        dictVoiceSend();
-                    }
-                    return;
+        audioVideoButtonContainer.setOnClickListener(v -> {
+            if (!useMediaMenuForRecorder()) {
+                if (dictHold() && recordCircle != null && recordCircle.isSendButtonVisible()) {
+                    dictVoiceSend();
                 }
-                createRecordAudioPanel();
-                createRecordCircle();
-                if (recordCircle.isSendButtonVisible()) {
-                    if (!hasRecordVideo || calledRecordRunnable) {
-                        startedDraggingX = -1;
-                        if (hasRecordVideo && isInVideoMode) {
-                            delegate.needStartRecordVideo(1, true, 0, 0, voiceOnce ? 0x7FFFFFFF : 0, effectId, 0);
-                        } else {
-                            if (recordingAudioVideo && isInScheduleMode()) {
-                                AlertsCreator.createScheduleDatePickerDialog(parentActivity, parentFragment.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> MediaController.getInstance().stopRecording(1, notify, scheduleDate, voiceOnce, 0), () -> MediaController.getInstance().stopRecording(0, false, 0, voiceOnce, 0), null);
-                            }
-                            MediaController.getInstance().stopRecording(isInScheduleMode() ? 3 : 1, true, 0, voiceOnce, 0);
-                            delegate.needStartRecordAudio(0);
+                return;
+            }
+            createRecordAudioPanel();
+            createRecordCircle();
+            if (recordCircle.isSendButtonVisible()) {
+                if (!hasRecordVideo || calledRecordRunnable) {
+                    startedDraggingX = -1;
+                    if (hasRecordVideo && isInVideoMode) {
+                        delegate.needStartRecordVideo(1, true, 0, 0, voiceOnce ? 0x7FFFFFFF : 0, effectId, 0);
+                    } else {
+                        if (recordingAudioVideo && isInScheduleMode()) {
+                            AlertsCreator.createScheduleDatePickerDialog(parentActivity, parentFragment.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> MediaController.getInstance().stopRecording(1, notify, scheduleDate, voiceOnce, 0), () -> MediaController.getInstance().stopRecording(0, false, 0, voiceOnce, 0), null);
                         }
-                        recordingAudioVideo = false;
-                        updateRecordInterface(RECORD_STATE_SENDING, true);
+                        MediaController.getInstance().stopRecording(isInScheduleMode() ? 3 : 1, true, 0, voiceOnce, 0);
+                        delegate.needStartRecordAudio(0);
                     }
-                    return;
+                    recordingAudioVideo = false;
+                    updateRecordInterface(RECORD_STATE_SENDING, true);
                 }
-                onMenuClick(v);
-            });
-        }
+                return;
+            }
+            onMenuClick(v);
+        });
         audioVideoButtonContainer.setSoundEffectsEnabled(false);
         sendButtonContainer.addView(audioVideoButtonContainer, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.RIGHT | Gravity.BOTTOM));
         audioVideoButtonContainer.setFocusable(true);
@@ -7023,7 +7021,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     if (chatFull != null) {
 
                         var chat = controller.getChat(chatFull.id);
-                        if (chat != null && ChatObject.isMegagroup(chat) && chat.creator) {
+                        if (chat != null && ChatObject.isMegagroup(chat) && chat.creator && chat.admin_rights != null) {
                             var self = UserConfig.getInstance(currentAccount).getCurrentUser();
 
                             if (peer.channel_id == chat.id) {
@@ -7716,7 +7714,8 @@ public class ChatActivityEnterView extends FrameLayout implements
 
                     if (parentFragment != null) {
                         TLRPC.Chat chat = parentFragment.getCurrentChat();
-                        if (chat != null && !ChatObject.canSendRoundVideo(chat)) {
+                        TLRPC.UserFull userFull = parentFragment.getCurrentUserInfo();
+                        if ((chat != null && !ChatObject.canSendRoundVideo(chat)) || (userFull != null && userFull.voice_messages_forbidden)) {
                             delegate.needShowMediaBanHint();
                             return;
                         }
@@ -7736,7 +7735,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                         }
                         isInVideoMode = true;
                         recordAudioVideoRunnable.run();
-                        delegate.onSwitchRecordMode(isInVideoMode);
                         setRecordVideoButtonVisible(isInVideoMode, true);
                         if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         sendButtonVisible = true;
@@ -11856,7 +11854,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             dictVoiceForbidden = chat != null ? !ChatObject.canSendVoice(chat) : userFull.voice_messages_forbidden; // a user's forbids both
             dictVideoAllowed = chat != null && ChatObject.canSendRoundVideo(chat) && hasRecordVideo;
         }
-        dictHoldMode = dictVoiceForbidden && sendPlainEnabled && !isLiveComment && org.telegram.ui.Dictation.Dictation.canReplaceVoice(getContext());
+        dictHoldMode = dictVoiceForbidden && sendPlainEnabled && !isLiveComment && !useMediaMenuForRecorder() && org.telegram.ui.Dictation.Dictation.canReplaceVoice(getContext());
         audioVideoButtonContainerForbidden = dictAvForbidden && !dictHoldMode;
         dictPinRecordPanel();
         if (dictVoiceForbidden && !dictModelsListening) { // the server's model list may come later: asked again then
@@ -14909,7 +14907,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                     audioVideoSendButton.setScaleX(1f);
                     audioVideoSendButton.setScaleY(1f);
                     runningAnimationAudio.playTogether(ObjectAnimator.ofFloat(audioVideoButtonContainer, View.ALPHA, 1));
-                    if (!NekoConfig.useChatAttachMediaMenu.Bool() || isStories)
+                    if (!useMediaMenuForRecorder())
                         audioVideoSendButton.setState(isInVideoMode() ? ChatActivityEnterViewAnimatedIconView.State.VIDEO : ChatActivityEnterViewAnimatedIconView.State.VOICE, true);
                 }
                 if (scheduledButton != null) {
@@ -15497,7 +15495,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                     audioVideoSendButton.setScaleX(1f);
                     audioVideoSendButton.setScaleY(1f);
                     iconsAnimator.playTogether(ObjectAnimator.ofFloat(audioVideoButtonContainer, View.ALPHA, 1));
-                    if (!NekoConfig.useChatAttachMediaMenu.Bool() || isStories)
+                    if (!useMediaMenuForRecorder())
                         audioVideoSendButton.setState(isInVideoMode() ? ChatActivityEnterViewAnimatedIconView.State.VIDEO : ChatActivityEnterViewAnimatedIconView.State.VOICE, true);
                 }
                 if (attachLayout != null) {

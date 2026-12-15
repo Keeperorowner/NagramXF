@@ -82,6 +82,7 @@ import org.telegram.tgnet.tl.TL_ephemeral;
 import org.telegram.tgnet.tl.TL_forum;
 import org.telegram.tgnet.tl.TL_phone;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.ui.MainTabsConfigManager;
 import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.tgnet.tl.TL_chatlists;
 import org.telegram.tgnet.tl.TL_update;
@@ -11768,11 +11769,13 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (messageObjects != null) {
                         for (int i = 0; i < messageObjects.size(); ++i) {
                             MessageObject messageObject = messageObjects.get(i);
-                            if (messageObject != null && messageObject.messageOwner.peer_id.channel_id == 0) {
-                                dialogMessagesByIds.put(messageObject.getId(), messageObject);
+                            if (messageObject != null) {
                                 dialogsLoadedTillDate = Math.min(dialogsLoadedTillDate, messageObject.messageOwner.date);
-                                if (messageObject.messageOwner.random_id != 0) {
-                                    dialogMessagesByRandomIds.put(messageObject.messageOwner.random_id, messageObject);
+                                if (messageObject.messageOwner.peer_id.channel_id == 0) {
+                                    dialogMessagesByIds.put(messageObject.getId(), messageObject);
+                                    if (messageObject.messageOwner.random_id != 0) {
+                                        dialogMessagesByRandomIds.put(messageObject.messageOwner.random_id, messageObject);
+                                    }
                                 }
                             }
                         }
@@ -20944,6 +20947,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (result == null) {
                     array.remove(dialogId);
                 } else {
+                    infoFinal.loading = false;
                     infoFinal.loadTime = SystemClock.elapsedRealtime();
                     infoFinal.sendAsPeers = result;
                     getNotificationCenter().postNotificationName(NotificationCenter.didLoadSendAsPeers, dialogId, result, live_stories);
@@ -21799,6 +21803,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isNewsOnlyDialog(long dialogId) {
+        if (!MainTabsConfigManager.isOfficialNewsTabEnabled(currentAccount)) {
+            return false;
+        }
         TLRPC.Chat chat = dialogId < 0 ? getChat(-dialogId) : null;
         return ChatObject.isChannelAndNotMegaGroup(chat) && chat.in_news;
     }

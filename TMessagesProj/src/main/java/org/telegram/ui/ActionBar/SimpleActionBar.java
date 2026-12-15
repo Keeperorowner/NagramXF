@@ -871,7 +871,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         final float menuWidth = menu != null && menu.getVisibility() != GONE ? menu.getTargetPillWidth() : 0;
         final float doneSpace = getDoneButtonSpace(true);
-        final int leftInset = hasBack ? dp(64) : dp(18);
+        final int leftInset = hasBack ? (titleLayout.onClick != null ? dp(52 + 6 + TITLE_PILL_PADDING) : dp(64)) : dp(18);
         final int rightInset = (int) (menuWidth + doneSpace) + dp(18);
         if (NaConfig.INSTANCE.getCenterActionBarTitle().Bool()) {
             final int titleSide = Math.max(titleMinSideInset, Math.max(leftInset, rightInset));
