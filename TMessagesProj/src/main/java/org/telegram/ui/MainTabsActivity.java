@@ -157,7 +157,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
             @Override
             public int getBottomOffset(int tag) {
-                return navigationBarHeight + dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin());
+                return navigationBarHeight + getVisibleBottomBarOffset();
             }
         };
 
@@ -401,7 +401,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsBarContainer.setClipToPadding(false);
         tabsBarContainer.setPadding(dp(2), 0, dp(2), 0);
         tabsView.setTranslationX(0f);
-        tabsBarContainer.addView(tabsView, LayoutHelper.createLinear(dp(MainTabsHelper.getTabsViewWidth()), MainTabsHelper.getMainTabsHeightWithMargins()));
+        tabsBarContainer.addView(tabsView, LayoutHelper.createLinear(MainTabsHelper.getTabsViewWidth(), MainTabsHelper.getMainTabsHeightWithMargins()));
 
         searchTabButton = new FrameLayout(context);
         searchTabButton.setClipChildren(false);
@@ -826,7 +826,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void clearViews() {
-        configuredTabs = MainTabsConfigManager.getEnabledTabs();
         super.clearViews();
     }
 
