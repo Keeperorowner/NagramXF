@@ -4447,7 +4447,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         checkCamera(parentAlert != null && parentAlert.baseFragment instanceof ChatActivity);
     }
 
-    private static boolean isAttachCameraMovedToBottom() {
+    public static boolean isAttachCameraMovedToBottom() {
         return NekoConfig.moveAttachCameraToBottom.Bool();
     }
 
