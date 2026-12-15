@@ -132,6 +132,13 @@ public class GlassEngine {
         }
     }
 
+    public void clear() {
+        setRoot(null);
+        viewPositionStates.clear();
+        externalCapturePosition.setEmpty();
+        externalCapturePositionInvalidated = false;
+    }
+
     public void addScrolledView(ViewPager viewPager) {
         if (viewPager == null) {
             return;

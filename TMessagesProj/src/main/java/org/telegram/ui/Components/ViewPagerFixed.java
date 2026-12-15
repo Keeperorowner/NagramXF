@@ -987,6 +987,11 @@ public class ViewPagerFixed extends FrameLayout {
         if (!adapter.hasStableId()) {
             animated = false;
         }
+        if (manualScrolling != null) {
+            manualScrolling.cancel();
+            manualScrolling = null;
+            notificationsLocker.unlock();
+        }
         if (tabsAnimation != null) {
             tabsAnimation.cancel();
             tabsAnimation = null;
