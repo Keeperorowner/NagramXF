@@ -23,6 +23,7 @@ import org.telegram.ui.Components.blur3.capture.IBlur3Capture
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl
 import org.telegram.ui.DialogsActivity
 import org.telegram.ui.Stories.DialogStoriesCell
+import org.telegram.utils.glass.GlassEngine
 import xyz.nextalone.nagram.NaConfig
 
 object FoldersHelper {
@@ -96,12 +97,15 @@ object FoldersHelper {
     @RequiresApi(Build.VERSION_CODES.S)
     @Suppress("FunctionName")
     fun blur3_InvalidateBlur(
+        flags: Int,
         fragmentView: View,
         actionBar: ActionBar,
         filterTabsView: FilterTabsView?,
         hasMainTabs: Boolean,
         hasStories: Boolean,
         topPanelLayout: DialogsActivityTopPanelLayout?,
+        searchTabsAndFiltersLayout: View?,
+        searchVisibleProgress: Float,
         scrollYOffset: Float,
         searchFieldReservedHeight: Int,
         listViewPaddingBottom: Int,
@@ -114,71 +118,83 @@ object FoldersHelper {
         iBlur3Positions: ArrayList<RectF>,
         scrollableViewNoiseSuppressor: DownscaleScrollableNoiseSuppressor
     ) {
-        val additionalList = AndroidUtilities.dp(48f)
-        val mainTabBottom =
-            fragmentView.measuredHeight - navigationBarHeight - AndroidUtilities.dp(tw.nekomimi.nekogram.helpers.MainTabsHelper.getMainTabsMargin().toFloat())
-        val mainTabTop = mainTabBottom - AndroidUtilities.dp(tw.nekomimi.nekogram.helpers.MainTabsHelper.getMainTabsHeight().toFloat())
+        if ((flags and GlassEngine.FLAG_INVALIDATED_POSITIONS) != 0) {
+            val additionalList = AndroidUtilities.dp(48f)
+            val mainTabBottom =
+                fragmentView.measuredHeight - navigationBarHeight - AndroidUtilities.dp(tw.nekomimi.nekogram.helpers.MainTabsHelper.getMainTabsMargin().toFloat())
+            val mainTabTop = mainTabBottom - AndroidUtilities.dp(tw.nekomimi.nekogram.helpers.MainTabsHelper.getMainTabsHeight().toFloat())
 
-        val topPanelHeight =
-            if (topPanelLayout != null && topPanelLayout.visibility == View.VISIBLE) {
-                topPanelLayout.getSumHeightOfAllVisibleChild()
-            } else {
-                0
+            val topPanelHeight =
+                if (topPanelLayout != null && topPanelLayout.visibility == View.VISIBLE) {
+                    topPanelLayout.getSumHeightOfAllVisibleChild()
+                } else {
+                    0
+                }
+
+            val actionBarHeight = actionBar.measuredHeight +
+                searchFieldReservedHeight +
+                AndroidUtilities.dp(if (hasStories) DialogStoriesCell.HEIGHT_IN_DP.toFloat() else 0f) +
+                topPanelHeight +
+                scrollYOffset.toInt()
+
+            val actionBarHeightSearch = actionBar.measuredHeight +
+                (searchTabsAndFiltersLayout?.measuredHeight ?: 0) +
+                AndroidUtilities.dp(30f)
+
+            val resolvedActionBarBottom = AndroidUtilities.lerp(
+                actionBarHeight,
+                actionBarHeightSearch,
+                searchVisibleProgress
+            )
+
+            iBlur3PositionActionBar.set(
+                0f,
+                -additionalList.toFloat(),
+                fragmentView.measuredWidth.toFloat(),
+                (resolvedActionBarBottom + additionalList).toFloat()
+            )
+
+            iBlur3Positions.clear()
+            iBlur3Positions.add(iBlur3PositionActionBar)
+
+            if (hasMainTabs) {
+                iBlur3PositionMainTabs.set(
+                    0f,
+                    mainTabTop.toFloat(),
+                    fragmentView.measuredWidth.toFloat(),
+                    mainTabBottom.toFloat()
+                )
+                iBlur3PositionMainTabs.inset(
+                    0f,
+                    if (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) 0f else -AndroidUtilities.dp(48f).toFloat()
+                )
+                iBlur3Positions.add(iBlur3PositionMainTabs)
+            } else if (hasCommentInput) {
+                iBlur3PositionMainTabs.set(
+                    0f,
+                    (fragmentView.measuredHeight - listViewPaddingBottom).toFloat(),
+                    fragmentView.measuredWidth.toFloat(),
+                    fragmentView.measuredHeight.toFloat()
+                )
+                iBlur3PositionMainTabs.inset(
+                    0f,
+                    if (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) 0f else -AndroidUtilities.dp(48f).toFloat()
+                )
+                iBlur3Positions.add(iBlur3PositionMainTabs)
             }
 
-        val actionBarHeight = actionBar.measuredHeight +
-            searchFieldReservedHeight +
-            AndroidUtilities.dp(if (hasStories) DialogStoriesCell.HEIGHT_IN_DP.toFloat() else 0f) +
-            topPanelHeight +
-            scrollYOffset.toInt()
+            if (filterTabsView != null && filterTabsView.visibility == View.VISIBLE) {
+                iBlur3PositionFolders.set(
+                    0f,
+                    filterTabsView.y,
+                    fragmentView.measuredWidth.toFloat(),
+                    filterTabsView.y + filterTabsView.height
+                )
+                iBlur3Positions.add(iBlur3PositionFolders)
+            }
 
-        iBlur3PositionActionBar.set(
-            0f,
-            -additionalList.toFloat(),
-            fragmentView.measuredWidth.toFloat(),
-            (actionBarHeight + additionalList).toFloat()
-        )
-
-        iBlur3Positions.clear()
-        iBlur3Positions.add(iBlur3PositionActionBar)
-
-        if (hasMainTabs) {
-            iBlur3PositionMainTabs.set(
-                0f,
-                mainTabTop.toFloat(),
-                fragmentView.measuredWidth.toFloat(),
-                mainTabBottom.toFloat()
-            )
-            iBlur3PositionMainTabs.inset(
-                0f,
-                if (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) 0f else -AndroidUtilities.dp(48f).toFloat()
-            )
-            iBlur3Positions.add(iBlur3PositionMainTabs)
-        } else if (hasCommentInput) {
-            iBlur3PositionMainTabs.set(
-                0f,
-                (fragmentView.measuredHeight - listViewPaddingBottom).toFloat(),
-                fragmentView.measuredWidth.toFloat(),
-                fragmentView.measuredHeight.toFloat()
-            )
-            iBlur3PositionMainTabs.inset(
-                0f,
-                if (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) 0f else -AndroidUtilities.dp(48f).toFloat()
-            )
-            iBlur3Positions.add(iBlur3PositionMainTabs)
+            scrollableViewNoiseSuppressor.setupRenderNodes(iBlur3Positions, iBlur3Positions.size)
         }
-
-        if (filterTabsView != null && filterTabsView.visibility == View.VISIBLE) {
-            iBlur3PositionFolders.set(
-                0f,
-                filterTabsView.y,
-                fragmentView.measuredWidth.toFloat(),
-                filterTabsView.y + filterTabsView.height
-            )
-            iBlur3Positions.add(iBlur3PositionFolders)
-        }
-
-        scrollableViewNoiseSuppressor.setupRenderNodes(iBlur3Positions, iBlur3Positions.size)
         scrollableViewNoiseSuppressor.invalidateResultRenderNodes(
             iBlur3Capture,
             fragmentView.measuredWidth,
@@ -201,21 +217,14 @@ object FoldersHelper {
         }
 
         val update = Runnable {
-            val tabsScrollHideOffset = getFilterTabsOffset(showMainTabs) * mainTabsScrollHideProgress.coerceIn(0f, 1f)
-            val hiddenMainTabsOffset = if (showMainTabs) {
-                0
-            } else {
-                AndroidUtilities.dp(FLOATING_BUTTONS_OFFSET_WITH_MAIN_TABS_DP - FLOATING_BUTTONS_OFFSET_WITHOUT_MAIN_TABS_DP)
-            }
+            val mainTabsOffset = if (showMainTabs) additionFloatingButtonOffset else 0
+            val tabsScrollHideOffset = mainTabsOffset * mainTabsScrollHideProgress.coerceIn(0f, 1f)
             filterTabsView.translationY = (
                 -navigationBarHeight
-                    - additionFloatingButtonOffset
-                    + hiddenMainTabsOffset
+                    - mainTabsOffset
                     + tabsScrollHideOffset
                     - additionalFloatingTranslation
                     - floatingButtonPanOffset
-                    - AndroidUtilities.dp(52f)
-                    - getFilterTabsOffset(showMainTabs)
                 ).toFloat()
         }
 

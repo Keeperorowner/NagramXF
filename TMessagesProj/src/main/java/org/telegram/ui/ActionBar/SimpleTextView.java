@@ -768,6 +768,13 @@ public class SimpleTextView extends View implements Drawable.Callback {
         return count;
     }
 
+    public int getContentStartX() {
+        if (layout == null) {
+            return 0;
+        }
+        return (int) getX() + offsetX;
+    }
+
     public int getTextStartX() {
         if (layout == null) {
             return 0;
