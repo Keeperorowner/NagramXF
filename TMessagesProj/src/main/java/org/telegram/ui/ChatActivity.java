@@ -25224,7 +25224,7 @@ public class ChatActivity extends BaseFragment implements
                 }
                 currentChat = chat;
                 boolean fwdChanged = isPeerNoForwards() != fwdBefore;
-                updateSubtitle = !isThreadChat();
+                updateSubtitle |= !isThreadChat();
                 updateBottomOverlay();
                 if (chatActivityEnterView != null) {
                     chatActivityEnterView.setDialogId(dialog_id, currentAccount);
