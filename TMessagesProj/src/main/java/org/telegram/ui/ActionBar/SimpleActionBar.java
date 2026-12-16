@@ -512,12 +512,17 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private float getTitlePillLeft(@Nullable SimpleTextView title) {
-        return titleLayout.getX() + (title != null ? title.getTextStartX() : titleLayout.getWidth() / 2f) - dp(TITLE_PILL_PADDING);
+        final float startX = title != null
+            ? (NaConfig.INSTANCE.getCenterActionBarTitle().Bool() ? title.getTextStartX() : title.getContentStartX())
+            : titleLayout.getWidth() / 2f;
+        return titleLayout.getX() + startX - dp(TITLE_PILL_PADDING);
     }
 
     private float getTitlePillRight(@Nullable SimpleTextView title) {
-        final float textLeft = titleLayout.getX() + (title != null ? title.getTextStartX() : titleLayout.getWidth() / 2f);
-        return textLeft + (title != null ? title.getTextWidth() + title.getSideDrawablesSize() : 0) + dp(TITLE_PILL_PADDING);
+        final float startX = title != null
+            ? (NaConfig.INSTANCE.getCenterActionBarTitle().Bool() ? title.getTextStartX() : title.getContentStartX())
+            : titleLayout.getWidth() / 2f;
+        return titleLayout.getX() + startX + (title != null ? title.getTextWidth() + title.getSideDrawablesSize() : 0) + dp(TITLE_PILL_PADDING);
     }
 
     /**
@@ -871,7 +876,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         final float menuWidth = menu != null && menu.getVisibility() != GONE ? menu.getTargetPillWidth() : 0;
         final float doneSpace = getDoneButtonSpace(true);
-        final int leftInset = hasBack ? dp(64) : dp(18);
+        final int leftInset = hasBack ? (titleLayout.onClick != null ? dp(52 + 6 + TITLE_PILL_PADDING) : dp(64)) : dp(18);
         final int rightInset = (int) (menuWidth + doneSpace) + dp(18);
         if (NaConfig.INSTANCE.getCenterActionBarTitle().Bool()) {
             final int titleSide = Math.max(titleMinSideInset, Math.max(leftInset, rightInset));

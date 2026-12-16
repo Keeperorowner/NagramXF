@@ -9,6 +9,7 @@ import com.exteragram.messenger.ExteraConfig;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.glass.GlassTabView;
 
@@ -169,7 +170,18 @@ public class MainTabsConfigManager {
 
     /** Whether the feed slot uses Telegram News for this account. */
     public static boolean isOfficialNewsTabEnabled(int account) {
-        return isFeedTabEnabled() && ExteraConfig.getUseOfficialNews() && isOfficialNewsAvailable(account);
+        return isFeedTabEnabled() && isTabEnabled(TabType.CONTACTS) && ExteraConfig.getUseOfficialNews() && isOfficialNewsAvailable(account);
+    }
+
+    public static void refreshDialogsForNewsStateChange() {
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.getInstance(a).isClientActivated()) {
+                continue;
+            }
+            MessagesController.getInstance(a).sortDialogs(null);
+            NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.dialogsNeedReload);
+            NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
+        }
     }
 
     /** True when the given tab slot should render the feed instead of contacts. */

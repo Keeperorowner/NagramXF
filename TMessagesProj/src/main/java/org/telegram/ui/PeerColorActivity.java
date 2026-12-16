@@ -1958,7 +1958,6 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         if (isChannel) {
             finishFragment();
         } else {
-            LocalPeerColorHelper.apply(namePage.selectedColor, namePage.selectedEmoji, profilePage.selectedColor, profilePage.selectedEmoji);
             final TLRPC.User me = getUserConfig().getCurrentUser();
             final ArrayList<TL_account.updateColor> colorRequests = new ArrayList<>();
             if (me.color == null) {
@@ -2038,6 +2037,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 }
                 if (getUserConfig().isPremium()) colorRequests.add(req);
             }
+            LocalPeerColorHelper.apply(namePage.selectedColor, namePage.selectedEmoji, profilePage.selectedColor, profilePage.selectedEmoji);
             if (!eq(me.emoji_status, profilePage.selectedEmojiCollectible) && (profilePage.selectedEmojiCollectible != null || DialogObject.isEmojiStatusCollectible(me.emoji_status))) {
                 TLRPC.EmojiStatus new_emoji_status = new TLRPC.TL_emojiStatusEmpty();
                 TL_stars.TL_starGiftUnique gift = null;

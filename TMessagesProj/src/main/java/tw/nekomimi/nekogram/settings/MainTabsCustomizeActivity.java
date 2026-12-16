@@ -183,6 +183,7 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity impleme
                 textCheckCell.setChecked(isFeedTabShown());
             }
             refreshFeedOptions(view instanceof TextCheckCell ? row : null);
+            refreshDialogsForNewsStateChange();
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
         } else if (row == useOfficialNewsRow) {
             if (!useOfficialNewsRow.isEnabled()) {
@@ -195,6 +196,7 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity impleme
                 textCheckCell.setChecked(enabled);
                 textCheckCell.setEnabled(useOfficialNewsRow.isEnabled());
             }
+            refreshDialogsForNewsStateChange();
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
         } else if (row == bottomBarDisplayModeRow) {
             showBottomBarDisplayModeDialog();
@@ -209,8 +211,13 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity impleme
                 textCheckCell.setChecked(checked);
             }
             refreshFeedOptions(view instanceof TextCheckCell ? row : null);
+            refreshDialogsForNewsStateChange();
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
         }
+    }
+
+    private void refreshDialogsForNewsStateChange() {
+        MainTabsConfigManager.refreshDialogsForNewsStateChange();
     }
 
     @Override
@@ -503,6 +510,9 @@ public class MainTabsCustomizeActivity extends BaseNekoXSettingsActivity impleme
                     clicked.enabled = !clicked.enabled;
                     applyEnabledVisual((GlassTabView) v, clicked);
                     dispatchTabsChanged();
+                    if (clicked.type == MainTabsConfigManager.TabType.CONTACTS) {
+                        MainTabsConfigManager.refreshDialogsForNewsStateChange();
+                    }
                 });
                 tabView.setOnLongClickListener(v -> {
                     MainTabsConfigManager.TabState clicked = tabs.get(index);

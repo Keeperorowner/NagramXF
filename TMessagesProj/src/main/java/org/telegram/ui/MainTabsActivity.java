@@ -157,7 +157,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
             @Override
             public int getBottomOffset(int tag) {
-                return navigationBarHeight + dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin());
+                return navigationBarHeight + getVisibleBottomBarOffset();
             }
         };
 
@@ -401,7 +401,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsBarContainer.setClipToPadding(false);
         tabsBarContainer.setPadding(dp(2), 0, dp(2), 0);
         tabsView.setTranslationX(0f);
-        tabsBarContainer.addView(tabsView, LayoutHelper.createLinear(dp(MainTabsHelper.getTabsViewWidth()), MainTabsHelper.getMainTabsHeightWithMargins()));
+        tabsBarContainer.addView(tabsView, LayoutHelper.createLinear(MainTabsHelper.getTabsViewWidth(), MainTabsHelper.getMainTabsHeightWithMargins()));
 
         searchTabButton = new FrameLayout(context);
         searchTabButton.setClipChildren(false);
@@ -826,7 +826,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void clearViews() {
-        configuredTabs = MainTabsConfigManager.getEnabledTabs();
         super.clearViews();
     }
 
@@ -1540,11 +1539,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (MainTabsConfigManager.isOfficialNewsAvailable(currentAccount)) {
             o.add(R.drawable.msg_channel, getString(officialNews ? R.string.FeedSwitchToCustom : R.string.FeedSwitchToOfficialNews), () -> {
                 ExteraConfig.setUseOfficialNews(!officialNews);
+                MainTabsConfigManager.refreshDialogsForNewsStateChange();
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
             });
         }
         o.add(R.drawable.msg_archive_hide, getString(R.string.HideFeedTab), () -> {
             ExteraConfig.setShowFeedTab(false);
+            MainTabsConfigManager.refreshDialogsForNewsStateChange();
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
         });
         if (!officialNews) {
@@ -1558,11 +1559,28 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 checkFeedTabUnread();
             });
         }
-        o.add(R.drawable.msg_settings, getString(R.string.FeedSettings), () -> presentFragment(new FeedChannelsActivity()));
+        o.add(R.drawable.msg_settings, getString(R.string.FeedSettings), () -> {
+            if (officialNews) {
+                openNewsSettings();
+            } else {
+                presentFragment(new FeedChannelsActivity());
+            }
+        });
         setupPopupMenuStyle(o);
         o.setGravity(Gravity.LEFT);
         o.show();
         return true;
+    }
+
+    private void openNewsSettings() {
+        for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
+            final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
+            if (fragment instanceof NewsActivity) {
+                ((NewsActivity) fragment).openNewsSettings();
+                return;
+            }
+        }
+        presentFragment(new NewsSettingsActivity(null));
     }
 
     public boolean openCallsSelector(View anchor) {

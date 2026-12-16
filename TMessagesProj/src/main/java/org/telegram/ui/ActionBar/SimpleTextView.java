@@ -768,6 +768,16 @@ public class SimpleTextView extends View implements Drawable.Callback {
         return count;
     }
 
+    public int getContentStartX() {
+        if (layout == null) {
+            return 0;
+        }
+        if ((gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT) {
+            return (int) getX() + getPaddingLeft();
+        }
+        return (int) getX() + offsetX;
+    }
+
     public int getTextStartX() {
         if (layout == null) {
             return 0;
