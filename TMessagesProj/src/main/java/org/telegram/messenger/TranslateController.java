@@ -56,6 +56,7 @@ import java.util.Set;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
+import tw.nekomimi.nekogram.parts.RichMessageTransHelper;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import tw.nekomimi.nekogram.translate.source.LLMTranslator;
@@ -306,8 +307,9 @@ public class TranslateController extends BaseController {
         synchronized (this) {
             translatableDialogs.add(dialogId);
             detectedDialogLanguage.put(dialogId, from);
-            // the chat goes on in the language News translated it into
-            if (!to.equals(getDialogTranslateTo(dialogId))) translateDialogLanguage.put(dialogId, to);
+            if (translateDialogLanguage.get(dialogId) == null && !to.equals(getDialogTranslateTo(dialogId))) {
+                translateDialogLanguage.put(dialogId, to);
+            }
             translatingDialogs.put(dialogId, true);
         }
         saveTranslatingDialogsCache();
@@ -329,6 +331,10 @@ public class TranslateController extends BaseController {
      */
     public boolean applyNewsTranslation(TLRPC.Message m) {
         if (m == null || m.id <= 0) return false;
+        if (NekoConfig.translationProvider.Int() != Translator.providerTelegram
+                || MessageHelper.shouldKeepOriginalForDisplay(NaConfig.INSTANCE.getTranslatorMode().Int(), false, true)) {
+            return false;
+        }
         final NewsTranslation t;
         synchronized (newsTranslations) {
             if (newsTranslations.isEmpty()) return false;
@@ -766,11 +772,24 @@ public class TranslateController extends BaseController {
         if (onScreen && isTranslatingDialog(dialogId)) {
             final MessageObject finalMessageObject = messageObject;
             if (finalMessageObject.type == MessageObject.TYPE_ARTICLE) {
-                if (finalMessageObject.messageOwner.translatedRichMessage == null || !language.equals(finalMessageObject.messageOwner.translatedToLanguage)) {
+                boolean useExternalRichTranslate = NekoConfig.translationProvider.Int() != Translator.providerTelegram;
+                boolean alreadyTranslated;
+                if (useExternalRichTranslate) {
+                    alreadyTranslated = RichMessageTransHelper.collectPlainTexts(finalMessageObject.messageOwner.rich_message).isEmpty()
+                        || (RichMessageTransHelper.hasActiveTranslation(finalMessageObject)
+                            && RichMessageTransHelper.normalizeLanguage(language).equals(RichMessageTransHelper.normalizeLanguage(finalMessageObject.messageOwner.translatedToLanguage)));
+                } else {
+                    alreadyTranslated = finalMessageObject.messageOwner.translatedRichMessage != null
+                        && language.equals(finalMessageObject.messageOwner.translatedToLanguage);
+                }
+                if (!alreadyTranslated) {
                     NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslating, finalMessageObject);
                     pushRichMessageToTranslate(finalMessageObject, language, (id, rich, lang) -> {
                         if (finalMessageObject.getId() != id) {
                             FileLog.e("wtf, asked to translate " + finalMessageObject.getId() + " rich message but got " + id + "!");
+                        }
+                        if (useExternalRichTranslate) {
+                            finalMessageObject.messageOwner.translated = true;
                         }
                         finalMessageObject.messageOwner.translatedToLanguage = lang;
                         finalMessageObject.messageOwner.translatedText = null;
@@ -789,6 +808,9 @@ public class TranslateController extends BaseController {
                             for (int i = 0; i < dialogMessages.size(); ++i) {
                                 MessageObject dialogMessage = dialogMessages.get(i);
                                 if (dialogMessage != null && dialogMessage.getId() == finalMessageObject.getId()) {
+                                    if (useExternalRichTranslate) {
+                                        dialogMessage.messageOwner.translated = true;
+                                    }
                                     dialogMessage.messageOwner.translatedToLanguage = lang;
                                     dialogMessage.messageOwner.translatedRichMessage = rich;
                                     if (dialogMessage.updateTranslation()) {
@@ -1745,6 +1767,24 @@ public class TranslateController extends BaseController {
             return;
         }
         if (message.messageOwner.rich_message == null) {
+            return;
+        }
+
+        if (NekoConfig.translationProvider.Int() != Translator.providerTelegram) {
+            synchronized (this) {
+                if (loadingTranslations.contains(message.getId())) {
+                    return;
+                }
+                loadingTranslations.add(message.getId());
+            }
+            RichMessageTransHelper.translateRichMessage(message, language, success -> {
+                synchronized (TranslateController.this) {
+                    loadingTranslations.remove(message.getId());
+                }
+                if (Boolean.TRUE.equals(success)) {
+                    callback.run(message.getId(), null, language);
+                }
+            });
             return;
         }
 

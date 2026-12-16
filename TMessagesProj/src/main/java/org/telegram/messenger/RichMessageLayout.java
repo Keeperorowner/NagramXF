@@ -147,6 +147,7 @@ import me.vkryl.android.util.ClickHelper;
 import me.vkryl.core.BitwiseUtils;
 
 import ru.noties.jlatexmath.JLatexMathDrawable;
+import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.parts.RichMessageTransHelper;
 
 public class RichMessageLayout {
@@ -2051,6 +2052,7 @@ public class RichMessageLayout {
     public static final int TEXT_FLAG_SUBSCRIPT      = 1 << 11;
     public static final int TEXT_FLAG_SUPERSCRIPT    = 1 << 12;
     public static final int TEXT_FLAG_MARKED         = 1 << 13;
+    public static final int TEXT_FLAG_NO_TRANSLATE   = 1 << 14;
 
     private static int getBlockTextFlag(TL_iv.PageBlock block) {
         if (block instanceof TL_iv.pageBlockHeading1) return TEXT_FLAG_BLOCK_HEADING1;
@@ -2186,7 +2188,10 @@ public class RichMessageLayout {
 
         } else if (text instanceof TL_iv.textPlain) {
             String plainText = ((TL_iv.textPlain) text).text;
-            String translatedText = RichMessageTransHelper.getCachedTranslation(messageObject, plainText);
+            boolean skipTranslation = (flags & TEXT_FLAG_NO_TRANSLATE) != 0
+                || (flags & TEXT_FLAG_MONO) != 0
+                || (flags & TEXT_FLAG_BLOCKS) == TEXT_FLAG_BLOCK_CODE;
+            String translatedText = skipTranslation ? null : RichMessageTransHelper.getCachedTranslation(messageObject, plainText);
             out.append(translatedText != null ? translatedText : (plainText == null ? "" : plainText));
         } else if (text instanceof TL_iv.textDiff) {
             final TL_iv.textDiff textDiff = (TL_iv.textDiff) text;
@@ -2220,7 +2225,7 @@ public class RichMessageLayout {
                 new URLSpanReplacement(textUrl.url, getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
         } else if (text instanceof TL_iv.textEmail) {
             final TL_iv.textEmail textEmail = (TL_iv.textEmail) text;
-            formatTextAndSetSpan(text.text, out, flags,
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE,
                 new URLSpanReplacement("mailto:" + textEmail.email, getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
         } else if (text instanceof TL_iv.textConcat) {
             for (int i = 0; i < text.texts.size(); ++i) {
@@ -2241,7 +2246,7 @@ public class RichMessageLayout {
             if (textPhone.phone.startsWith("+")) {
                 tel = "+" + tel;
             }
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanReplacement("tel:" + tel, getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanReplacement("tel:" + tel, getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
         } else if (text instanceof TL_iv.textAnchor) {
             final TL_iv.textAnchor anchor = (TL_iv.textAnchor) text;
             if (anchor.name != null) {
@@ -2302,40 +2307,40 @@ public class RichMessageLayout {
             final TLRPC.TL_messageEntityMention entity = new TLRPC.TL_messageEntityMention();
             final TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
             run.urlEntity = entity;
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanNoUnderline(getString(text), run));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanNoUnderline(getString(text), run));
         } else if (text instanceof TL_iv.textHashtag) {
             final TLRPC.TL_messageEntityHashtag entity = new TLRPC.TL_messageEntityHashtag();
             final TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
             run.urlEntity = entity;
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanNoUnderline(getString(text), run));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanNoUnderline(getString(text), run));
         } else if (text instanceof TL_iv.textBotCommand) {
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanBotCommand(getString(text), isOut() ? 1 : 0));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanBotCommand(getString(text), isOut() ? 1 : 0));
         } else if (text instanceof TL_iv.textCashtag) {
             final TLRPC.TL_messageEntityCashtag entity = new TLRPC.TL_messageEntityCashtag();
             final TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
             run.urlEntity = entity;
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanNoUnderline(getString(text), run));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanNoUnderline(getString(text), run));
         } else if (text instanceof TL_iv.textAutoUrl) {
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanReplacement(getString(text), getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanReplacement(getString(text), getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
         } else if (text instanceof TL_iv.textAutoEmail) {
             final String email = getString(text);
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanReplacement("mailto:" + email, getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanReplacement("mailto:" + email, getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
         } else if (text instanceof TL_iv.textAutoPhone) {
             final String phone = getString(text);
             String tel = PhoneFormat.stripExceptNumbers(phone);
             if (phone.startsWith("+")) {
                 tel = "+" + tel;
             }
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanReplacement("tel:" + tel, getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanReplacement("tel:" + tel, getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
         } else if (text instanceof TL_iv.textTonAddress) {
             final String address = getString(text);
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanNoUnderline("tonaddress:" + address));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanNoUnderline("tonaddress:" + address));
         } else if (text instanceof TL_iv.textBankCard) {
             final String bankCard = getString(text);
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanNoUnderline("card:" + bankCard));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanNoUnderline("card:" + bankCard));
         } else if (text instanceof TL_iv.textMentionName) {
             final TL_iv.textMentionName mentionName = (TL_iv.textMentionName) text;
-            formatTextAndSetSpan(text.text, out, flags, new URLSpanUserMention("" + mentionName.user_id, isOut() ? 1 : 0));
+            formatTextAndSetSpan(text.text, out, flags | TEXT_FLAG_NO_TRANSLATE, new URLSpanUserMention("" + mentionName.user_id, isOut() ? 1 : 0));
         } else if (text instanceof TL_iv.textDate) {
             final TL_iv.textDate textDate = (TL_iv.textDate) text;
             final TLRPC.TL_messageEntityFormattedDate entity = new TLRPC.TL_messageEntityFormattedDate();
@@ -7376,7 +7381,7 @@ public class RichMessageLayout {
 
         @Override
         protected boolean isSpoiler() {
-            return block != null && block.spoiler;
+            return !NekoConfig.showSpoilersDirectly.Bool() && block != null && block.spoiler;
         }
     }
 
@@ -7504,7 +7509,7 @@ public class RichMessageLayout {
 
         @Override
         protected boolean isSpoiler() {
-            return block != null && block.spoiler;
+            return !NekoConfig.showSpoilersDirectly.Bool() && block != null && block.spoiler;
         }
     }
 
@@ -8538,6 +8543,7 @@ public class RichMessageLayout {
         }
 
         private boolean isSpoiler() {
+            if (NekoConfig.showSpoilersDirectly.Bool()) return false;
             if (pageBlock instanceof TL_iv.pageBlockPhoto) return ((TL_iv.pageBlockPhoto) pageBlock).spoiler;
             if (pageBlock instanceof TL_iv.pageBlockVideo) return ((TL_iv.pageBlockVideo) pageBlock).spoiler;
             return false;

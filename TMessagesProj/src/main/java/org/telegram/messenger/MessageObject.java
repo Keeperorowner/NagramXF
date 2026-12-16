@@ -140,6 +140,7 @@ import tw.nekomimi.nekogram.NekoXConfig;
 import tw.nekomimi.nekogram.filters.AyuFilter;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.parts.MessageTransKt;
+import tw.nekomimi.nekogram.parts.RichMessageTransHelper;
 import xyz.nextalone.nagram.NaConfig;
 import tw.nekomimi.nekogram.syntaxhighlight.SyntaxHighlight;
 
@@ -3880,6 +3881,7 @@ public class MessageObject {
                     messageOwner.translatedSummaryLanguage != null
                 )
             );
+        final boolean hasExternalRichTranslation = type == TYPE_ARTICLE && RichMessageTransHelper.hasActiveTranslation(this);
         if (showSummarizedTranslated) {
             final String translatedSummaryText = MessageHelper.buildTranslatedDisplayText(
                 summarizedText != null ? summarizedText.text : null,
@@ -3911,9 +3913,11 @@ public class MessageObject {
         } else if (
             (autoTranslated || manualTranslated) &&
             messageOwner != null &&
-            (translatedText != null || messageOwner.translatedPoll != null || messageOwner.translatedRichMessage != null) &&
+            (translatedText != null || messageOwner.translatedPoll != null || messageOwner.translatedRichMessage != null || hasExternalRichTranslation) &&
             (manualTranslated ||
-                TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedToLanguage)
+                (hasExternalRichTranslation
+                    ? TextUtils.equals(RichMessageTransHelper.normalizeLanguage(translateController.getDialogTranslateTo(getDialogId())), RichMessageTransHelper.normalizeLanguage(messageOwner.translatedToLanguage))
+                    : TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedToLanguage))
             )
         ) {
             final boolean shouldKeepOriginalText = keepOriginal && !voiceTranscriptionOpen && messageOwner.translatedPoll == null;
@@ -3934,6 +3938,7 @@ public class MessageObject {
             translated = false;
             summarized = false;
             if (type == TYPE_ARTICLE) {
+                messageOwner.translated = false;
                 generateLayout(null);
             } else {
                 messageOwner.translated = translated;
