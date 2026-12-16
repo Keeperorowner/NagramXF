@@ -60,7 +60,10 @@ public class MenuToItemOptions implements Menu {
 
     @Override
     public MenuItem add(int groupId, int itemId, int order, int titleRes) {
-        return this.add(groupId, itemId, order, LocaleController.getString(titleRes));
+        CharSequence title = (titleRes >>> 24) == 0x01
+                ? itemOptions.getContext().getText(titleRes)
+                : LocaleController.getString(titleRes);
+        return this.add(groupId, itemId, order, title);
     }
 
 
