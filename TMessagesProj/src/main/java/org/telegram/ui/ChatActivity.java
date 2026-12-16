@@ -19195,7 +19195,7 @@ public class ChatActivity extends BaseFragment implements
 
     /** A channel with the News membership button and menu; without News for this user (news_feed app config) it's the plain Join / Mute button. */
     private boolean isNewsChannel() {
-        return ChatObject.isChannelAndNotMegaGroup(currentChat) && !isThreadChat() && chatMode == MODE_DEFAULT && getMessagesController().newsFeedAllowed();
+        return ChatObject.isChannelAndNotMegaGroup(currentChat) && !isThreadChat() && chatMode == MODE_DEFAULT && MainTabsConfigManager.isOfficialNewsTabEnabled(currentAccount);
     }
 
     // MARK: [NEWS-ADD-CHATS]
@@ -21777,8 +21777,12 @@ public class ChatActivity extends BaseFragment implements
         } else if ((requestCode == BasePermissionsActivity.REQUEST_CODE_ATTACH_CONTACT || requestCode == 30) && chatAttachAlert != null) {
             chatAttachAlert.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
         } else if ((requestCode == 17 || requestCode == 18) && chatAttachAlert != null) {
-            chatAttachAlert.getPhotoLayout().checkCamera(grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            chatAttachAlert.getPhotoLayout().checkCamera(granted);
             chatAttachAlert.getPhotoLayout().checkStorage();
+            if (requestCode == 18 && granted && chatAttachAlert.getPhotoLayout().isAttachCameraMovedToBottom()) {
+                chatAttachAlert.getPhotoLayout().openCameraWithPermissionCheck();
+            }
         } else if (requestCode == 21) {
             if (getParentActivity() == null) {
                 return;
@@ -28404,10 +28408,21 @@ public class ChatActivity extends BaseFragment implements
         if (sendAsPeersObj != null || currentChat == null || !ChatObject.canSendAsPeers(currentChat) || chatActivityEnterView == null || ChatObject.isMonoForum(currentChat)) {
             return;
         }
-        sendAsPeersObj = getMessagesController().getSendAsPeers(dialog_id);
-        if (sendAsPeersObj != null) {
-            if (NaConfig.INSTANCE.getDisableNonPremiumChannelChatShow().Bool()) {
-                sendAsPeersObj.peers.removeIf(peer -> peer.premium_required);
+        TLRPC.TL_channels_sendAsPeers cachedPeers = getMessagesController().getSendAsPeers(dialog_id);
+        if (cachedPeers != null) {
+            if (NaConfig.INSTANCE.getDisableNonPremiumChannelChatShow().Bool() && !getUserConfig().isPremium()) {
+                TLRPC.TL_channels_sendAsPeers filtered = new TLRPC.TL_channels_sendAsPeers();
+                filtered.chats.addAll(cachedPeers.chats);
+                filtered.users.addAll(cachedPeers.users);
+                for (int i = 0; i < cachedPeers.peers.size(); i++) {
+                    TLRPC.TL_sendAsPeer peer = cachedPeers.peers.get(i);
+                    if (!peer.premium_required) {
+                        filtered.peers.add(peer);
+                    }
+                }
+                sendAsPeersObj = filtered;
+            } else {
+                sendAsPeersObj = cachedPeers;
             }
             chatActivityEnterView.updateSendAsButton(animatedUpdate);
         }
@@ -34851,6 +34866,7 @@ public class ChatActivity extends BaseFragment implements
         forwardingMessage = null;
         forwardingMessageGroup = null;
         selectedObjectToEditCaption = null;
+        lastMessageMenuStatus = null;
         for (int a = 1; a >= 0; a--) {
             selectedMessagesCanCopyIds[a].clear();
             selectedMessagesCanStarIds[a].clear();
@@ -35082,7 +35098,10 @@ public class ChatActivity extends BaseFragment implements
             }
             // AyuMoments menu end
 
-            if (options.isEmpty() && optionsView == null) {
+            final boolean hasGroupedActions = GroupedIconsView.useGroupedIcons()
+                    && this.lastMessageMenuStatus != null
+                    && this.lastMessageMenuStatus.hasAnyAction();
+            if (options.isEmpty() && optionsView == null && !hasGroupedActions) {
                 return false;
             }
 
@@ -36372,7 +36391,8 @@ public class ChatActivity extends BaseFragment implements
                 boolean showDirectForwardHint = shouldShowDirectForwardHint(message);
                 scrimPopupContainerLayout.addView(popupLayout, LayoutHelper.createLinearRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, 0, isReactionsAvailable ? 36 : 0, 0));
                 scrimPopupContainerLayout.setPopupWindowLayout(popupLayout);
-                if (GroupedIconsView.useGroupedIcons()) {
+                FrameLayout groupedIconsContainer = null;
+                if (hasGroupedActions) {
                     popupLayout.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
                     float outerBubbleSpacing = -8f;
                     FrameLayout bottomContainer = new FrameLayout(contentView.getContext());
@@ -36386,6 +36406,7 @@ public class ChatActivity extends BaseFragment implements
                     bottomContainer.addView(groupedIconsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, 0));
                     scrimPopupContainerLayout.addView(bottomContainer, LayoutHelper.createLinearRelatively(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, outerBubbleSpacing, isReactionsAvailable ? 36 : 0, 0));
                     scrimPopupContainerLayout.applyViewBottom(bottomContainer);
+                    groupedIconsContainer = bottomContainer;
 
                     if (showDirectForwardHint) {
                         TextView tv = new TextView(contentView.getContext());
@@ -36501,6 +36522,12 @@ public class ChatActivity extends BaseFragment implements
                             popupLayout.precalculateHeight();
                         }
                     }
+                }
+                if (groupedIconsContainer != null && popupLayout.getItemsCount() == 0) {
+                    popupLayout.setVisibility(View.GONE);
+                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) groupedIconsContainer.getLayoutParams();
+                    lp.topMargin = 0;
+                    groupedIconsContainer.setLayoutParams(lp);
                 }
             }
 
@@ -38941,7 +38968,7 @@ public class ChatActivity extends BaseFragment implements
             @Override
             protected void closeMenu() {
                 if (headerItem != null && headerItem.isSubMenuShowing()) {
-                    headerItem.toggleSubMenu();
+                    headerItem.closeSubMenu();
                 }
             }
         };
@@ -52069,7 +52096,7 @@ public class ChatActivity extends BaseFragment implements
         boolean allowReplyPm = false;
         boolean allowForward = false;
 
-        boolean isMessageTextEmpty = selectedObject.messageOwner == null || TextUtils.isEmpty(selectedObject.messageOwner.message);
+        boolean isMessageTextEmpty = (selectedObject.messageOwner == null || TextUtils.isEmpty(selectedObject.messageOwner.message)) && !selectedObject.isRich();
         boolean isStaticSticker = type == MESSAGE_TYPE_STICKER_PACK_NOT_INSTALLED && !selectedObject.isAnimatedSticker() && !selectedObject.isVideoSticker();
         boolean hasCaption = !TextUtils.isEmpty(getMessageCaption(selectedObject, selectedObjectGroup));
         boolean canDeleteMessage = selectedObject.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat);
@@ -52847,7 +52874,10 @@ public class ChatActivity extends BaseFragment implements
                     options.add(OPTION_TRANSLATE);
                     icons.add(R.drawable.msg_translate);
                 }*/
-                if ((allowEdit || chatMode == MODE_WELCOME_MESSAGES) && !GroupedIconsView.useGroupedIcons()) {
+                if (chatMode == MODE_WELCOME_MESSAGES) {
+                    allowEdit = true;
+                }
+                if (allowEdit && !GroupedIconsView.useGroupedIcons()) {
                     items.add(LocaleController.getString(R.string.Edit));
                     options.add(OPTION_EDIT);
                     icons.add(R.drawable.msg_edit);
@@ -53034,9 +53064,11 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 allowDelete = true;
-                items.add(LocaleController.getString(chatMode == MODE_SAVED && threadMessageId != getUserConfig().getClientUserId() ? R.string.Remove : R.string.Delete));
-                options.add(OPTION_DELETE);
-                icons.add(deleteIconRes);
+                if (!GroupedIconsView.useGroupedIcons()) {
+                    items.add(LocaleController.getString(chatMode == MODE_SAVED && threadMessageId != getUserConfig().getClientUserId() ? R.string.Remove : R.string.Delete));
+                    options.add(OPTION_DELETE);
+                    icons.add(deleteIconRes);
+                }
             }
             if (chatInfo != null && chatInfo.participants != null && chatInfo.participants.participants != null) {
                 selectedParticipant = null;
@@ -53213,6 +53245,10 @@ public class ChatActivity extends BaseFragment implements
                                      boolean allowDelete, boolean allowEdit,
                                      boolean allowReply, boolean allowReplyPm,
                                      boolean allowForward) {
+        boolean hasAnyAction() {
+            return allowCopy || allowCopyPhoto || allowCopyLink || allowCopyLinkPm
+                    || allowDelete || allowEdit || allowReply || allowReplyPm || allowForward;
+        }
     }
 
     public boolean isBlockedUser(long senderId) {

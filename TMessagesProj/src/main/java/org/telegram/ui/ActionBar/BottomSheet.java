@@ -20,6 +20,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Insets;
 import android.graphics.Paint;
@@ -2617,6 +2618,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 //            AndroidUtilities.setLightNavigationBar(getWindow(), !useLightNavBar);
 //        }
         AndroidUtilities.setNavigationBarColor(this, overlayDrawNavBarColor);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && getWindow() != null) {
+            getWindow().setNavigationBarDividerColor(Color.TRANSPARENT);
+        }
         AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(overlayDrawNavBarColor) > .721);
     }
 
