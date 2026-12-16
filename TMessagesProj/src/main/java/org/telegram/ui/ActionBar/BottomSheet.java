@@ -1339,6 +1339,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     public BottomSheet(Context context, boolean needFocus, EdgeToEdge edgeToEdge, Theme.ResourcesProvider resourcesProvider) {
         super(context, R.style.TransparentDialog);
+        clearNavigationBarDivider();
         this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
         if (BuildConfig.DEBUG /* DEBUG_PRIVATE_VERSION */) {
             LeakDetector.getInstance().add(this);
@@ -2618,10 +2619,17 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 //            AndroidUtilities.setLightNavigationBar(getWindow(), !useLightNavBar);
 //        }
         AndroidUtilities.setNavigationBarColor(this, overlayDrawNavBarColor);
+        clearNavigationBarDivider();
+        AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(overlayDrawNavBarColor) > .721);
+    }
+
+    /**
+     * Hides the system navigation bar divider line drawn at the top edge of the navigation bar inset.
+     */
+    private void clearNavigationBarDivider() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && getWindow() != null) {
             getWindow().setNavigationBarDividerColor(Color.TRANSPARENT);
         }
-        AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(overlayDrawNavBarColor) > .721);
     }
 
     public ViewGroup getContainerView() {
