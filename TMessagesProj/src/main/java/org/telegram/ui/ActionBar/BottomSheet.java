@@ -64,6 +64,7 @@ import androidx.core.view.WindowInsetsCompat;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.BuildConfig;
+import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
@@ -114,6 +115,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private int layoutCount;
 
     private boolean dismissed;
+    private boolean layoutDiagnosticsLogged;
     private int tag;
 
     protected boolean useHardwareLayer = true;
@@ -1338,7 +1340,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public BottomSheet(Context context, boolean needFocus, EdgeToEdge edgeToEdge, Theme.ResourcesProvider resourcesProvider) {
-        super(context, R.style.BottomSheetDialog);
+        super(context, R.style.TransparentDialog);
         this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
         if (BuildConfig.DEBUG /* DEBUG_PRIVATE_VERSION */) {
             LeakDetector.getInstance().add(this);
@@ -1384,6 +1386,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
                 mainContainerDispatchDraw(canvas);
+                logLayoutDiagnostics();
             }
 
             @Override
@@ -1457,6 +1460,61 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     protected void mainContainerDispatchDraw(Canvas canvas) {
 
+    }
+
+    private void logLayoutDiagnostics() {
+        if (!BuildVars.LOGS_ENABLED || layoutDiagnosticsLogged || dismissed || attachedFragment != null || lastInsets == null ||
+            currentSheetAnimation != null || currentSheetAnimationType != 0 ||
+            containerView == null || containerView.getVisibility() != View.VISIBLE || containerView.getTranslationY() != 0 ||
+            containerView.getTranslationX() != 0 || containerView.getAlpha() != 1f || container.getHeight() == 0) {
+            return;
+        }
+        layoutDiagnosticsLogged = true;
+        try {
+            Window window = getWindow();
+            if (window == null) {
+                return;
+            }
+            View decor = window.getDecorView();
+            View contentParent = window.findViewById(android.R.id.content);
+            int navigationBackgroundId = getContext().getResources().getIdentifier("navigationBarBackground", "id", "android");
+            View navigationBackground = navigationBackgroundId == 0 ? null : decor.findViewById(navigationBackgroundId);
+            Rect visibleFrame = new Rect();
+            decor.getWindowVisibleDisplayFrame(visibleFrame);
+            FileLog.d("BottomSheetLayout device=" + Build.MANUFACTURER + "/" + Build.MODEL + " api=" + Build.VERSION.SDK_INT +
+                " density=" + AndroidUtilities.density + " sheet=" + getClass().getSimpleName() +
+                " windowFlags=" + Integer.toHexString(window.getAttributes().flags) +
+                " systemUi=" + Integer.toHexString(decor.getSystemUiVisibility()) + "/" + Integer.toHexString(container.getSystemUiVisibility()) +
+                " decor=" + describeLayoutBounds(decor) + " windowContent=" + describeLayoutBounds(contentParent) +
+                " root=" + describeLayoutBounds(container) +
+                " content=" + describeLayoutBounds(containerView) + " visibleFrame=" + visibleFrame +
+                " insets=" + lastInsets.toString().replace('\r', ' ').replace('\n', ' ') + " bottom=" + bottomInset + "/" + getBottomInset() +
+                " internalBottom=" + container.internalPaddingBottom +
+                " keyboard=" + keyboardHeight + " pan=" + currentPanTranslationY +
+                " navTop=" + (container.getHeight() - getBottomInset() - currentPanTranslationY) +
+                " fillTop=" + (containerView.getY() + containerView.getHeight()) +
+                " navDraw=" + drawNavigationBar + "/" + drawDoubleNavigationBar + "/" + doNotOverlayNavigationBar +
+                " navColors=" + Integer.toHexString(navBarColor) + "/" + Integer.toHexString(overlayDrawNavBarColor) +
+                " background=" + Integer.toHexString(internalBackgroundColor) +
+                " systemNavView=" + describeLayoutBounds(navigationBackground) +
+                " windowNav=" + Integer.toHexString(window.getNavigationBarColor()) +
+                " divider=" + (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? Integer.toHexString(window.getNavigationBarDividerColor()) : "unsupported"));
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    private static String describeLayoutBounds(View view) {
+        if (view == null) {
+            return "null";
+        }
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        Rect visible = new Rect();
+        view.getGlobalVisibleRect(visible);
+        return location[0] + "," + location[1] + ":" + view.getWidth() + "x" + view.getHeight() +
+            ":visible=" + visible + ":visibility=" + view.getVisibility() + ":alpha=" + view.getAlpha() +
+            ":padding=" + view.getPaddingLeft() + "," + view.getPaddingTop() + "," + view.getPaddingRight() + "," + view.getPaddingBottom();
     }
 
     public void fixNavigationBar() {
@@ -1777,6 +1835,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     public void show() {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
+        layoutDiagnosticsLogged = false;
         if (attachedFragment != null) {
             onCreateInternal();
         } else {
