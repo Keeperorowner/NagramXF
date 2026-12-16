@@ -49,15 +49,17 @@ public class GroupedIconsView extends ActionRow {
                                                          boolean allowCopyLink, boolean allowCopyLinkPm) {
         List<ActionRow.ActionItem> items = new ArrayList<>();
 
+        boolean replyInPrivate = !allowReply && allowReplyPm;
         items.add(new ActionRow.ActionItem(
                 R.drawable.menu_reply,
-                allowReply,
-                v -> chatActivity.processSelectedOption(OPTION_REPLY),
-                allowReplyPm ? v -> {
+                allowReply || allowReplyPm,
+                v -> chatActivity.processSelectedOption(replyInPrivate ? OPTION_REPLY_PM : OPTION_REPLY),
+                allowReply && allowReplyPm ? v -> {
                     chatActivity.processSelectedOption(OPTION_REPLY_PM);
                     return true;
                 } : null,
-                R.string.Reply, allowReplyPm ? R.string.ReplyInPrivate : 0
+                replyInPrivate ? R.string.ReplyInPrivate : R.string.Reply,
+                allowReply && allowReplyPm ? R.string.ReplyInPrivate : 0
         ));
 
         if (allowCopy) {
