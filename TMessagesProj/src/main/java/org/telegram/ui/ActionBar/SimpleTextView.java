@@ -1190,22 +1190,12 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public float getExactWidthIncludeDrawables() {
-        CharSequence content = Emoji.replaceEmoji(getText(), textPaint.getFontMetricsInt(), true);
-        int replacementWidth = 0;
-        if (replacedDrawable != null && replacedText != null) {
-            int index = content.toString().indexOf(replacedText);
-            if (index >= 0) {
-                SpannableStringBuilder builder = new SpannableStringBuilder(content);
-                builder.setSpan(new DialogCell.FixedWidthSpan(replacedDrawable.getIntrinsicWidth()), index, index + replacedText.length(), 0);
-                content = builder;
-            } else {
-                replacementWidth = replacedDrawable.getIntrinsicWidth() + drawablePadding;
-            }
-        }
-        // Measure current spans even when the new text has not been laid out yet.
-        float width = Layout.getDesiredWidth(content, textPaint) + replacementWidth;
+        float width = layout != null ? textWidth : Layout.getDesiredWidth(getText(), textPaint);
         if (leftDrawable != null) {
             width += leftDrawable.getIntrinsicWidth() + drawablePadding;
+        }
+        if (replacedDrawable != null && replacedText != null && replacingDrawableTextIndex < 0) {
+            width += replacedDrawable.getIntrinsicWidth() + drawablePadding;
         }
         if (rightDrawableOutside || !rightDrawableHidden) {
             if (rightDrawable != null && rightDrawableScale > 0) {
