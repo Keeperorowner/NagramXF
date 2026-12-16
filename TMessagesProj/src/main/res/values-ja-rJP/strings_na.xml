@@ -19,10 +19,12 @@
     <string name="ShowMessageID">メッセージ ID を表示</string>
     <string name="ShowRPCError">RPC エラーを表示</string>
     <string name="ShowPremiumStickersAnimation">プレミアムステッカーアニメーションを表示</string>
+    <string name="AppIconOriginal">オリジナル</string>
     <string name="AppIconLoop">一筆書き</string>
     <string name="AppIconSwallow">ツバメ</string>
     <string name="AppIconCourier">配達ねこ</string>
     <string name="AppIconFold">折り翼</string>
+    <string name="AppIconType">タイプ</string>
     <string name="AppIconCanary">Canary</string>
     <string name="InputMessageId">メッセージ ID を入力</string>
     <string name="ToTheMessage">メッセージに移動</string>

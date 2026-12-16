@@ -19,10 +19,12 @@
     <string name="ShowMessageID">Показывать ID сообщения</string>
     <string name="ShowRPCError">Показывать ошибки RPC</string>
     <string name="ShowPremiumStickersAnimation">Показывать анимацию Premium-стикеров</string>
+    <string name="AppIconOriginal">Оригинал</string>
     <string name="AppIconLoop">Петля</string>
     <string name="AppIconSwallow">Ласточка</string>
     <string name="AppIconCourier">Курьер</string>
     <string name="AppIconFold">Крыло</string>
+    <string name="AppIconType">Штамп</string>
     <string name="AppIconCanary">Canary</string>
     <string name="InputMessageId">Введите ID сообщения</string>
     <string name="ToTheMessage">К сообщению</string>

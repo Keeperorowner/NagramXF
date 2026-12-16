@@ -4,11 +4,11 @@
         android:width="40dp"
         android:height="40dp">
         <shape android:shape="oval">
-            <solid android:color="@color/nxf_loop_bg" />
+            <solid android:color="@color/nxf_azure" />
         </shape>
     </item>
     <item
-        android:drawable="@drawable/nxf_loop_notification"
+        android:drawable="@drawable/nxf_duet_mark"
         android:gravity="center"
         android:width="28dp"
         android:height="28dp" />

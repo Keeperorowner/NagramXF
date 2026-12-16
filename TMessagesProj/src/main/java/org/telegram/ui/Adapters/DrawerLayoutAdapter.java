@@ -365,7 +365,7 @@ public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter imple
         } else if (id == 8) {
             return new Item(8, LocaleController.getString(R.string.Settings), R.drawable.msg_settings_old);
         } else if (id == nkbtnSettings) {
-            return new Item(nkbtnSettings, LocaleController.getString(R.string.NekoSettings), R.drawable.nxf_loop_notification);
+            return new Item(nkbtnSettings, LocaleController.getString(R.string.NekoSettings), R.drawable.nagramx_outline);
         } else if (id == nkbtnBrowser) {
             return new Item(nkbtnBrowser, LocaleController.getString(R.string.InappBrowser), R.drawable.web_browser);
         } else if (id == nkbtnQrLogin) {

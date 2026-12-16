@@ -20,10 +20,12 @@
     <string name="ShowMessageID">Show Message ID</string>
     <string name="ShowRPCError">Toast RPC Errors</string>
     <string name="ShowPremiumStickersAnimation">Show Premium Stickers Animation</string>
+    <string name="AppIconOriginal">Original</string>
     <string name="AppIconLoop">Loop</string>
     <string name="AppIconSwallow">Swallow</string>
     <string name="AppIconCourier">Courier</string>
     <string name="AppIconFold">Fold</string>
+    <string name="AppIconType">Type</string>
     <string name="AppIconCanary">Canary</string>
     <string name="InputMessageId">Enter Message ID</string>
     <string name="ToTheMessage">Go To</string>

@@ -11,7 +11,7 @@ import org.telegram.messenger.R;
 public class LauncherIconController {
     // Disabled by default; an existing launcher override can keep one active across an update.
     private static final String[] RETIRED_ALIASES = {
-            "DefaultIcon", "GoogleIcon", "ColorfulIcon", "DarkGreenIcon", "NeonIcon", "NielloIcon", "BlueIcon", "BlurBlueIcon"
+            "DefaultIcon", "GoogleIcon", "ColorfulIcon", "DarkGreenIcon", "NeonIcon", "NielloIcon", "BlueIcon", "BlurBlueIcon", "ImprintIcon"
     };
 
     public static void tryFixLauncherIconIfNeeded() {
@@ -22,7 +22,7 @@ public class LauncherIconController {
                 break;
             }
         }
-        if (active == null || (!BuildConfig.CANARY && active == LauncherIcon.LOOP)) {
+        if (active == null || (!BuildConfig.CANARY && active == LauncherIcon.DUET)) {
             setIcon(LauncherIcon.BRAND);
         }
         // Restore a visible launcher before retiring the previous entry.
@@ -58,13 +58,15 @@ public class LauncherIconController {
 
     public enum LauncherIcon {
         // Keep the default component name stable so upgrades preserve launcher overrides.
-        BRAND("DarkBlueIcon", BuildConfig.CANARY ? R.color.nxf_type_bg : R.color.nxf_loop_bg,
-                BuildConfig.CANARY ? R.drawable.nxf_type_fg : R.drawable.nxf_loop_fg,
-                BuildConfig.CANARY ? R.string.AppIconCanary : R.string.AppIconLoop),
+        BRAND("DarkBlueIcon", BuildConfig.CANARY ? R.drawable.nxf_canary_bg : R.drawable.nxf_azure_bg,
+                R.drawable.nxf_duet_fg,
+                BuildConfig.CANARY ? R.string.AppIconCanary : R.string.AppIconOriginal),
+        DUET("DuetIcon", R.drawable.nxf_azure_bg, R.drawable.nxf_duet_fg, R.string.AppIconOriginal),
+        FOLD("FoldIcon", R.drawable.nxf_fold_bg, R.drawable.nxf_fold_fg, R.string.AppIconFold),
         LOOP("LoopIcon", R.color.nxf_loop_bg, R.drawable.nxf_loop_fg, R.string.AppIconLoop),
         SWALLOW("SwallowIcon", R.color.nxf_swallow_bg, R.drawable.nxf_swallow_fg, R.string.AppIconSwallow),
         COURIER("CourierIcon", R.color.nxf_courier_bg, R.drawable.nxf_courier_fg, R.string.AppIconCourier),
-        FOLD("FoldIcon", R.drawable.nxf_fold_bg, R.drawable.nxf_fold_fg, R.string.AppIconFold),
+        TYPE("TypeIcon", R.color.nxf_type_bg, R.drawable.nxf_type_fg, R.string.AppIconType),
         TELEGRAM("TelegramIcon", R.drawable.icon_background, R.mipmap.icon_foreground, R.string.AppIconTelegram),
         VINTAGE("VintageIcon", R.drawable.icon_6_background_sa, R.mipmap.icon_6_foreground_sa, R.string.AppIconVintage),
         AQUA("AquaIcon", R.drawable.icon_4_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAqua),

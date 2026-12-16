@@ -19,10 +19,12 @@
     <string name="ShowMessageID">Показувати ID повідомлення</string>
     <string name="ShowRPCError">Показувати помилки RPC</string>
     <string name="ShowPremiumStickersAnimation">Показувати анімацію Premium-наліпок</string>
+    <string name="AppIconOriginal">Оригінал</string>
     <string name="AppIconLoop">Петля</string>
     <string name="AppIconSwallow">Ластівка</string>
     <string name="AppIconCourier">Кур’єр</string>
     <string name="AppIconFold">Крило</string>
+    <string name="AppIconType">Штамп</string>
     <string name="AppIconCanary">Canary</string>
     <string name="InputMessageId">Введіть ID повідомлення</string>
     <string name="ToTheMessage">Перейти до повідомлення</string>

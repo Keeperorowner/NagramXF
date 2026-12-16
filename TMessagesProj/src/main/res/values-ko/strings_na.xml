@@ -18,10 +18,12 @@
     <string name="ShowMessageID">메시지 ID 표시</string>
     <string name="ShowRPCError">RPC 오류 토스트 표시</string>
     <string name="ShowPremiumStickersAnimation">Premium 스티커 애니메이션 표시</string>
+    <string name="AppIconOriginal">오리지널</string>
     <string name="AppIconLoop">한붓그리기</string>
     <string name="AppIconSwallow">제비</string>
     <string name="AppIconCourier">배달 고양이</string>
     <string name="AppIconFold">접힌 날개</string>
+    <string name="AppIconType">타입</string>
     <string name="AppIconCanary">Canary</string>
     <string name="InputMessageId">메시지 ID 입력</string>
     <string name="ToTheMessage">이동</string>

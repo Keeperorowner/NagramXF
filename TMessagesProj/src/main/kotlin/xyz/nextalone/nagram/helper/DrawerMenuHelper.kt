@@ -52,7 +52,7 @@ object DrawerMenuHelper {
         Entry(ID_SAVED, R.string.SavedMessages, R.drawable.msg_saved),
         Entry(DrawerLayoutAdapter.nkbtnBookmarks, R.string.BookmarksManager, R.drawable.msg_fave),
         Entry(ID_SETTINGS, R.string.Settings, R.drawable.msg_settings_old),
-        Entry(DrawerLayoutAdapter.nkbtnSettings, R.string.NekoSettings, R.drawable.nxf_loop_notification),
+        Entry(DrawerLayoutAdapter.nkbtnSettings, R.string.NekoSettings, R.drawable.nagramx_outline),
         Entry(DrawerLayoutAdapter.nkbtnBrowser, R.string.InappBrowser, R.drawable.web_browser),
         Entry(DrawerLayoutAdapter.nkbtnQrLogin, R.string.ImportLogin, R.drawable.msg_qrcode),
         Entry(DrawerLayoutAdapter.nkbtnSessions, R.string.Devices, R.drawable.msg2_devices),

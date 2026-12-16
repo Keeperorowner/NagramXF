@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="180" android:viewportHeight="180">
-    <group android:translateX="-30" android:translateY="-30">
-        <path android:pathData="@string/nxf_loop_path" android:strokeColor="#FFFFFF"
-            android:strokeWidth="19" android:strokeLineCap="round" />
-    </group>
-</vector>

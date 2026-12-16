@@ -20,11 +20,13 @@
     <string name="ShowMessageID">顯示訊息 ID</string>
     <string name="ShowRPCError">顯示 RPC 錯誤</string>
     <string name="ShowPremiumStickersAnimation">顯示 Premium 貼圖動畫</string>
+    <string name="AppIconOriginal">原版</string>
     <string name="AppIconLoop">一筆</string>
     <string name="AppIconSwallow">燕遞</string>
     <string name="AppIconCourier">信差</string>
     <string name="AppIconFold">折翼</string>
-    <string name="AppIconCanary">快印</string>
+    <string name="AppIconType">快印</string>
+    <string name="AppIconCanary">Canary</string>
     <string name="InputMessageId">輸入訊息 ID</string>
     <string name="ToTheMessage">前往訊息</string>
     <string name="ZalgoFilter">過濾 \"Zalgo\" 符號</string>

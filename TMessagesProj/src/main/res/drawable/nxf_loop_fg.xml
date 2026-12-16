@@ -3,7 +3,7 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="240" android:viewportHeight="240">
     <group android:pivotX="120" android:pivotY="120" android:scaleX="0.606667" android:scaleY="0.606667">
-        <path android:pathData="@string/nxf_loop_path"
-            android:strokeColor="@color/nxf_paper" android:strokeWidth="18.5" android:strokeLineCap="round" />
+        <path android:pathData="M54 184 C85 160 79 100 111 100 C146 100 99 165 140 165 C198 165 202 59 125 59 C74 59 40 95 54 139"
+            android:strokeColor="#FFF9E9" android:strokeWidth="18.5" android:strokeLineCap="round" />
     </group>
 </vector>

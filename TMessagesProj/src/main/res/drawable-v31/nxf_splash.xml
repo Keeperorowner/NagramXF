@@ -5,22 +5,72 @@
         <vector android:width="320dp" android:height="320dp"
             android:viewportWidth="384" android:viewportHeight="384">
             <group android:translateX="72" android:translateY="72">
-                <path android:fillColor="@color/nxf_loop_bg"
-                    android:pathData="M0 120 A120 120 0 1 0 240 120 A120 120 0 1 0 0 120 Z" />
-                <group android:pivotX="120" android:pivotY="120" android:scaleX="0.91" android:scaleY="0.91">
-                    <path android:name="loop" android:pathData="@string/nxf_loop_path"
-                        android:strokeColor="@color/nxf_paper" android:strokeWidth="18.5"
-                        android:strokeLineCap="round" />
+                <group android:name="disc" android:pivotX="120" android:pivotY="120">
+                    <path android:name="blue" android:fillColor="@color/nxf_azure"
+                        android:pathData="M0 120 A120 120 0 1 0 240 120 A120 120 0 1 0 0 120 Z" />
+                </group>
+                <group android:name="left" android:pivotX="120" android:pivotY="120">
+                    <path android:name="leftArc" android:fillColor="#FFFFFF" android:pathData="@string/nxf_duet_left" />
+                </group>
+                <group android:name="right" android:pivotX="120" android:pivotY="120">
+                    <path android:name="rightArc" android:fillColor="#FFFFFF" android:pathData="@string/nxf_duet_right" />
                 </group>
             </group>
         </vector>
     </aapt:attr>
-    <target android:name="loop">
+    <target android:name="disc">
         <aapt:attr name="android:animation">
-            <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType"
-                android:valueFrom="0.001" android:valueTo="1"
-                android:duration="@integer/splash_screen_duration"
-                android:interpolator="@interpolator/nxf_loop_draw" />
+            <objectAnimator android:duration="230" android:interpolator="@android:interpolator/decelerate_cubic">
+                <propertyValuesHolder android:propertyName="scaleX" android:valueFrom="0.84" android:valueTo="1" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="scaleY" android:valueFrom="0.84" android:valueTo="1" android:valueType="floatType" />
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="blue">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType"
+                android:valueFrom="0.55" android:valueTo="1" android:duration="120"
+                android:interpolator="@android:interpolator/decelerate_cubic" />
+        </aapt:attr>
+    </target>
+    <target android:name="left">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="428" android:interpolator="@android:interpolator/decelerate_cubic">
+                <propertyValuesHolder android:propertyName="translateX" android:valueFrom="-34" android:valueTo="0" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="translateY" android:valueFrom="-30" android:valueTo="0" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="rotation" android:valueFrom="-40" android:valueTo="0" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="scaleX" android:valueFrom="0.7" android:valueTo="1" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="scaleY" android:valueFrom="0.7" android:valueTo="1" android:valueType="floatType" />
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="leftArc">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType"
+                android:valueFrom="0" android:valueTo="1" android:duration="143"
+                android:interpolator="@android:interpolator/accelerate_decelerate" />
+        </aapt:attr>
+    </target>
+    <target android:name="right">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:startOffset="37" android:duration="423" android:interpolator="@android:interpolator/decelerate_cubic">
+                <propertyValuesHolder android:propertyName="translateX" android:valueFrom="34" android:valueTo="0" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="translateY" android:valueFrom="30" android:valueTo="0" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="rotation" android:valueFrom="-40" android:valueTo="0" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="scaleX" android:valueFrom="0.7" android:valueTo="1" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="scaleY" android:valueFrom="0.7" android:valueTo="1" android:valueType="floatType" />
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="rightArc">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="179" android:interpolator="@android:interpolator/linear">
+                <propertyValuesHolder android:propertyName="fillAlpha" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="0" />
+                    <keyframe android:fraction="0.2067" android:value="0" />
+                    <keyframe android:fraction="1" android:value="1" android:interpolator="@android:interpolator/accelerate_decelerate" />
+                </propertyValuesHolder>
+            </objectAnimator>
         </aapt:attr>
     </target>
 </animated-vector>

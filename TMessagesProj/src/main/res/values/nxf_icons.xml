@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="nxf_azure">#0095FF</color>
+    <color name="nxf_canary_purple">#7B4DFF</color>
+    <string name="nxf_duet_left" translatable="false">M47 158 L66 90 C77 51 114 47 135 78 L145 94 L133 130 L108 94 Q103 87 100 100 L80 167 C73 190 40 183 47 158Z</string>
+    <string name="nxf_duet_right" translatable="false">M193 82 L174 150 C163 189 126 193 105 162 L95 146 L107 110 L132 146 Q137 153 140 140 L160 73 C167 50 200 57 193 82Z</string>
     <color name="nxf_loop_bg">#1446D7</color>
     <color name="nxf_swallow_bg">#E83E26</color>
     <color name="nxf_courier_bg">#FFC43C</color>
