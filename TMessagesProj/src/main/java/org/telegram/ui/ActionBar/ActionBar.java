@@ -2537,7 +2537,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
         final int width = chatTitlePillLeftAligned ? visualWidth
                 : Math.min(getMeasuredWidth() - dp(6 + 46 + 6 + 6 + 46 + 6), visualWidth);
-        if (animated) {
+        // New content must fit immediately; only animate shrinking the adaptive background.
+        if (animated && (!isAdaptiveWidthSupported() || width < animatorAvatarContainerWidth.getFactor())) {
             if (animatorAvatarContainerWidth.getToFactor() != width) {
                 animatorAvatarContainerWidth.animateTo(width);
             }
@@ -2551,7 +2552,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             final int minWidth = chatAvatarContainer.hasVisibleSubtitle() ? dp(96) : dp(84);
             // 18dp visible horizontal padding per side + 6dp glassDrawable inset per side = 48dp
             final int targetWidth = Math.max(minWidth, contentWidth + dp(48));
-            if (animated) {
+            if (animated && targetWidth < animatorAdaptiveWidth.getFactor()) {
                 if (animatorAdaptiveWidth.getToFactor() != targetWidth) {
                     animatorAdaptiveWidth.animateTo(targetWidth);
                 }

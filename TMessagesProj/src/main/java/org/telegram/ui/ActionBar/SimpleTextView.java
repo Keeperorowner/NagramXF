@@ -624,20 +624,20 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public void replaceTextWithDrawable(Drawable drawable, String replacedText) {
-        if (replacedDrawable == drawable) {
+        if (replacedDrawable == drawable && TextUtils.equals(this.replacedText, replacedText)) {
             return;
         }
         if (replacedDrawable != null) {
             replacedDrawable.setCallback(null);
         }
         replacedDrawable = drawable;
+        this.replacedText = replacedText;
         if (drawable != null) {
             drawable.setCallback(this);
         }
         if (!recreateLayoutMaybe()) {
             invalidate();
         }
-        this.replacedText = replacedText;
     }
 
     public void setMinusWidth(int value) {
@@ -1190,10 +1190,32 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public float getExactWidthIncludeDrawables() {
-        return getExactWidth()
-            + (leftDrawable != null ? leftDrawable.getIntrinsicWidth() : 0)
-            + (rightDrawable != null ? rightDrawable.getIntrinsicWidth() : 0)
-            + (rightDrawable2 != null ? rightDrawable2.getIntrinsicWidth() : 0);
+        CharSequence content = Emoji.replaceEmoji(getText(), textPaint.getFontMetricsInt(), true);
+        int replacementWidth = 0;
+        if (replacedDrawable != null && replacedText != null) {
+            int index = content.toString().indexOf(replacedText);
+            if (index >= 0) {
+                SpannableStringBuilder builder = new SpannableStringBuilder(content);
+                builder.setSpan(new DialogCell.FixedWidthSpan(replacedDrawable.getIntrinsicWidth()), index, index + replacedText.length(), 0);
+                content = builder;
+            } else {
+                replacementWidth = replacedDrawable.getIntrinsicWidth() + drawablePadding;
+            }
+        }
+        // Measure current spans even when the new text has not been laid out yet.
+        float width = Layout.getDesiredWidth(content, textPaint) + replacementWidth;
+        if (leftDrawable != null) {
+            width += leftDrawable.getIntrinsicWidth() + drawablePadding;
+        }
+        if (rightDrawableOutside || !rightDrawableHidden) {
+            if (rightDrawable != null && rightDrawableScale > 0) {
+                width += (int) (rightDrawable.getIntrinsicWidth() * rightDrawableScale) + drawablePadding;
+            }
+            if (rightDrawable2 != null && rightDrawableScale > 0) {
+                width += (int) (rightDrawable2.getIntrinsicWidth() * rightDrawableScale) + drawablePadding;
+            }
+        }
+        return width;
     }
 
     private void drawLayout(Canvas canvas) {
