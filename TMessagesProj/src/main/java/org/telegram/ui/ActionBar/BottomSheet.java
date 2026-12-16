@@ -1386,7 +1386,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
                 mainContainerDispatchDraw(canvas);
-                logLayoutDiagnostics();
+                logLayoutDiagnostics(canvas);
             }
 
             @Override
@@ -1462,7 +1462,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     }
 
-    private void logLayoutDiagnostics() {
+    private void logLayoutDiagnostics(Canvas canvas) {
         if (!BuildVars.LOGS_ENABLED || layoutDiagnosticsLogged || dismissed || attachedFragment != null || lastInsets == null ||
             currentSheetAnimation != null || currentSheetAnimationType != 0 ||
             containerView == null || containerView.getVisibility() != View.VISIBLE || containerView.getTranslationY() != 0 ||
@@ -1481,13 +1481,15 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             View navigationBackground = navigationBackgroundId == 0 ? null : decor.findViewById(navigationBackgroundId);
             Rect visibleFrame = new Rect();
             decor.getWindowVisibleDisplayFrame(visibleFrame);
+            Rect rootClip = canvas.getClipBounds();
             FileLog.d("BottomSheetLayout device=" + Build.MANUFACTURER + "/" + Build.MODEL + " api=" + Build.VERSION.SDK_INT +
                 " density=" + AndroidUtilities.density + " sheet=" + getClass().getSimpleName() +
                 " windowFlags=" + Integer.toHexString(window.getAttributes().flags) +
                 " systemUi=" + Integer.toHexString(decor.getSystemUiVisibility()) + "/" + Integer.toHexString(container.getSystemUiVisibility()) +
                 " decor=" + describeLayoutBounds(decor) + " windowContent=" + describeLayoutBounds(contentParent) +
                 " root=" + describeLayoutBounds(container) +
-                " content=" + describeLayoutBounds(containerView) + " visibleFrame=" + visibleFrame +
+                " content=" + describeLayoutBounds(containerView) + " visibleFrame=" + visibleFrame + " rootClip=" + rootClip +
+                " backgroundDrawable=" + describeBackgroundDrawable(containerView.getBackground()) +
                 " insets=" + lastInsets.toString().replace('\r', ' ').replace('\n', ' ') + " bottom=" + bottomInset + "/" + getBottomInset() +
                 " internalBottom=" + container.internalPaddingBottom +
                 " keyboard=" + keyboardHeight + " pan=" + currentPanTranslationY +
@@ -1515,6 +1517,13 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         return location[0] + "," + location[1] + ":" + view.getWidth() + "x" + view.getHeight() +
             ":visible=" + visible + ":visibility=" + view.getVisibility() + ":alpha=" + view.getAlpha() +
             ":padding=" + view.getPaddingLeft() + "," + view.getPaddingTop() + "," + view.getPaddingRight() + "," + view.getPaddingBottom();
+    }
+
+    private static String describeBackgroundDrawable(Drawable drawable) {
+        if (drawable == null) {
+            return "null";
+        }
+        return drawable.getClass().getSimpleName() + ":bounds=" + drawable.getBounds() + ":alpha=" + drawable.getAlpha();
     }
 
     public void fixNavigationBar() {
