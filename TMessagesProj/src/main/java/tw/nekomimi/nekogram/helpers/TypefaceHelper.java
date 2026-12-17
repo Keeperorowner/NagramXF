@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.style.LeadingMarginSpan;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -150,9 +151,16 @@ public class TypefaceHelper {
         String title = NaConfig.INSTANCE.getCustomTitle().String();
         if (NaConfig.INSTANCE.getCustomTitleUserName().Bool()) {
             TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
-            if (self != null && self.first_name != null) {
-                title = self.first_name;
+            if (self != null) {
+                if (!TextUtils.isEmpty(self.first_name)) {
+                    title = self.first_name;
+                } else if (!TextUtils.isEmpty(self.last_name)) {
+                    title = self.last_name;
+                }
             }
+        }
+        if (TextUtils.isEmpty(title)) {
+            title = (String) NaConfig.INSTANCE.getCustomTitle().defaultValue;
         }
         var builder = new SpannableStringBuilder(title);
         builder.setSpan(new LeadingMarginSpan.Standard(dp(2), 0), 0, builder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
