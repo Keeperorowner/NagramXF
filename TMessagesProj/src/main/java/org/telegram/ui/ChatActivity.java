@@ -2401,7 +2401,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public boolean hasDoubleTap(View view, int position) {
-            if (isQuickRepliesOrWelcomeMessagesMode()) return false;
+            if (isQuickRepliesOrWelcomeMessagesMode() || actionBar.isActionModeShowed() || isReport()) return false;
             if (view instanceof ChatMessageCell && ((ChatMessageCell) view).isWidgetPress()) return false;
             MessageObject message;
             if (view instanceof ChatMessageCell) {
@@ -2489,7 +2489,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void onDoubleTap(View view, int position, float x, float y) {
-            if (getParentActivity() == null || isSecretChat() || isInScheduleMode() || isInPreviewMode() || isQuickRepliesOrWelcomeMessagesMode()) {
+            if (getParentActivity() == null || isSecretChat() || isInScheduleMode() || isInPreviewMode() || isQuickRepliesOrWelcomeMessagesMode() || actionBar.isActionModeShowed() || isReport()) {
                 return;
             }
             MessageObject messageObject;
@@ -22279,7 +22279,8 @@ public class ChatActivity extends BaseFragment implements
                     boolean selectable = false;
                     for (int i = 0; i < messages.size(); i++) {
                         int msgId = messages.get(i).getId();
-                        if (msgId > begin && msgId < end && selectedMessagesIds[0].indexOfKey(msgId) < 0) {
+                        int index = messages.get(i).getDialogId() == dialog_id ? 0 : 1;
+                        if (msgId > begin && msgId < end && selectedMessagesIds[index].indexOfKey(msgId) < 0) {
                             MessageObject message = messages.get(i);
                             int type = getMessageType(message);
 
@@ -49931,7 +49932,8 @@ public class ChatActivity extends BaseFragment implements
                         continue;
                     }
                 }
-                if (msgId > begin && msgId < end && selectedMessagesIds[0].indexOfKey(msgId) < 0) {
+                int index = messages.get(i).getDialogId() == dialog_id ? 0 : 1;
+                if (msgId > begin && msgId < end && selectedMessagesIds[index].indexOfKey(msgId) < 0) {
                     MessageObject message = messages.get(i);
                     int type = getMessageType(message);
 
@@ -50424,18 +50426,15 @@ public class ChatActivity extends BaseFragment implements
         if (checkSlowMode(chatActivityEnterView.getSendButton())) {
             return;
         }
-        final ArrayList<MessageObject> messages = new ArrayList<>();
-        if (selectedObject != null) {
-            messages.add(selectedObject);
-        } else {
-            for (int k = 0; k < selectedMessagesIds[0].size(); k++) {
-                if (selectedMessagesIds[0].get(selectedMessagesIds[0].keyAt(k)) != null) {
-                    messages.add(selectedMessagesIds[0].get(selectedMessagesIds[0].keyAt(k)));
-                }
-            }
+        final boolean hasSelection = selectedMessagesIds[0].size() + selectedMessagesIds[1].size() > 0;
+        final MessageObject singleMessage = hasSelection ? null : selectedObject;
+        final MessageObject.GroupedMessages singleMessageGroup = singleMessage != null ? selectedObjectGroup : null;
+        final ArrayList<MessageObject> messages = getSelectedMessages1();
+        if (singleMessage != null) {
+            messages.add(singleMessage);
         }
         if (!NekoConfig.repeatConfirm.Bool()) {
-            doRepeatMessage(isLongClick, messages, isRepeatasCopy);
+            doRepeatMessage(isLongClick, messages, isRepeatasCopy, singleMessage, singleMessageGroup);
             return;
         }
 
@@ -50443,35 +50442,35 @@ public class ChatActivity extends BaseFragment implements
         builder.setTitle(LocaleController.getString("Repeat", R.string.Repeat));
         builder.setMessage(LocaleController.getString("repeatConfirmText", R.string.repeatConfirmText));
         builder.setPositiveButton(LocaleController.getString("OK", R.string.OK), (dialogInterface, i) -> {
-            doRepeatMessage(isLongClick, messages, isRepeatasCopy);
+            doRepeatMessage(isLongClick, messages, isRepeatasCopy, singleMessage, singleMessageGroup);
         });
         builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
         showDialog(builder.create());
     }
 
-    private void doRepeatMessage(boolean isLongClick, ArrayList<MessageObject> messages, boolean isRepeatAsCopy) {
+    private void doRepeatMessage(boolean isLongClick, ArrayList<MessageObject> messages, boolean isRepeatAsCopy, MessageObject singleMessage, MessageObject.GroupedMessages singleMessageGroup) {
         // Protected chats need no special case: forwardMessages copies their messages through AyuForward.
-        if (selectedObject != null && selectedObject.messageOwner != null && (isLongClick || (isThreadChat() && !isTopic))) {
+        if (singleMessage != null && singleMessage.messageOwner != null && (isLongClick || (isThreadChat() && !isTopic))) {
             // If selected message contains `replyTo`:
             // When longClick it will reply to the `replyMessage` of selectedMessage
             // When not LongClick but in a threadchat: reply to the Thread
-            MessageObject replyTo = selectedObject.replyMessageObject != null ? isLongClick ? selectedObject.replyMessageObject : getThreadMessage() : getThreadMessage();
+            MessageObject replyTo = singleMessage.replyMessageObject != null ? isLongClick ? singleMessage.replyMessageObject : getThreadMessage() : getThreadMessage();
             if (replyTo != null) {
-                if (selectedObject.type == 0 || selectedObject.isAnimatedEmoji() || getMessageCaption(selectedObject, selectedObjectGroup) != null) {
-                    CharSequence caption = getMessageCaption(selectedObject, selectedObjectGroup);
+                if (singleMessage.type == 0 || singleMessage.isAnimatedEmoji() || getMessageCaption(singleMessage, singleMessageGroup) != null) {
+                    CharSequence caption = getMessageCaption(singleMessage, singleMessageGroup);
                     if (caption == null) {
-                        caption = getMessageContent(selectedObject, 0, false);
+                        caption = getMessageContent(singleMessage, 0, false);
                     }
                     if (!TextUtils.isEmpty(caption)) {
                         SendMessagesHelper.getInstance(currentAccount)
                                 .sendMessage(caption.toString(), dialog_id, replyTo,
                                         getThreadMessage(), null,
-                                        false, selectedObject.messageOwner.entities, null, null,
+                                        false, singleMessage.messageOwner.entities, null, null,
                                         true, 0, 0, null, false);
                     }
-                } else if ((selectedObject.isSticker() || selectedObject.isAnimatedSticker()) && selectedObject.getDocument() != null) {
+                } else if ((singleMessage.isSticker() || singleMessage.isAnimatedSticker()) && singleMessage.getDocument() != null) {
                     SendMessagesHelper.getInstance(currentAccount)
-                            .sendSticker(selectedObject.getDocument(), null, dialog_id, null, null, replyTo, getThreadMessage(), null, replyingQuote, null, true, 0, 0, false, null, getMessageChatSendParams(), 0, 0, null);
+                            .sendSticker(singleMessage.getDocument(), null, dialog_id, null, null, replyTo, getThreadMessage(), null, replyingQuote, null, true, 0, 0, false, null, getMessageChatSendParams(), 0, 0, null);
                 }
                 return;
             }
