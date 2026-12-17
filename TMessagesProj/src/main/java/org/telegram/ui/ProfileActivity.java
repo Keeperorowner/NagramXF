@@ -647,6 +647,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private TLRPC.Chat currentChat;
     private TL_bots.BotInfo botInfo;
     private TLRPC.ChannelParticipant currentChannelParticipant;
+    private boolean loadingOwnTag;
     private TL_account.TL_password currentPassword;
 
     private TLRPC.FileLocation avatar;
@@ -700,6 +701,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int block_channel = 106;
     private final static int shadow_ban = 107;
     private final static int peek_online = 108;
+    private final static int edit_own_tag = 109;
 
     private Rect rect = new Rect();
 
@@ -3315,6 +3317,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     presentFragment(fragment);
                 } else if (id == add_member) {
                     openAddMember();
+                } else if (id == edit_own_tag) {
+                    openOwnTagEditor();
                 } else if (id == statistics) {
                     TLRPC.Chat chat = getMessagesController().getChat(chatId);
                     presentFragment(StatisticActivity.create(chat, false));
@@ -8011,6 +8015,95 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         presentFragment(new ChatActivity(args));
+    }
+
+    private boolean canEditOwnTag(TLRPC.Chat chat) {
+        return chat != null && !isTopic && (!ChatObject.isChannel(chat) || chat.megagroup)
+            && !ChatObject.isNotInChat(chat)
+            && (ChatObject.canManageMyTag(chat) || ChatObject.canManageTags(chat));
+    }
+
+    private void openOwnTagEditor() {
+        final TLRPC.Chat chat = getMessagesController().getChat(chatId);
+        if (loadingOwnTag || isFinished || finishing || getParentActivity() == null || !canEditOwnTag(chat)) {
+            return;
+        }
+        final long selfId = getUserConfig().getClientUserId();
+        TLRPC.ChatParticipant participant = participantsMap == null ? null : participantsMap.get(selfId);
+        if (participant == null && chatInfo != null && chatInfo.participants != null) {
+            for (TLRPC.ChatParticipant candidate : chatInfo.participants.participants) {
+                if (candidate.user_id == selfId) {
+                    participant = candidate;
+                    break;
+                }
+            }
+        }
+        if (participant != null && (!ChatObject.isChannel(chat) || participant instanceof TLRPC.TL_chatChannelParticipant)) {
+            showOwnTagEditor(participant);
+            return;
+        }
+        if (!ChatObject.isChannel(chat)) {
+            getMessagesController().loadFullChat(chatId, classGuid, true);
+            BulletinFactory.of(this).createErrorBulletin(getString(R.string.UnknownError)).show();
+            return;
+        }
+        loadingOwnTag = true;
+        final long requestedChatId = chatId;
+        final TLRPC.TL_channels_getParticipant req = new TLRPC.TL_channels_getParticipant();
+        req.channel = getMessagesController().getInputChannel(chatId);
+        req.participant = new TLRPC.TL_inputPeerSelf();
+        final int reqId = getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (response, error) -> {
+            loadingOwnTag = false;
+            if (isFinished || finishing || isPaused || getParentActivity() == null || chatId != requestedChatId
+                || !canEditOwnTag(getMessagesController().getChat(chatId))) {
+                return;
+            }
+            if (response == null) {
+                BulletinFactory.of(this).showForError(error);
+                return;
+            }
+            getMessagesController().putUsers(response.users, false);
+            getMessagesController().putChats(response.chats, false);
+            final TLRPC.TL_chatChannelParticipant ownParticipant = new TLRPC.TL_chatChannelParticipant();
+            ownParticipant.user_id = selfId;
+            ownParticipant.channelParticipant = response.participant;
+            showOwnTagEditor(ownParticipant);
+        });
+        getConnectionsManager().bindRequestToGuid(reqId, classGuid);
+    }
+
+    private void showOwnTagEditor(TLRPC.ChatParticipant participant) {
+        final TLRPC.Chat chat = getMessagesController().getChat(chatId);
+        final long selfId = getUserConfig().getClientUserId();
+        final TLRPC.User self = getUserConfig().getCurrentUser();
+        if (isFinished || finishing || isPaused || getParentActivity() == null || self == null
+            || participant == null || participant.user_id != selfId || !canEditOwnTag(chat)) {
+            return;
+        }
+        final String rank;
+        final boolean admin;
+        final boolean owner;
+        if (ChatObject.isChannel(chat)) {
+            final TLRPC.ChannelParticipant channelParticipant = participant instanceof TLRPC.TL_chatChannelParticipant
+                ? ((TLRPC.TL_chatChannelParticipant) participant).channelParticipant : null;
+            final long participantId = channelParticipant == null ? 0 : channelParticipant.peer != null
+                ? MessageObject.getPeerId(channelParticipant.peer) : channelParticipant.user_id;
+            if (channelParticipant == null || participantId != selfId
+                || channelParticipant instanceof TLRPC.TL_channelParticipantLeft || channelParticipant.left
+                || channelParticipant.banned_rights != null && (channelParticipant.banned_rights.view_messages
+                    || channelParticipant.banned_rights.edit_rank && !ChatObject.canManageTags(chat))) {
+                BulletinFactory.of(this).createErrorBulletin(getString(R.string.UnknownError)).show();
+                return;
+            }
+            rank = channelParticipant.rank;
+            owner = channelParticipant instanceof TLRPC.TL_channelParticipantCreator;
+            admin = owner || channelParticipant instanceof TLRPC.TL_channelParticipantAdmin;
+        } else {
+            rank = participant.rank;
+            owner = participant instanceof TLRPC.TL_chatParticipantCreator;
+            admin = owner || participant instanceof TLRPC.TL_chatParticipantAdmin;
+        }
+        TagEditCell.showSheet(getParentActivity(), currentAccount, -chatId, self, rank, admin, owner, getResourceProvider());
     }
 
     public boolean onMemberClick(TLRPC.ChatParticipant participant, boolean isLong, View view) {
@@ -13664,6 +13757,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             TLRPC.Chat chat = getMessagesController().getChat(chatId);
             hasVoiceChatItem = false;
 
+            if (canEditOwnTag(chat)) {
+                otherItem.addSubItem(edit_own_tag, R.drawable.menu_tag_edit, getString(R.string.TagInfoButtonEditMyTag));
+            }
             if (topicId == 0 && ChatObject.canChangeChatInfo(chat)) {
                 createAutoDeleteItem(context);
             }
