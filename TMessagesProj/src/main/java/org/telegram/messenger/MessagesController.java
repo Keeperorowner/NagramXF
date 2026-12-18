@@ -17761,6 +17761,19 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (baseUpdate instanceof TL_update.TL_updateReadHistoryInbox) {
                 TL_update.TL_updateReadHistoryInbox update = (TL_update.TL_updateReadHistoryInbox) baseUpdate;
                 long dialogId;
+                if ((update.flags & TLObject.FLAG_1) != 0 && update.top_msg_id != 0) {
+                    dialogId = update.peer.chat_id != 0 ? -update.peer.chat_id : update.peer.user_id;
+                    if (topicsReadInbox == null) {
+                        topicsReadInbox = new HashMap<>();
+                    }
+                    MessagesStorage.TopicKey topicKey = MessagesStorage.TopicKey.of(dialogId, update.top_msg_id);
+                    topicsReadInbox.put(topicKey, Math.max(Utilities.getOrDefault(topicsReadInbox, topicKey, 0), update.max_id));
+                    if (updatesOnMainThread == null) {
+                        updatesOnMainThread = new ArrayList<>();
+                    }
+                    updatesOnMainThread.add(baseUpdate);
+                    continue;
+                }
                 if (markAsReadMessagesInbox == null) {
                     markAsReadMessagesInbox = new LongSparseIntArray();
                 }
@@ -19722,6 +19735,10 @@ public class MessagesController extends BaseController implements NotificationCe
                             getMessagesStorage().updateRepliesMaxReadId(update.broadcast_id, update.broadcast_post, update.read_max_id, 0,true);
                             getNotificationCenter().postNotificationName(NotificationCenter.commentsRead, update.broadcast_id, update.broadcast_post, update.read_max_id);
                         }
+                    } else if (baseUpdate instanceof TL_update.TL_updateReadHistoryInbox) {
+                        TL_update.TL_updateReadHistoryInbox update = (TL_update.TL_updateReadHistoryInbox) baseUpdate;
+                        long dialogId = update.peer.chat_id != 0 ? -update.peer.chat_id : update.peer.user_id;
+                        getNotificationCenter().postNotificationName(NotificationCenter.threadMessagesRead, dialogId, update.top_msg_id, update.max_id, 0);
                     } else if (baseUpdate instanceof TL_update.TL_updateReadChannelDiscussionOutbox) {
                         TL_update.TL_updateReadChannelDiscussionOutbox update = (TL_update.TL_updateReadChannelDiscussionOutbox) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.threadMessagesRead, -update.channel_id, update.top_msg_id, 0, update.read_max_id);
