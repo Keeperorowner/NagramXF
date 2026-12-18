@@ -20,7 +20,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Insets;
 import android.graphics.Paint;
@@ -64,7 +63,6 @@ import androidx.core.view.WindowInsetsCompat;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.BuildConfig;
-import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
@@ -115,7 +113,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private int layoutCount;
 
     private boolean dismissed;
-    private boolean layoutDiagnosticsLogged;
     private int tag;
 
     protected boolean useHardwareLayer = true;
@@ -1012,18 +1009,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 if (alpha < 1f) {
                     backgroundPaint.setAlpha((int) (wasAlpha * alpha));
                 }
-                float navTop = getMeasuredHeight() - navBarHeight + translation - currentPanTranslationY;
-                // Back the sheet's empty bottom padding and navigation inset with one opaque surface.
-                if (drawDoubleNavigationBar && alpha == 1f && !doNotOverlayNavigationBar && !transitionFromRight && !dismissed
-                        && navBarHeight > 0 && keyboardHeight == 0 && currentPanTranslationY == 0 && internalPaddingBottom == 0
-                        && containerView.getVisibility() == View.VISIBLE && containerView.getAlpha() == 1f
-                        && containerView.getMatrix().isIdentity() && containerView.getBottom() == navTop
-                        && !shouldOverlayCameraViewOverNavBar() && shadowDrawable != null
-                        && containerView.getBackground() == shadowDrawable && shadowDrawable.getAlpha() == 255
-                        && wasAlpha == 255 && backgroundPaint.getColor() == internalBackgroundColor) {
-                    navTop -= containerView.getPaddingBottom();
-                }
-                canvas.drawRect(left + backgroundPaddingLeft, navTop, containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight() + translation, backgroundPaint);
+                canvas.drawRect(left + backgroundPaddingLeft, getMeasuredHeight() - navBarHeight + translation - currentPanTranslationY, containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight() + translation, backgroundPaint);
                 backgroundPaint.setAlpha(wasAlpha);
 
                 if (overlayDrawNavBarColor != 0) {
@@ -1397,7 +1383,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
                 mainContainerDispatchDraw(canvas);
-                logLayoutDiagnostics(canvas);
             }
 
             @Override
@@ -1471,70 +1456,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     protected void mainContainerDispatchDraw(Canvas canvas) {
 
-    }
-
-    private void logLayoutDiagnostics(Canvas canvas) {
-        if (!BuildVars.LOGS_ENABLED || layoutDiagnosticsLogged || dismissed || attachedFragment != null || lastInsets == null ||
-            currentSheetAnimation != null || currentSheetAnimationType != 0 ||
-            containerView == null || containerView.getVisibility() != View.VISIBLE || containerView.getTranslationY() != 0 ||
-            containerView.getTranslationX() != 0 || containerView.getAlpha() != 1f || container.getHeight() == 0) {
-            return;
-        }
-        layoutDiagnosticsLogged = true;
-        try {
-            Window window = getWindow();
-            if (window == null) {
-                return;
-            }
-            View decor = window.getDecorView();
-            View contentParent = window.findViewById(android.R.id.content);
-            int navigationBackgroundId = getContext().getResources().getIdentifier("navigationBarBackground", "id", "android");
-            View navigationBackground = navigationBackgroundId == 0 ? null : decor.findViewById(navigationBackgroundId);
-            Rect visibleFrame = new Rect();
-            decor.getWindowVisibleDisplayFrame(visibleFrame);
-            Rect rootClip = canvas.getClipBounds();
-            FileLog.d("BottomSheetLayout device=" + Build.MANUFACTURER + "/" + Build.MODEL + " api=" + Build.VERSION.SDK_INT +
-                " density=" + AndroidUtilities.density + " sheet=" + getClass().getSimpleName() +
-                " windowFlags=" + Integer.toHexString(window.getAttributes().flags) +
-                " systemUi=" + Integer.toHexString(decor.getSystemUiVisibility()) + "/" + Integer.toHexString(container.getSystemUiVisibility()) +
-                " decor=" + describeLayoutBounds(decor) + " windowContent=" + describeLayoutBounds(contentParent) +
-                " root=" + describeLayoutBounds(container) +
-                " content=" + describeLayoutBounds(containerView) + " visibleFrame=" + visibleFrame + " rootClip=" + rootClip +
-                " backgroundDrawable=" + describeBackgroundDrawable(containerView.getBackground()) +
-                " insets=" + lastInsets.toString().replace('\r', ' ').replace('\n', ' ') + " bottom=" + bottomInset + "/" + getBottomInset() +
-                " internalBottom=" + container.internalPaddingBottom +
-                " keyboard=" + keyboardHeight + " pan=" + currentPanTranslationY +
-                " navTop=" + (container.getHeight() - getBottomInset() - currentPanTranslationY) +
-                " fillTop=" + (containerView.getY() + containerView.getHeight()) +
-                " navDraw=" + drawNavigationBar + "/" + drawDoubleNavigationBar + "/" + doNotOverlayNavigationBar +
-                " navColors=" + Integer.toHexString(navBarColor) + "/" + Integer.toHexString(overlayDrawNavBarColor) +
-                " background=" + Integer.toHexString(internalBackgroundColor) +
-                " systemNavView=" + describeLayoutBounds(navigationBackground) +
-                " windowNav=" + Integer.toHexString(window.getNavigationBarColor()) +
-                " divider=" + (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? Integer.toHexString(window.getNavigationBarDividerColor()) : "unsupported"));
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-    }
-
-    private static String describeLayoutBounds(View view) {
-        if (view == null) {
-            return "null";
-        }
-        int[] location = new int[2];
-        view.getLocationOnScreen(location);
-        Rect visible = new Rect();
-        view.getGlobalVisibleRect(visible);
-        return location[0] + "," + location[1] + ":" + view.getWidth() + "x" + view.getHeight() +
-            ":visible=" + visible + ":visibility=" + view.getVisibility() + ":alpha=" + view.getAlpha() +
-            ":padding=" + view.getPaddingLeft() + "," + view.getPaddingTop() + "," + view.getPaddingRight() + "," + view.getPaddingBottom();
-    }
-
-    private static String describeBackgroundDrawable(Drawable drawable) {
-        if (drawable == null) {
-            return "null";
-        }
-        return drawable.getClass().getSimpleName() + ":bounds=" + drawable.getBounds() + ":alpha=" + drawable.getAlpha();
     }
 
     public void fixNavigationBar() {
@@ -1619,12 +1540,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             window = getWindow();
             window.setWindowAnimations(R.style.DialogNoAnimation);
             setContentView(container, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                window.setNavigationBarDividerColor(Color.TRANSPARENT);
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                window.setNavigationBarContrastEnforced(false);
-            }
         }
 
         if (useLightStatusBar && Build.VERSION.SDK_INT >= 23) {
@@ -1855,7 +1770,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     public void show() {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
-        layoutDiagnosticsLogged = false;
         if (attachedFragment != null) {
             onCreateInternal();
         } else {
@@ -2703,9 +2617,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 //            AndroidUtilities.setLightNavigationBar(getWindow(), !useLightNavBar);
 //        }
         AndroidUtilities.setNavigationBarColor(this, overlayDrawNavBarColor);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && getWindow() != null) {
-            getWindow().setNavigationBarDividerColor(Color.TRANSPARENT);
-        }
         AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(overlayDrawNavBarColor) > .721);
     }
 
