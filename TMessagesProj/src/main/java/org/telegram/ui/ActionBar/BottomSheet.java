@@ -1012,7 +1012,18 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 if (alpha < 1f) {
                     backgroundPaint.setAlpha((int) (wasAlpha * alpha));
                 }
-                canvas.drawRect(left + backgroundPaddingLeft, getMeasuredHeight() - navBarHeight + translation - currentPanTranslationY, containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight() + translation, backgroundPaint);
+                float navTop = getMeasuredHeight() - navBarHeight + translation - currentPanTranslationY;
+                // Back the sheet's empty bottom padding and navigation inset with one opaque surface.
+                if (drawDoubleNavigationBar && alpha == 1f && !doNotOverlayNavigationBar && !transitionFromRight && !dismissed
+                        && navBarHeight > 0 && keyboardHeight == 0 && currentPanTranslationY == 0 && internalPaddingBottom == 0
+                        && containerView.getVisibility() == View.VISIBLE && containerView.getAlpha() == 1f
+                        && containerView.getMatrix().isIdentity() && containerView.getBottom() == navTop
+                        && !shouldOverlayCameraViewOverNavBar() && shadowDrawable != null
+                        && containerView.getBackground() == shadowDrawable && shadowDrawable.getAlpha() == 255
+                        && wasAlpha == 255 && backgroundPaint.getColor() == internalBackgroundColor) {
+                    navTop -= containerView.getPaddingBottom();
+                }
+                canvas.drawRect(left + backgroundPaddingLeft, navTop, containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight() + translation, backgroundPaint);
                 backgroundPaint.setAlpha(wasAlpha);
 
                 if (overlayDrawNavBarColor != 0) {
