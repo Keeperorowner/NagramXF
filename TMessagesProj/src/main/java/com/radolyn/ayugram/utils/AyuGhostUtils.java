@@ -4,6 +4,7 @@ import com.radolyn.ayugram.controllers.AyuGhostController;
 import com.radolyn.ayugram.AyuWorker;
 import com.radolyn.ayugram.utils.network.TLRPCWrappedBypass;
 
+import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
@@ -12,6 +13,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
@@ -21,8 +23,11 @@ import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_forum;
 import org.telegram.tgnet.tl.TL_phone;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tgnet.tl.TL_update;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Stories.StoriesController;
+
+import java.util.HashSet;
 
 public class AyuGhostUtils {
 
@@ -69,8 +74,17 @@ public class AyuGhostUtils {
     }
 
     public static void markReadOnServer(int account, int messageId, TLRPC.InputPeer peer, boolean internal) {
+        markReadOnServer(account, messageId, peer, null, internal);
+    }
+
+    private static void markReadOnServer(int account, int messageId, TLRPC.InputPeer peer, long[] thread, boolean internal) {
         TLObject req;
-        if (peer instanceof TLRPC.TL_inputPeerChannel) {
+        if (thread != null) {
+            req = createThreadReadRequest(account, peer, thread, messageId);
+            if (req == null) {
+                return;
+            }
+        } else if (peer instanceof TLRPC.TL_inputPeerChannel) {
             TLRPC.TL_channels_readHistory request = new TLRPC.TL_channels_readHistory();
             request.channel = MessagesController.getInputChannel(peer);
             request.max_id = messageId;
@@ -107,8 +121,15 @@ public class AyuGhostUtils {
         TLRPC.EncryptedChat encryptedChat = messagesController.getEncryptedChat(DialogObject.getEncryptedChatId(dialogId));
         TLRPC.InputPeer inputPeer = messagesController.getInputPeer(message.messageOwner.peer_id);
         boolean readMessageContents = message.isVoice() || message.isRoundVideo();
+        long[] thread = readMessageContents || encryptedChat != null ? null : getMessageThread(account, message.messageOwner, dialogId);
         TLObject req;
-        if (inputPeer instanceof TLRPC.TL_inputPeerChannel) {
+        if (thread != null) {
+            req = createThreadReadRequest(account, inputPeer, thread, messageId);
+            if (req == null) {
+                FileLog.d("GhostMode: Skipping read, the topic of the message is unknown.");
+                return;
+            }
+        } else if (inputPeer instanceof TLRPC.TL_inputPeerChannel) {
             if (readMessageContents) {
                 TLRPC.TL_channels_readMessageContents request = new TLRPC.TL_channels_readMessageContents();
                 request.channel = MessagesController.getInputChannel(inputPeer);
@@ -241,11 +262,18 @@ public class AyuGhostUtils {
             }
             if (markReadAfter && peer != null) {
                 var dialogId = AyuGhostUtils.getDialogId(peer);
-                MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() ->
-                        MessagesStorage.getInstance(account).getDialogMaxMessageId(dialogId, maxId ->
-                                markReadOnServer(account, maxId, peer, true)
-                        )
-                );
+                // a failed send in a forum or monoforum has no thread to read
+                long[] thread = error == null ? getSentThread(account, object, response, dialogId)
+                        : getDialogReadScope(account, dialogId) == DIALOG_PLAIN ? null : THREAD_UNKNOWN;
+                if (thread != THREAD_UNKNOWN) {
+                    MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() ->
+                            MessagesStorage.getInstance(account).getDialogMaxMessageId(dialogId, maxId ->
+                                    markReadOnServer(account, maxId, peer, thread, true)
+                            )
+                    );
+                } else {
+                    FileLog.d("GhostMode: Skipping read-after-send, the topic of the sent message is unknown.");
+                }
             }
             if (goOfflineAfter) {
                 FileLog.d("GhostMode: Triggering AyuWorker periodic offline schedule.");
@@ -335,7 +363,7 @@ public class AyuGhostUtils {
         } else if (object instanceof TLRPC.TL_messages_editMessage obj) {
             return getDialogId(obj.peer);
         } else if (object instanceof TLRPC.TL_messages_readSavedHistory obj) {
-            return getDialogId(obj.peer);
+            return getDialogId(obj.parent_peer);
         } else if (object instanceof TLRPC.TL_messages_markDialogUnread obj) {
             if (obj.peer instanceof TLRPC.TL_inputDialogPeer dialogPeer) {
                 return getDialogId(dialogPeer.peer);
@@ -381,6 +409,190 @@ public class AyuGhostUtils {
                 FileLog.e(e);
             }
         });
+    }
+
+    /**
+     * Marks a thread that could not be resolved, so the read is skipped
+     * instead of marking the whole forum or monoforum as read.
+     */
+    private static final long[] THREAD_UNKNOWN = new long[]{0, 0};
+
+    private static final int DIALOG_PLAIN = 0;
+    private static final int DIALOG_FORUM = 1;
+    private static final int DIALOG_MONOFORUM = 2;
+    private static final int DIALOG_UNKNOWN = 3;
+
+    /**
+     * Tells whether reads in a dialog are split by topic or monoforum chat.
+     * DIALOG_UNKNOWN when the dialog is not loaded, so the scope of a read is unknown.
+     */
+    private static int getDialogReadScope(int account, long dialogId) {
+        MessagesController messagesController = MessagesController.getInstance(account);
+        if (DialogObject.isChatDialog(dialogId)) {
+            TLRPC.Chat chat = messagesController.getChat(-dialogId);
+            if (chat == null) {
+                return DIALOG_UNKNOWN;
+            }
+            if (ChatObject.isMonoForum(chat)) {
+                if (chat.linked_monoforum_id == 0 || messagesController.getChat(chat.linked_monoforum_id) == null) {
+                    return DIALOG_UNKNOWN;
+                }
+                return ChatObject.canManageMonoForum(account, chat) ? DIALOG_MONOFORUM : DIALOG_PLAIN;
+            }
+            return ChatObject.isForum(chat) ? DIALOG_FORUM : DIALOG_PLAIN;
+        } else if (DialogObject.isUserDialog(dialogId)) {
+            TLRPC.User user = messagesController.getUser(dialogId);
+            if (user == null) {
+                return DIALOG_UNKNOWN;
+            }
+            return UserObject.isBotForum(user) ? DIALOG_FORUM : DIALOG_PLAIN;
+        }
+        return DIALOG_PLAIN;
+    }
+
+    /**
+     * Returns {topicId, savedPeerId} of the topic or monoforum chat of a message,
+     * null when the read applies to the whole dialog, or THREAD_UNKNOWN.
+     */
+    private static long[] getMessageThread(int account, TLRPC.Message message, long dialogId) {
+        int scope = getDialogReadScope(account, dialogId);
+        if (scope == DIALOG_PLAIN) {
+            return null;
+        }
+        if (scope == DIALOG_UNKNOWN || message == null) {
+            return THREAD_UNKNOWN;
+        }
+        if (scope == DIALOG_MONOFORUM) {
+            long savedPeerId = DialogObject.getPeerDialogId(message.saved_peer_id);
+            return savedPeerId != 0 ? new long[]{0, savedPeerId} : THREAD_UNKNOWN;
+        }
+        long topicId = MessageObject.getTopicId(account, message, DialogObject.isChatDialog(dialogId));
+        if (topicId > 0) {
+            return new long[]{topicId, 0};
+        }
+        // a bot forum message outside of any topic is read with the whole chat
+        return null;
+    }
+
+    /**
+     * Returns the thread a sent message went to, see getMessageThread().
+     * The message is found in the server response by the random id of the request,
+     * or by the message id for an edit; requests that do not send or edit a message
+     * (reactions, votes) give THREAD_UNKNOWN in a forum or monoforum.
+     */
+    private static long[] getSentThread(int account, TLObject object, TLObject response, long dialogId) {
+        int scope = getDialogReadScope(account, dialogId);
+        if (scope == DIALOG_PLAIN) {
+            return null;
+        }
+        if (scope == DIALOG_UNKNOWN) {
+            return THREAD_UNKNOWN;
+        }
+        HashSet<Long> randomIds = new HashSet<>();
+        TLRPC.InputReplyTo replyTo = null;
+        int topMsgId = 0;
+        int editedId = 0;
+        if (object instanceof TLRPC.TL_messages_sendMessage obj) {
+            randomIds.add(obj.random_id);
+            replyTo = obj.reply_to;
+        } else if (object instanceof TLRPC.TL_messages_sendMedia obj) {
+            randomIds.add(obj.random_id);
+            replyTo = obj.reply_to;
+        } else if (object instanceof TLRPC.TL_messages_sendMultiMedia obj) {
+            for (int i = 0; i < obj.multi_media.size(); i++) {
+                randomIds.add(obj.multi_media.get(i).random_id);
+            }
+            replyTo = obj.reply_to;
+        } else if (object instanceof TLRPC.TL_messages_sendInlineBotResult obj) {
+            randomIds.add(obj.random_id);
+            replyTo = obj.reply_to;
+        } else if (object instanceof TLRPC.TL_messages_forwardMessages obj) {
+            randomIds.addAll(obj.random_id);
+            replyTo = obj.reply_to;
+            topMsgId = obj.top_msg_id;
+        } else if (object instanceof TLRPC.TL_messages_editMessage obj) {
+            editedId = obj.id;
+        }
+        if (topMsgId == 0 && replyTo instanceof TLRPC.TL_inputReplyToMessage) {
+            topMsgId = replyTo.top_msg_id;
+        }
+        // used when the response has no message, e.g. updateShortSentMessage; top_msg_id always names a topic
+        long[] requestThread = THREAD_UNKNOWN;
+        if (scope == DIALOG_FORUM && topMsgId > 0) {
+            requestThread = new long[]{topMsgId, 0};
+        } else if (scope == DIALOG_MONOFORUM && replyTo != null && replyTo.monoforum_peer_id != null) {
+            long savedPeerId = DialogObject.getPeerDialogId(replyTo.monoforum_peer_id);
+            if (savedPeerId != 0) {
+                requestThread = new long[]{0, savedPeerId};
+            }
+        }
+        if (randomIds.isEmpty() && editedId == 0) {
+            return THREAD_UNKNOWN;
+        }
+        if (!(response instanceof TLRPC.Updates updates)) {
+            return requestThread;
+        }
+        HashSet<Integer> sentIds = new HashSet<>();
+        for (int i = 0; i < updates.updates.size(); i++) {
+            if (updates.updates.get(i) instanceof TL_update.TL_updateMessageID u && randomIds.contains(u.random_id)) {
+                sentIds.add(u.id);
+            }
+        }
+        long[] result = null;
+        for (int i = 0; i < updates.updates.size(); i++) {
+            TLRPC.Update update = updates.updates.get(i);
+            TLRPC.Message message = null;
+            if (editedId == 0) {
+                if (update instanceof TL_update.TL_updateNewMessage u && sentIds.contains(u.message.id)) {
+                    message = u.message;
+                } else if (update instanceof TL_update.TL_updateNewChannelMessage u && sentIds.contains(u.message.id)) {
+                    message = u.message;
+                }
+            } else {
+                if (update instanceof TL_update.TL_updateEditMessage u && u.message.id == editedId) {
+                    message = u.message;
+                } else if (update instanceof TL_update.TL_updateEditChannelMessage u && u.message.id == editedId) {
+                    message = u.message;
+                }
+            }
+            if (message == null || MessageObject.getDialogId(message) != dialogId) {
+                continue;
+            }
+            long[] thread = getMessageThread(account, message, dialogId);
+            if (thread == null || thread == THREAD_UNKNOWN) {
+                return THREAD_UNKNOWN;
+            }
+            if (result != null && (result[0] != thread[0] || result[1] != thread[1])) {
+                return THREAD_UNKNOWN;
+            }
+            result = thread;
+        }
+        return result != null ? result : requestThread;
+    }
+
+    private static TLObject createThreadReadRequest(int account, TLRPC.InputPeer peer, long[] thread, int maxId) {
+        if (peer == null || maxId <= 0 || thread == THREAD_UNKNOWN) {
+            return null;
+        }
+        if (thread[1] != 0) {
+            TLRPC.InputPeer savedPeer = MessagesController.getInstance(account).getInputPeer(thread[1]);
+            if (savedPeer == null || savedPeer instanceof TLRPC.TL_inputPeerEmpty) {
+                return null;
+            }
+            TLRPC.TL_messages_readSavedHistory request = new TLRPC.TL_messages_readSavedHistory();
+            request.parent_peer = peer;
+            request.peer = savedPeer;
+            request.max_id = maxId;
+            return request;
+        }
+        if (thread[0] > 0) {
+            TLRPC.TL_messages_readDiscussion request = new TLRPC.TL_messages_readDiscussion();
+            request.peer = peer;
+            request.msg_id = (int) thread[0];
+            request.read_max_id = maxId;
+            return request;
+        }
+        return null;
     }
 
     private static TLRPC.InputPeer extractPeerFromSendObject(TLObject object) {
