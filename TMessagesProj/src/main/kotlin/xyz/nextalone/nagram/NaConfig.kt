@@ -200,6 +200,152 @@ object NaConfig {
             ConfigItem.configTypeInt,
             1
         )
+
+    // 视频手势（内置版，原 VideoGestures 插件）
+    val videoGesturesEnabled =
+        addConfig(
+            "VideoGesturesEnabled",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesBrightness =
+        addConfig(
+            "VideoGesturesBrightness",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesVolume =
+        addConfig(
+            "VideoGesturesVolume",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesSeek =
+        addConfig(
+            "VideoGesturesSeek",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesSeekHidePlay =
+        addConfig(
+            "VideoGesturesSeekHidePlay",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesSeekControls =
+        addConfig(
+            "VideoGesturesSeekControls",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesSwipeSwitchVideo =
+        addConfig(
+            "VideoGesturesSwipeSwitchVideo",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesSeekScale =
+        addConfig(
+            "VideoGesturesSeekScale",
+            ConfigItem.configTypeFloat,
+            1.0f
+        )
+    val videoGesturesDoubleTapSwitchPhoto =
+        addConfig(
+            "VideoGesturesDoubleTapSwitchPhoto",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesDoubleTapSwitchVideo =
+        addConfig(
+            "VideoGesturesDoubleTapSwitchVideo",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesDoubleTapAnywhere =
+        addConfig(
+            "VideoGesturesDoubleTapAnywhere",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesDoubleTapToggle =
+        addConfig(
+            "VideoGesturesDoubleTapToggle",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesLongPressSpeedLong =
+        addConfig(
+            "VideoGesturesLongPressSpeedLong",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesLongPressSpeedShort =
+        addConfig(
+            "VideoGesturesLongPressSpeedShort",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesLongPressZoom =
+        addConfig(
+            "VideoGesturesLongPressZoom",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesShortSpeedLock =
+        addConfig(
+            "VideoGesturesShortSpeedLock",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesLongShortLogic =
+        addConfig(
+            "VideoGesturesLongShortLogic",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesLongPressDisc =
+        addConfig(
+            "VideoGesturesLongPressDisc",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesVibrateRewind =
+        addConfig(
+            "VideoGesturesVibrateRewind",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesVibrateToggle =
+        addConfig(
+            "VideoGesturesVibrateToggle",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesVibrateSwitch =
+        addConfig(
+            "VideoGesturesVibrateSwitch",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesGestureButton =
+        addConfig(
+            "VideoGesturesGestureButton",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesVideoFit =
+        addConfig(
+            "VideoGesturesVideoFit",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val videoGesturesAmbient =
+        addConfig(
+            "VideoGesturesAmbient",
+            ConfigItem.configTypeBool,
+            false
+        )
     val showCopyPhoto =
         addConfig(
             "CopyPhoto",
