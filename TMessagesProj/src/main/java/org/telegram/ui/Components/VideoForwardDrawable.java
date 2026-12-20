@@ -13,6 +13,13 @@ import org.telegram.messenger.LocaleController;
 
 public class VideoForwardDrawable extends Drawable {
 
+    /**
+     * 是否隐藏倍速时的灰色底圆（视频手势 → 倍速圆环隐藏）。
+     *
+     * <p>由 PhotoViewer 在长按开始时按设置置位，绘制时读取。
+     */
+    public boolean hideBackgroundCircle;
+
     private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private Path path1 = new Path();
@@ -168,7 +175,10 @@ public class VideoForwardDrawable extends Drawable {
                 textPaint.setAlpha((int) (255 * (1.0f - (animationProgress - 0.7f) / 0.3f)));
             }
         }
-        canvas.drawCircle(x + Math.max(rect.width(), rect.height()) / 4 * (leftSide ? -1 : 1), y + AndroidUtilities.dp(16), Math.max(rect.width(), rect.height()) / 2, paint);
+        // 视频手势"倍速圆环隐藏"：跳过灰色底圆，只留箭头与秒数
+        if (!hideBackgroundCircle) {
+            canvas.drawCircle(x + Math.max(rect.width(), rect.height()) / 4 * (leftSide ? -1 : 1), y + AndroidUtilities.dp(16), Math.max(rect.width(), rect.height()) / 2, paint);
+        }
         canvas.restore();
 
         if (timeStr != null) {

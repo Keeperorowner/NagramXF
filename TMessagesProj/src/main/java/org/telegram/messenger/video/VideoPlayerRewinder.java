@@ -15,6 +15,35 @@ import org.telegram.ui.Components.VideoPlayer;
 
 public class VideoPlayerRewinder {
 
+    /**
+     * 视频手势对倍速器的介入点。
+     *
+     * <p>由 PhotoViewer 注册：长按开始时修正起始横坐标、倍速期间锁定位置。
+     * 用接口而不是直接依赖 PhotoViewer，避免 messenger 包反向依赖 ui 包。
+     */
+    public interface GestureHook {
+
+        /**
+         * 倍速开始前调整起始横坐标。
+         *
+         * @param rewinder 正在启动的倍速器
+         * @param initialX 调用方原本要用的横坐标
+         * @return 实际使用的横坐标
+         */
+        float adjustInitialX(VideoPlayerRewinder rewinder, float initialX);
+
+        /**
+         * 是否忽略这次位置更新（用于"短视频长按锁定 2 倍速"）。
+         *
+         * @param rewinder 当前倍速器
+         * @return true 表示跳过本次 setX
+         */
+        boolean shouldIgnoreSetX(VideoPlayerRewinder rewinder);
+    }
+
+    /** 视频手势介入点；为 null 时完全走原生行为。 */
+    public static GestureHook gestureHook;
+
     public int rewindCount;
     private boolean rewindForward;
     private boolean fastSeeking;
@@ -115,6 +144,10 @@ public class VideoPlayerRewinder {
     }
 
     public void startRewind(VideoPlayer videoPlayer, boolean forward, float initialX, float playbackSpeed, SeekSpeedDrawable seekSpeedDrawable) {
+        // 视频手势的"任意区域正向倍速"：把真实横坐标换回来
+        if (gestureHook != null) {
+            initialX = gestureHook.adjustInitialX(this, initialX);
+        }
         cancelRewind();
         this.videoPlayer = null;
         this.webView = null;
@@ -193,6 +226,10 @@ public class VideoPlayerRewinder {
     }
 
     public void setX(float x) {
+        // 视频手势的"长按锁定 2 倍速"：倍速期间忽略位置漂移
+        if (gestureHook != null && gestureHook.shouldIgnoreSetX(this)) {
+            return;
+        }
         float diff = this.x - x;
         value -= diff / dp(40);
         this.x = x;
