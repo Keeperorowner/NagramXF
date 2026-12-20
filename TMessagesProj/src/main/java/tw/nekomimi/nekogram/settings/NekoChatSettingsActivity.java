@@ -490,6 +490,9 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
         });
         builder.create().show();
     }));
+    private final AbstractConfigCell videoGesturesRow = cellGroup.appendCell(new ConfigCellTextDetailIcon("VideoGestures",
+            getString(R.string.VideoGestures), getString(R.string.VideoGesturesInfo), R.drawable.msg_video, true,
+            () -> presentFragment(new NekoVideoGesturesActivity())));
     private final AbstractConfigCell dividerMenuAndButtons = cellGroup.appendCell(new ConfigCellDivider());
 
     // Interactions

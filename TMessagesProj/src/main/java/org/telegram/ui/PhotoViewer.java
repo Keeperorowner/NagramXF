@@ -358,6 +358,7 @@ import tw.nekomimi.nekogram.utils.ProxyUtil;
 import com.radolyn.ayugram.controllers.AyuGhostController;
 import xyz.nextalone.nagram.NaConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
+import tw.nekomimi.nekogram.helpers.VideoGestureState;
 import tw.nekomimi.nekogram.streaming.MediaStreamingProvider;
 
 import me.vkryl.android.animator.BoolAnimator;
@@ -379,7 +380,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private int classGuid;
     private PhotoViewerProvider placeProvider;
-    private boolean isVisible;
+    boolean isVisible;
     private boolean isVisibleOrAnimating;
     private int maxSelectedPhotos = -1;
     private boolean allowOrder = true;
@@ -418,7 +419,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private AnimatorSet miniProgressAnimator;
     private final Runnable miniProgressShowRunnable = () -> toggleMiniProgressInternal(true);
 
-    private Activity parentActivity;
+    Activity parentActivity;
     private Context activityContext;
 
     private ActionBar actionBar;
@@ -917,7 +918,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private WindowManager.LayoutParams windowLayoutParams;
     private boolean windowColorModeHdr;
     private Boolean windowDisplayHdrCapable;
-    private FrameLayoutDrawer containerView;
+    FrameLayoutDrawer containerView;
     private PhotoViewerWebView photoViewerWebView;
     public FrameLayout windowView;
     private ClippingImageView animatingImageView;
@@ -976,18 +977,18 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private ArrayList<HintView2> livePhotoHints;
     private VideoCompressButton compressItem;
     private HintView2 compressPhotoHint;
-    private GroupedPhotosListView groupedPhotosListView;
+    GroupedPhotosListView groupedPhotosListView;
     private Tooltip tooltip;
     private UndoView hintView;
     private SelectedPhotosListView selectedPhotosListView;
     private ListAdapter selectedPhotosAdapter;
     private AnimatorSet compressItemAnimation;
     private ImageReceiver sideImage;
-    private boolean isCurrentVideo;
+    boolean isCurrentVideo;
 
     private Runnable onUserLeaveHintListener = this::onUserLeaveHint;
 
-    private float currentVideoSpeed;
+    float currentVideoSpeed;
 
     private long lastPhotoSetTime;
 
@@ -996,8 +997,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private float[] pressedDrawableAlpha = new float[2];
     private int touchSlop;
 
-    private VideoForwardDrawable videoForwardDrawable;
-    private SeekSpeedDrawable seekSpeedDrawable;
+    VideoForwardDrawable videoForwardDrawable;
+    SeekSpeedDrawable seekSpeedDrawable;
 
     private AnimatorSet currentListViewAnimation;
     private PhotoCropView photoCropView;
@@ -1027,7 +1028,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private ChatAttachAlert parentAlert;
     private WindowVisibilityManager.Controller parentAlertWindowVisibilityController;
 //    private PhotoViewerCaptionEnterView captionEditText;
-    private int sendPhotoType;
+    int sendPhotoType;
     private boolean sendPhotoTypeIsGif;
     private boolean sendPhotoTypeIsPollMedia;
     private boolean sendPhotoTypeIsPollMediaEdit;
@@ -1094,8 +1095,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private SurfaceView videoSurfaceView;
     private boolean usedSurfaceView;
     private FirstFrameView firstFrameView;
-    private VideoPlayer videoPlayer;
-    private boolean manuallyPaused;
+    VideoPlayer videoPlayer;
+    boolean manuallyPaused;
     private Runnable videoPlayRunnable;
     private boolean previousHasTransform;
     private float previousCropPx;
@@ -1134,16 +1135,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             videoPlayer.pause();
         }
     });
-    private VideoPlayerControlFrameLayout videoPlayerControlFrameLayout;
+    VideoPlayerControlFrameLayout videoPlayerControlFrameLayout;
     private String lastControlFrameDuration;
     private Animator videoPlayerControlAnimator;
-    private boolean videoPlayerControlVisible = true;
+    boolean videoPlayerControlVisible = true;
     private int[] videoPlayerCurrentTime = new int[2];
     private int[] videoPlayerTotalTime = new int[2];
     private SimpleTextView videoPlayerTime;
     private ImageView exitFullscreenButton;
-    private VideoPlayerSeekBar videoPlayerSeekbar;
-    private View videoPlayerSeekbarView;
+    VideoPlayerSeekBar videoPlayerSeekbar;
+    View videoPlayerSeekbarView;
     private VideoSeekPreviewImage videoPreviewFrame;
     private AnimatorSet videoPreviewFrameAnimation;
     private boolean needShowOnReady;
@@ -1230,7 +1231,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
     };
     public final VideoFramesRewinder framesRewinder = new VideoFramesRewinder();
-    private final VideoPlayerRewinder videoPlayerRewinder = new VideoPlayerRewinder(framesRewinder) {
+    final VideoPlayerRewinder videoPlayerRewinder = new VideoPlayerRewinder(framesRewinder) {
         @Override
         protected void onRewindCanceled() {
             onTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0));
@@ -1266,6 +1267,33 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
         }
     };
+
+    /** 视频手势（N-设置 → 聊天 → 视频）。懒创建，开关全关时不产生任何开销。 */
+    private PhotoViewerVideoGestures videoGestures;
+
+    /**
+     * 取视频手势处理器，首次使用时创建。
+     *
+     * @return 处理器实例
+     */
+    private PhotoViewerVideoGestures videoGestures() {
+        if (videoGestures == null) {
+            videoGestures = new PhotoViewerVideoGestures(this);
+            // 倍速器在 messenger 包里，通过接口回调到这里，避免反向依赖
+            VideoPlayerRewinder.gestureHook = new VideoPlayerRewinder.GestureHook() {
+                @Override
+                public float adjustInitialX(VideoPlayerRewinder rewinder, float initialX) {
+                    return videoGestures.adjustInitialX(rewinder, initialX);
+                }
+
+                @Override
+                public boolean shouldIgnoreSetX(VideoPlayerRewinder rewinder) {
+                    return videoGestures.shouldBlockSetX(rewinder);
+                }
+            };
+        }
+        return videoGestures;
+    }
 
     public final Property<View, Float> FLASH_VIEW_VALUE = new AnimationProperties.FloatProperty<View>("flashViewAlpha") {
         @Override
@@ -1924,7 +1952,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private boolean isEmbedVideo;
 
-    private int currentEditMode;
+    int currentEditMode;
 
     private final Runnable updateContainerFlagsRunnable = () -> {
         if (isVisible && animationInProgress == 0) {
@@ -2008,11 +2036,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private Matrix centerImageTransform = new Matrix();
     private Paint videoFrameBitmapPaint = new Paint();
     private Bitmap videoFrameBitmap = null;
-    private int currentIndex;
+    int currentIndex;
     private int switchingToIndex;
     private boolean editing;
     private boolean fancyShadows;
-    private MessageObject currentMessageObject;
+    MessageObject currentMessageObject;
     private VideoAds ads;
     private ArrayList<VideoPlayer.Quality> currentPlayingVideoQualityFiles;
     private Uri currentPlayingVideoFile;
@@ -2073,7 +2101,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private float translationX;
     private float translationY;
     private float translateY;
-    private float scale = 1;
+    float scale = 1;
     private float currentCropScale = 1.0f;
     private float currentCropX = 0.0f, currentCropY = 0.0f;
     private float rotate = 0;
@@ -2127,10 +2155,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private final ArrayList<MessageObject> imagesArrTemp = new ArrayList<>();
     private final SparseArray<MessageObject>[] imagesByIdsTemp = new SparseArray[] {new SparseArray<>(), new SparseArray<>()};
-    private final ArrayList<MessageObject> imagesArr = new ArrayList<>();
+    final ArrayList<MessageObject> imagesArr = new ArrayList<>();
     private final SparseArray<MessageObject>[] imagesByIds = new SparseArray[] {new SparseArray<>(), new SparseArray<>()};
-    private final ArrayList<ImageLocation> imagesArrLocations = new ArrayList<>();
-    private final ArrayList<ImageLocation> imagesArrLocationsVideo = new ArrayList<>();
+    final ArrayList<ImageLocation> imagesArrLocations = new ArrayList<>();
+    final ArrayList<ImageLocation> imagesArrLocationsVideo = new ArrayList<>();
     private final ArrayList<Long> imagesArrLocationsSizes = new ArrayList<>();
     private final ArrayList<TLRPC.Message> imagesArrMessages = new ArrayList<>();
     private final ArrayList<SecureDocument> secureDocuments = new ArrayList<>();
@@ -2148,7 +2176,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private ImageLocation currentAvatarLocation = null;
     private SavedState savedState = null;
 
-    private PageBlocksAdapter pageBlocksAdapter;
+    PageBlocksAdapter pageBlocksAdapter;
 
     public interface PageBlocksAdapter {
         int getItemsCount();
@@ -3156,7 +3184,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         default void updatedLivePhotos() {}
     }
 
-    private class FrameLayoutDrawer extends SizeNotifierFrameLayoutPhoto {
+    class FrameLayoutDrawer extends SizeNotifierFrameLayoutPhoto {
 
         private Paint paint = new Paint();
         private boolean ignoreLayout;
@@ -3634,7 +3662,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
     }
 
-    private class VideoPlayerControlFrameLayout extends FrameLayout {
+    class VideoPlayerControlFrameLayout extends FrameLayout {
 
         private float progress = 1f;
         private boolean seekBarTransitionEnabled;
@@ -3773,6 +3801,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         private void onProgressChanged(float progress) {
             videoPlayerTime.setAlpha(progress);
             exitFullscreenButton.setAlpha(progress);
+            // 右下角手势切换按钮跟随控制栏进度一起显隐
+            videoGestures().onControlsProgressChanged(progress);
             if (seekBarTransitionEnabled) {
                 videoPlayerTime.setPivotX(videoPlayerTime.getWidth());
                 videoPlayerTime.setPivotY(videoPlayerTime.getHeight());
@@ -4803,6 +4833,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void setScaleToFill() {
+        // 视频手势"视频完整显示"：不把视频放大到填满屏幕
+        if (videoGestures().shouldSkipScaleToFill()) {
+            return;
+        }
         float bitmapWidth = centerImage.getBitmapWidth();
         float bitmapHeight = centerImage.getBitmapHeight();
         if (bitmapWidth == 0 || bitmapHeight == 0) {
@@ -10454,7 +10488,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return caption;
     }
 
-    private void updateVideoPlayerTime() {
+    void updateVideoPlayerTime() {
         Arrays.fill(videoPlayerCurrentTime, 0);
         Arrays.fill(videoPlayerTotalTime, 0);
         if (videoPlayer != null) {
@@ -11551,7 +11585,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         photoProgressViews[0].resetAlphas();
     }
 
-    private void setVideoPlayerControlVisible(boolean visible, boolean animated) {
+    void setVideoPlayerControlVisible(boolean visible, boolean animated) {
         if (videoPlayerControlVisible != visible) {
 
             if (visible) {
@@ -14118,7 +14152,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
     }
 
-    private void toggleVideoPlayer() {
+    void toggleVideoPlayer() {
         if (videoPlayer == null && (photoViewerWebView == null || !photoViewerWebView.isControllable())) {
             return;
         }
@@ -18770,6 +18804,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void closePhoto(boolean animated, boolean fromEditMode) {
+        // 手势改过的亮度、浮层、切换按钮都在这里还原
+        if (videoGestures != null) {
+            videoGestures.cleanup();
+        }
         if (stickerMakerView != null) {
             stickerMakerView.isThanosInProgress = false;
             if (cutOutBtn.isCancelState()) {
@@ -19604,7 +19642,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return 0;
     }
 
-    private int getContainerViewWidth() {
+    int getContainerViewWidth() {
         return getContainerViewWidth(currentEditMode);
     }
 
@@ -19618,7 +19656,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return width;
     }
 
-    private int getContainerViewHeight() {
+    int getContainerViewHeight() {
         return getContainerViewHeight(currentEditMode);
     }
 
@@ -19627,6 +19665,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private int getContainerViewHeight(boolean trueHeight, int mode) {
+        // 视频手势"视频完整显示"：横屏时按容器实际高度算，避免上下被裁掉
+        if (!trueHeight && mode == EDIT_MODE_NONE
+                && NaConfig.INSTANCE.getVideoGesturesVideoFit().Bool()
+                && sendPhotoType != SELECT_TYPE_AVATAR
+                && aspectRatioFrameLayout != null
+                && aspectRatioFrameLayout.getVisibility() == View.VISIBLE
+                && AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y
+                && containerView != null) {
+            return containerView.getMeasuredHeight();
+        }
         int height;
         if (trueHeight || inBubbleMode) {
             height = containerView.getMeasuredHeight();
@@ -19655,6 +19703,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     Runnable longPressRunnable = this::onLongPress;
 
     private boolean onTouchEvent(MotionEvent ev) {
+        // 视频手势优先：命中时直接消费事件，不再走原生逻辑
+        if (videoGestures().onTouchEvent(ev)) {
+            return true;
+        }
         lastX = ev.getX();
         if (currentEditMode == EDIT_MODE_PAINT && animationStartTime != 0 && (ev.getActionMasked() == MotionEvent.ACTION_DOWN || ev.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN)) {
             if (ev.getPointerCount() >= 2) {
@@ -20143,7 +20195,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return animationValue;
     }
 
-    private void switchToNextIndex(int add, boolean init) {
+    void switchToNextIndex(int add, boolean init) {
+        // 倍速进行中或已到列表边界时，不让原生切换打断当前视频
+        if (videoGestures != null && videoGestures.shouldBlockSwitch(add)) {
+            return;
+        }
         if (currentMessageObject != null) {
             releasePlayer(false);
             FileLoader.getInstance(currentAccount).cancelLoadFile(currentMessageObject.getDocument());
@@ -21454,6 +21510,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     @Override
     public boolean canDoubleTap(MotionEvent e) {
+        if (videoGestures().canDoubleTap(e)) {
+            return true;
+        }
         if (checkImageView.getVisibility() != View.VISIBLE && !drawPressedDrawable[0] && !drawPressedDrawable[1]) {
             float x = e.getX();
             int side = Math.min(135, containerView.getMeasuredWidth() / 8);
@@ -21481,6 +21540,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     @Override
     public boolean onSingleTapUp(MotionEvent e) {
+        // 双击中间暂停时，单击不应触发控制栏切换
+        if (videoGestures().onSingleTapUp(e)) {
+            return false;
+        }
         if (!canZoom && !doubleTapEnabled) {
             return onSingleTapConfirmed(e);
         }
@@ -21511,6 +21574,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void onLongPress() {
+        // 长按倍速：先把长按位置改成"任意区域正向"，再走原生逻辑
+        videoGestures().onLongPressBefore();
+        try {
+            onLongPressInternal();
+        } finally {
+            videoGestures().onLongPressAfter();
+        }
+    }
+
+    private void onLongPressInternal() {
         if (videoPlayer != null && scale <= 1.35f) {
             long current = videoPlayer.getCurrentPosition();
             long total = videoPlayer.getDuration();
@@ -21520,6 +21593,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             float x = longPressX;
             int width = getContainerViewWidth();
             if (total > 180 * 1000) {
+                // 视频手势：长视频也可以改用短视频逻辑（带位置跟随）
+                if (videoGestures().redirectLongRewind(videoPlayer, x)) {
+                    return;
+                }
                 boolean forward;
                 if (x >= width / 3 * 2) {
                     forward = true;
@@ -21687,6 +21764,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     @Override
     public boolean onDoubleTap(MotionEvent e) {
+        // 视频手势接管左右三分之一与中间区域
+        if (videoGestures().onDoubleTap(e)) {
+            return true;
+        }
         if ((videoPlayer != null || photoViewerWebView != null && photoViewerWebView.isControllable()) && videoPlayerControlVisible) {
             long current = getCurrentVideoPosition();
             long total = getVideoDuration();
