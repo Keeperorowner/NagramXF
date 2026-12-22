@@ -985,7 +985,7 @@ public class NotificationsController extends BaseController implements Notificat
             }
             for (int i = 0; i < pushMessages.size(); ++i) {
                 MessageObject msg = pushMessages.get(i);
-                if (msg != null && msg.isLiveStoryPush && msg.getId() == storyId) {
+                if (msg != null && msg.isLiveStoryPush && msg.getDialogId() == dialogId && msg.getId() == storyId) {
                     pushMessages.remove(i);
                     i--;
                     SparseArray<MessageObject> arr = pushMessagesDict.get(msg.getDialogId());
@@ -1021,7 +1021,7 @@ public class NotificationsController extends BaseController implements Notificat
             }
             for (int i = 0; i < pushMessages.size(); ++i) {
                 MessageObject msg = pushMessages.get(i);
-                if (msg != null && msg.isLiveStoryPush && msg.getId() <= maxId) {
+                if (msg != null && msg.isLiveStoryPush && msg.getDialogId() == dialogId && msg.getId() <= maxId) {
                     pushMessages.remove(i);
                     i--;
                     SparseArray<MessageObject> arr = pushMessagesDict.get(msg.getDialogId());
