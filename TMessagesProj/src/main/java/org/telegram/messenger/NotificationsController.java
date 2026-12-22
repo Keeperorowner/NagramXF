@@ -991,6 +991,7 @@ public class NotificationsController extends BaseController implements Notificat
                     getMessagesStorage().putStoryPushMessage(notification);
                 }
             }
+            ArrayList<MessageObject> removedPushes = new ArrayList<>();
             for (int i = 0; i < pushMessages.size(); ++i) {
                 MessageObject msg = pushMessages.get(i);
                 if (msg != null && msg.isLiveStoryPush && msg.getId() == storyId) {
@@ -1000,9 +1001,12 @@ public class NotificationsController extends BaseController implements Notificat
                     if (arr != null) arr.remove(msg.getId());
                     if (arr != null && arr.size() <= 0) pushMessagesDict.remove(msg.getDialogId());
                     changed = true;
-                    removeNotStoredPush(msg.getDialogId(), msg.getId());
+                    delayedPushMessages.remove(msg);
+                    if (isPersonalMessage(msg)) personalCount--;
+                    removedPushes.add(msg);
                 }
             }
+            updateReadPushDialogs(removedPushes);
             if (changed) {
                 showOrUpdateNotification(false);
             }
@@ -1028,6 +1032,7 @@ public class NotificationsController extends BaseController implements Notificat
 //                    getMessagesStorage().putStoryPushMessage(newNotification);
 //                }
             }
+            ArrayList<MessageObject> removedPushes = new ArrayList<>();
             for (int i = 0; i < pushMessages.size(); ++i) {
                 MessageObject msg = pushMessages.get(i);
                 if (msg != null && msg.isLiveStoryPush && msg.getId() <= maxId) {
@@ -1037,9 +1042,12 @@ public class NotificationsController extends BaseController implements Notificat
                     if (arr != null) arr.remove(msg.getId());
                     if (arr != null && arr.size() <= 0) pushMessagesDict.remove(msg.getDialogId());
                     changed = true;
-                    removeNotStoredPush(msg.getDialogId(), msg.getId());
+                    delayedPushMessages.remove(msg);
+                    if (isPersonalMessage(msg)) personalCount--;
+                    removedPushes.add(msg);
                 }
             }
+            updateReadPushDialogs(removedPushes);
             if (changed) {
                 showOrUpdateNotification(false);
                 updateStoryPushesRunnable();
