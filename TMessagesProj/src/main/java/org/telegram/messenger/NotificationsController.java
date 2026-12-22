@@ -1006,7 +1006,7 @@ public class NotificationsController extends BaseController implements Notificat
                     removedPushes.add(msg);
                 }
             }
-            updateReadPushDialogs(removedPushes);
+            updateReadPushDialogs(removedPushes, true);
             if (changed) {
                 showOrUpdateNotification(false);
             }
@@ -1047,7 +1047,7 @@ public class NotificationsController extends BaseController implements Notificat
                     removedPushes.add(msg);
                 }
             }
-            updateReadPushDialogs(removedPushes);
+            updateReadPushDialogs(removedPushes, true);
             if (changed) {
                 showOrUpdateNotification(false);
                 updateStoryPushesRunnable();
@@ -1195,7 +1195,7 @@ public class NotificationsController extends BaseController implements Notificat
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.pushMessagesUpdated);
                 });
                 if (inbox != null) {
-                    updateReadPushDialogs(popupArrayRemove);
+                    updateReadPushDialogs(popupArrayRemove, false);
                 } else {
                     // the caller sends the unread update itself
                     for (int a = 0, size = popupArrayRemove.size(); a < size; a++) {
@@ -1209,14 +1209,16 @@ public class NotificationsController extends BaseController implements Notificat
 
     // A push can be read before its message is stored. The stored unread count does not change then,
     // so no dialog unread update follows, and the push counters and the shade must be refreshed here.
-    private void updateReadPushDialogs(ArrayList<MessageObject> readMessages) {
+    private void updateReadPushDialogs(ArrayList<MessageObject> readMessages, boolean storyUpdate) {
         int oldUnreadCount = total_unread_count;
         int oldDialogsCount = pushDialogs.size();
         boolean update = false;
         for (int a = 0, size = readMessages.size(); a < size; a++) {
             MessageObject messageObject = readMessages.get(a);
             long did = messageObject.getDialogId();
-            if (getMessagesController().isForum(did)) {
+            boolean forum = getMessagesController().isForum(did);
+            if (forum && !storyUpdate) {
+                removeNotStoredPush(did, messageObject.getId());
                 continue; // forum pushes are read per topic
             }
             update = true;
@@ -1236,7 +1238,11 @@ public class NotificationsController extends BaseController implements Notificat
             if (currentCount == null || currentCount <= 0) {
                 continue;
             }
-            if (!getMessagesController().isCommunity(did)) {
+            if (forum && currentCount == 1 && hasPushMessages(did)) {
+                continue; // the forum still has an unread message
+            }
+            // a forum adds one to the total no matter how many pushes it has
+            if (!getMessagesController().isCommunity(did) && (!forum || currentCount == 1)) {
                 total_unread_count--;
             }
             if (currentCount > 1) {
@@ -1279,7 +1285,7 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void addNotStoredPush(long dialogId, MessageObject messageObject) {
-        if (messageObject.isStoryReactionPush || getMessagesController().isForum(dialogId)) {
+        if (messageObject.isStoryReactionPush || getMessagesController().isForum(dialogId) && !messageObject.isLiveStoryPush) {
             return;
         }
         HashSet<Integer> notStored = pushDialogsNotStored.get(dialogId);
