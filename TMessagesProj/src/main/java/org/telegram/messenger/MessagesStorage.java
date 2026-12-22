@@ -1813,6 +1813,16 @@ public class MessagesStorage extends BaseController {
         });
     }
 
+    public void deleteLiveStoryPushMessages(long dialogId, int minId, int maxId) {
+        storageQueue.postRunnable(() -> {
+            try {
+                database.executeFast("DELETE FROM unread_push_messages WHERE uid = " + dialogId + " AND mid BETWEEN " + minId + " AND " + maxId + " AND (flags & 4) != 0").stepThis().dispose();
+            } catch (Exception e) {
+                checkSQLException(e);
+            }
+        });
+    }
+
     public void deleteAllStoryPushMessages() {
         storageQueue.postRunnable(() -> {
             try {
@@ -1845,6 +1855,9 @@ public class MessagesStorage extends BaseController {
                 }
                 if (message.localChannel) {
                     flags |= 2;
+                }
+                if (message.isLiveStoryPush) {
+                    flags |= 4;
                 }
 
                 SQLitePreparedStatement state = database.executeFast("REPLACE INTO unread_push_messages VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -4922,6 +4935,7 @@ public class MessagesStorage extends BaseController {
                             final int is_reaction = cursor.intValue(10);
                             messageObject.isReactionPush = is_reaction == 1;
                             messageObject.isStoryReactionPush = is_reaction == 2;
+                            messageObject.isLiveStoryPush = (flags & 4) != 0;
                             pushMessages.add(messageObject);
                             addUsersAndChatsFromMessage(message, usersToLoad, chatsToLoad, null);
                         }
