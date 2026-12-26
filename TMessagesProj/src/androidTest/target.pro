@@ -1,0 +1,17 @@
+# The instrumentation APK accesses these staging members by reflection or subclassing.
+-keep class com.exteragram.messenger.ai.AiConfig { *; }
+-keep class com.exteragram.messenger.ai.AiConfig$HistorySnapshot { *; }
+-keep class com.exteragram.messenger.ai.AiConfig$PendingTurn { *; }
+-keep class com.exteragram.messenger.ai.data.Message { *; }
+-keep class com.exteragram.messenger.ai.data.Service { *; }
+-keep class com.exteragram.messenger.ai.network.Client { *; }
+-keep class com.exteragram.messenger.ai.network.NativeChatClient { *; }
+-keep class tw.nekomimi.nekogram.llm.net.OpenAICompatClient { *; }
+-keep interface tw.nekomimi.nekogram.llm.net.OpenAICompatClient$StreamCallback { *; }
+-keep class com.exteragram.messenger.pillstack.ui.pills.BasePill { *; }
+-keep class com.exteragram.messenger.pillstack.ui.PillStackView { *; }
+-keep class com.exteragram.messenger.feed.FeedStore { *; }
+-keep class com.exteragram.messenger.feed.FeedTimelineLoader { *; }
+-keep class com.exteragram.messenger.feed.FeedTimelineLoader$Cursor { *; }
+-keep class com.exteragram.messenger.feed.FeedUnreadTracker { *; }
+-keep interface com.exteragram.messenger.feed.FeedUnreadTracker$ReadSink { *; }
