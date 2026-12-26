@@ -224,6 +224,10 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
     private boolean isSettingsButtonVisible;
 
     private boolean hasUserPermissions;
+    private final HashSet<String> grantedMediaResources = new HashSet<>();
+    private String grantedMediaResourcesPageOrigin;
+    private static int grantedMediaResourcesGenerationSource;
+    private int grantedMediaResourcesGeneration;
     private TLRPC.User botUser;
     private Runnable onPermissionsRequestResultCallback;
 
@@ -364,6 +368,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
     public void replaceWebView(int currentAccount, MyWebView webView, Object proxy, String url, boolean sameOrigin) {
         this.currentAccount = currentAccount;
         preserving = false;
+        clearGrantedMediaResources();
         if (bot) {
             documentGeneration++;
             restrictBridgeToOrigin = sameOrigin;
@@ -730,6 +735,67 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
         this.parentActivity = parentActivity;
     }
 
+    private void clearGrantedMediaResources() {
+        grantedMediaResources.clear();
+        grantedMediaResourcesPageOrigin = null;
+        grantedMediaResourcesGeneration = ++grantedMediaResourcesGenerationSource;
+    }
+
+    private void onPageOriginChanged(String url) {
+        final String pageOrigin = getOriginHost(url);
+        if (!TextUtils.equals(pageOrigin, grantedMediaResourcesPageOrigin)) {
+            clearGrantedMediaResources();
+            grantedMediaResourcesPageOrigin = pageOrigin;
+        }
+    }
+
+    private static String getMediaResourcePermission(String resource) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            return null;
+        }
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
+            return Manifest.permission.RECORD_AUDIO;
+        } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
+            return Manifest.permission.CAMERA;
+        }
+        return null;
+    }
+
+    private static String getGrantedMediaResourceKey(String requestOrigin, String resource) {
+        return requestOrigin + " " + resource;
+    }
+
+    /**
+     * Returns true when every requested resource was already granted by the user
+     * for the same requesting origin on the current page origin and the matching
+     * Android permissions are still granted.
+     */
+    private boolean canReuseGrantedMediaResources(String pageUrl, String requestOrigin, String[] resources) {
+        onPageOriginChanged(pageUrl);
+        if (grantedMediaResourcesPageOrigin == null || requestOrigin == null || resources == null || resources.length == 0) {
+            return false;
+        }
+        final String[] permissions = new String[resources.length];
+        for (int i = 0; i < resources.length; ++i) {
+            permissions[i] = getMediaResourcePermission(resources[i]);
+            if (permissions[i] == null || !grantedMediaResources.contains(getGrantedMediaResourceKey(requestOrigin, resources[i]))) {
+                return false;
+            }
+        }
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || checkPermissions(permissions);
+    }
+
+    private void rememberGrantedMediaResources(int generation, String requestOrigin, String[] resources) {
+        if (generation != grantedMediaResourcesGeneration || grantedMediaResourcesPageOrigin == null || requestOrigin == null) {
+            return;
+        }
+        for (String resource : resources) {
+            if (getMediaResourcePermission(resource) != null) {
+                grantedMediaResources.add(getGrantedMediaResourceKey(requestOrigin, resource));
+            }
+        }
+    }
+
     @RequiresApi(api = Build.VERSION_CODES.M)
     private boolean checkPermissions(String[] permissions) {
         for (String perm : permissions) {
@@ -1038,6 +1104,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
             isPageLoaded = false;
             lastClickMs = 0;
             hasUserPermissions = false;
+            clearGrantedMediaResources();
             if (webView != null) {
                 webView.onResume();
                 webView.reload();
@@ -1068,6 +1135,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
             isPageLoaded = false;
             lastClickMs = 0;
             hasUserPermissions = false;
+            clearGrantedMediaResources();
             mUrl = url;
             checkCreateWebView();
             if (webView != null) {
@@ -1163,6 +1231,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
 
     public void resetWebView() {
         webView = null;
+        clearGrantedMediaResources();
     }
 
     public boolean isBackButtonVisible() {
@@ -4243,6 +4312,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
                     }
                     d("doUpdateVisitedHistory " + url + " " + isReload);
                     if (botWebViewContainer != null) {
+                        botWebViewContainer.onPageOriginChanged(getCommittedUrl());
                         botWebViewContainer.onURLChanged(dangerousUrl ? urlFallback : url, !canGoBack(), !canGoForward());
                     }
                     super.doUpdateVisitedHistory(view, url, isReload);
@@ -4375,6 +4445,9 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
 
                 @Override
                 public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                    if (botWebViewContainer != null) {
+                        botWebViewContainer.clearGrantedMediaResources();
+                    }
                     if (bot && botWebViewContainer != null) {
                         botWebViewContainer.documentGeneration++;
                     }
@@ -4857,6 +4930,12 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
 
                     final String name = bot ? UserObject.getUserName(botWebViewContainer.botUser) : AndroidUtilities.getHostAuthority(getUrl());
                     String[] resources = request.getResources();
+                    final String requestOrigin = request.getOrigin() == null ? null : getOriginHost(request.getOrigin().toString());
+                    if (botWebViewContainer.canReuseGrantedMediaResources(getCommittedUrl(), requestOrigin, resources)) {
+                        request.grant(resources);
+                        return;
+                    }
+                    final int grantGeneration = botWebViewContainer.grantedMediaResourcesGeneration;
                     if (resources.length == 1) {
                         String resource = resources[0];
 
@@ -4888,6 +4967,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
                                                     if (allowSystem) {
                                                         request.grant(new String[] {resource});
                                                         botWebViewContainer.hasUserPermissions = true;
+                                                        botWebViewContainer.rememberGrantedMediaResources(grantGeneration, requestOrigin, new String[] {resource});
                                                     } else {
                                                         request.deny();
                                                     }
@@ -4918,6 +4998,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
                                                     if (allowSystem) {
                                                         request.grant(new String[] {resource});
                                                         botWebViewContainer.hasUserPermissions = true;
+                                                        botWebViewContainer.rememberGrantedMediaResources(grantGeneration, requestOrigin, new String[] {resource});
                                                     } else {
                                                         request.deny();
                                                     }
@@ -4953,6 +5034,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
                                             if (allowSystem) {
                                                 request.grant(new String[] {resources[0], resources[1]});
                                                 botWebViewContainer.hasUserPermissions = true;
+                                                botWebViewContainer.rememberGrantedMediaResources(grantGeneration, requestOrigin, new String[] {resources[0], resources[1]});
                                             } else {
                                                 request.deny();
                                             }
@@ -5129,6 +5211,10 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
 
         public boolean isUrlDangerous() {
             return dangerousUrl || currentWarning != null;
+        }
+
+        private String getCommittedUrl() {
+            return isUrlDangerous() ? null : super.getUrl();
         }
 
         public Bitmap getFavicon() {
