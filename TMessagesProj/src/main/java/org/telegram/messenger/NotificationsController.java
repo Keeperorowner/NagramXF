@@ -985,12 +985,16 @@ public class NotificationsController extends BaseController implements Notificat
             }
             for (int i = 0; i < pushMessages.size(); ++i) {
                 MessageObject msg = pushMessages.get(i);
-                if (msg != null && msg.isLiveStoryPush && msg.getId() == storyId) {
+                if (msg != null && msg.isLiveStoryPush && msg.getDialogId() == dialogId && msg.getId() == storyId) {
                     pushMessages.remove(i);
                     i--;
-                    SparseArray<MessageObject> arr = pushMessagesDict.get(msg.getDialogId());
-                    if (arr != null) arr.remove(msg.getId());
-                    if (arr != null && arr.size() <= 0) pushMessagesDict.remove(msg.getDialogId());
+                    long key = getPushMessageKey(msg);
+                    SparseArray<MessageObject> arr = pushMessagesDict.get(key);
+                    MessageObject stored = arr != null ? arr.get(msg.getId()) : null;
+                    if (stored != null && stored.getDialogId() == dialogId) {
+                        arr.remove(msg.getId());
+                        if (arr.size() <= 0) pushMessagesDict.remove(key);
+                    }
                     changed = true;
                 }
             }
@@ -1021,12 +1025,16 @@ public class NotificationsController extends BaseController implements Notificat
             }
             for (int i = 0; i < pushMessages.size(); ++i) {
                 MessageObject msg = pushMessages.get(i);
-                if (msg != null && msg.isLiveStoryPush && msg.getId() <= maxId) {
+                if (msg != null && msg.isLiveStoryPush && msg.getDialogId() == dialogId && msg.getId() <= maxId) {
                     pushMessages.remove(i);
                     i--;
-                    SparseArray<MessageObject> arr = pushMessagesDict.get(msg.getDialogId());
-                    if (arr != null) arr.remove(msg.getId());
-                    if (arr != null && arr.size() <= 0) pushMessagesDict.remove(msg.getDialogId());
+                    long key = getPushMessageKey(msg);
+                    SparseArray<MessageObject> arr = pushMessagesDict.get(key);
+                    MessageObject stored = arr != null ? arr.get(msg.getId()) : null;
+                    if (stored != null && stored.getDialogId() == dialogId) {
+                        arr.remove(msg.getId());
+                        if (arr.size() <= 0) pushMessagesDict.remove(key);
+                    }
                     changed = true;
                 }
             }
