@@ -40,9 +40,12 @@ class Strings:
         self.all_strings = all_strings if all_strings is not None else {}
         self.plugin_id = plugin_id
 
-    def get_current_language(self):
+    pluralization_string = staticmethod(pluralization_string)
+
+    @staticmethod
+    def get_current_language():
         try:
-            return LocaleController.getInstance().getCurrentLocaleInfo().getLangCode()
+            return LocaleController.getInstance().getCurrentLocaleInfo().getLangCode() or "en"
         except Exception:
             return "en"
 
@@ -58,29 +61,22 @@ class Strings:
         return self.all_strings
 
     def get(self, key, default=None):
-        """Look up a key in the current locale table, then English, then the key itself."""
-        table = self._table_for_locale()
-        if isinstance(table, dict) and key in table:
-            return table[key]
-        try:
-            val = LocaleController.getString(key)
-        except Exception:
-            val = None
-        if val:
-            return val
-        return default if default is not None else key
+        return self.get_with_locale(key, default)
 
     def get_with_locale(self, key, default=None, locale=None):
-        if locale is None:
-            locale = self.get_current_language()
+        """Look up each key in the requested locale, then English and the host."""
         table = self._table_for_locale(locale)
-        if isinstance(table, dict) and key in table:
+        if isinstance(table, dict) and table.get(key) is not None:
             return table[key]
+        if isinstance(self.all_strings, dict):
+            english = self.all_strings.get("en")
+            if isinstance(english, dict) and english.get(key) is not None:
+                return english[key]
         try:
             val = LocaleController.getString(key)
         except Exception:
             val = None
-        if val:
+        if val and not val.startswith("LOC_ERR:"):
             return val
         return default if default is not None else key
 
@@ -93,9 +89,7 @@ class Strings:
         return self.get(key, None)
 
     def __call__(self, key, default=None, locale=None, *args, **kwargs):
-        s = self.get_with_locale(key, None, locale)
-        if s is None:
-            s = default if default is not None else key
+        s = self.get_with_locale(key, default, locale)
         if args or kwargs:
             try:
                 return s.format(*args, **kwargs)

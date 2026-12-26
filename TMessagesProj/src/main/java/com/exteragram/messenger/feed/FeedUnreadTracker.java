@@ -6,7 +6,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
-import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
@@ -16,44 +15,100 @@ import java.util.HashSet;
  * Tracks read state for feed posts: exposes unread counts, detects the first
  * unread row and flushes locally-seen read positions to the server.
  */
-final class FeedUnreadTracker {
+public final class FeedUnreadTracker {
+    public interface ReadSink {
+        void markRead(long dialogId, int realId, int count);
+    }
+
+    private static final class ChannelRead {
+        int maxRead;
+        // Negative: cache gap; zero: no outstanding boundary; positive: real post id.
+        int firstUnread = -1;
+        HashSet<Integer> deferred;
+    }
+
     private final int currentAccount;
+    private final FeedStore store;
+    private final ReadSink sink;
     private boolean flushScheduled;
     private final ArrayList<MessageObject> timeline;
-    private final LongSparseArray<Integer> readInboxMaxByDialog = new LongSparseArray<>();
+    private LongSparseArray<ChannelRead> channels = new LongSparseArray<>();
     private final LongSparseArray<Integer> pendingMaxReadId = new LongSparseArray<>();
     private final Runnable flushRunnable = this::flush;
 
-    public FeedUnreadTracker(int account, ArrayList<MessageObject> timeline) {
+    public FeedUnreadTracker(int account, FeedStore store, ReadSink sink) {
         this.currentAccount = account;
-        this.timeline = timeline;
+        this.store = store;
+        this.timeline = store.getMessages();
+        this.sink = sink;
     }
 
     public void clear() {
-        if (flushScheduled) {
-            AndroidUtilities.cancelRunOnUIThread(flushRunnable);
-            flushScheduled = false;
-        }
         flush();
-        readInboxMaxByDialog.clear();
+        channels.clear();
     }
 
-    public void applyReadInboxMax(long dialogId, int maxId) {
-        if (maxId > readInboxMaxByDialog.get(dialogId, 0)) {
-            readInboxMaxByDialog.put(dialogId, maxId);
+    public HashSet<Long> applySnapshots(ArrayList<FeedTimelineLoader.ChannelSnapshot> snapshots) {
+        HashSet<Long> repaired = new HashSet<>();
+        LongSparseArray<ChannelRead> updated = new LongSparseArray<>(snapshots.size());
+        for (FeedTimelineLoader.ChannelSnapshot snapshot : snapshots) {
+            long dialogId = snapshot.dialogId;
+            ChannelRead state = channels.get(dialogId);
+            if (state == null) {
+                state = new ChannelRead();
+            } else if (state.firstUnread < 0 && snapshot.firstUnread != null && snapshot.firstUnread.mid > state.maxRead
+                    && store.isInsideWindow(snapshot.firstUnread) && !store.hasVisiblePost(dialogId, snapshot.firstUnread.mid)) {
+                // Backfill can land inside a window already paged by other channels.
+                repaired.add(dialogId);
+            }
+            int start = snapshot.unreadStartUnknown ? -1 : snapshot.firstUnread == null ? 0 : snapshot.firstUnread.mid;
+            if (snapshot.readInboxMax >= state.maxRead || start > state.maxRead || start < 0 && snapshot.topMessage > state.maxRead) {
+                state.maxRead = Math.max(state.maxRead, snapshot.readInboxMax);
+                state.firstUnread = start;
+            }
+            if (state.deferred != null) {
+                int read = state.maxRead;
+                state.deferred.removeIf(id -> id <= read || !store.hasVisiblePost(dialogId, id));
+            }
+            updated.put(dialogId, state);
         }
+        channels = updated;
+        for (int i = pendingMaxReadId.size() - 1; i >= 0; i--) {
+            long dialogId = pendingMaxReadId.keyAt(i);
+            ChannelRead state = channels.get(dialogId);
+            if (state == null || pendingMaxReadId.valueAt(i) <= state.maxRead || !canAdvance(dialogId, state)) {
+                pendingMaxReadId.removeAt(i);
+            }
+        }
+        return repaired;
+    }
+
+    boolean hasUnloadedStarts() {
+        for (int i = 0; i < channels.size(); i++) {
+            if (!canAdvance(channels.keyAt(i), channels.valueAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean canAdvance(long dialogId, ChannelRead state) {
+        return state.firstUnread == 0 || state.firstUnread > 0 && store.hasVisiblePost(dialogId, state.firstUnread);
     }
 
     public boolean isUnread(MessageObject message) {
-        return message != null && !message.isSponsored() && message.getRealId() > getEffectiveReadInboxMax(message.getDialogId());
-    }
-
-    private int getEffectiveReadInboxMax(long dialogId) {
-        return Math.max(readInboxMaxByDialog.get(dialogId, 0), pendingMaxReadId.get(dialogId, 0));
+        if (message == null || message.isSponsored()) {
+            return false;
+        }
+        long dialogId = message.getDialogId();
+        ChannelRead state = channels.get(dialogId);
+        int id = message.getRealId();
+        return state != null && id > Math.max(state.maxRead, pendingMaxReadId.get(dialogId, 0))
+                && (state.deferred == null || !state.deferred.contains(id));
     }
 
     public int findFirstUnreadIndex(ArrayList<MessageObject> messages) {
-        if (messages != null && !readInboxMaxByDialog.isEmpty()) {
+        if (messages != null && !channels.isEmpty()) {
             for (int i = messages.size() - 1; i >= 0; i--) {
                 if (isUnread(messages.get(i))) {
                     return i;
@@ -64,7 +119,7 @@ final class FeedUnreadTracker {
     }
 
     public int countUnreadBelow(ArrayList<MessageObject> messages, int index) {
-        if (messages == null || readInboxMaxByDialog.isEmpty()) {
+        if (messages == null || channels.isEmpty()) {
             return 0;
         }
         int limit = Math.min(index, messages.size());
@@ -79,34 +134,47 @@ final class FeedUnreadTracker {
     }
 
     public void onPostSeen(long dialogId, int messageId) {
-        if (dialogId == 0 || messageId <= 0 || messageId <= getEffectiveReadInboxMax(dialogId)) {
+        ChannelRead state = channels.get(dialogId);
+        if (state == null || messageId <= Math.max(state.maxRead, pendingMaxReadId.get(dialogId, 0)) || !store.hasVisiblePost(dialogId, messageId)) {
             return;
         }
-        Integer current = pendingMaxReadId.get(dialogId);
-        if (current == null || current < messageId) {
-            pendingMaxReadId.put(dialogId, messageId);
-            if (!flushScheduled) {
-                flushScheduled = true;
-                AndroidUtilities.runOnUIThread(flushRunnable, 1000L);
+        if (!canAdvance(dialogId, state)) {
+            if (state.deferred == null) {
+                state.deferred = new HashSet<>();
             }
+            state.deferred.add(messageId);
+            return;
+        }
+        // Only another visibility event may promote deferred posts, never a page load alone.
+        if (state.deferred != null) {
+            for (int id : state.deferred) {
+                if (id > messageId && store.hasVisiblePost(dialogId, id)) {
+                    messageId = id;
+                }
+            }
+            state.deferred = null;
+        }
+        pendingMaxReadId.put(dialogId, messageId);
+        if (!flushScheduled) {
+            flushScheduled = true;
+            AndroidUtilities.runOnUIThread(flushRunnable, 1000L);
         }
     }
 
-    private void flush() {
-        flushScheduled = false;
-        if (pendingMaxReadId.isEmpty()) {
-            return;
+    public void flush() {
+        if (flushScheduled) {
+            AndroidUtilities.cancelRunOnUIThread(flushRunnable);
+            flushScheduled = false;
         }
-        MessagesController messagesController = MessagesController.getInstance(currentAccount);
-        int currentTime = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
         for (int i = 0; i < pendingMaxReadId.size(); i++) {
             long dialogId = pendingMaxReadId.keyAt(i);
-            Integer maxReadId = pendingMaxReadId.valueAt(i);
-            int pending = maxReadId;
-            int known = readInboxMaxByDialog.get(dialogId, 0);
-            if (pending > known) {
-                readInboxMaxByDialog.put(dialogId, maxReadId);
-                messagesController.markDialogAsRead(dialogId, pending, 0, currentTime, false, 0L, Math.max(countTimelineRows(dialogId, known, pending), 1), true, 0);
+            ChannelRead state = channels.get(dialogId);
+            int pending = pendingMaxReadId.valueAt(i);
+            if (state != null && pending > state.maxRead && canAdvance(dialogId, state) && store.hasVisiblePost(dialogId, pending)) {
+                int count = countTimelineRows(dialogId, state.maxRead, pending);
+                state.maxRead = pending;
+                state.firstUnread = pending;
+                sink.markRead(dialogId, pending, Math.max(count, 1));
             }
         }
         pendingMaxReadId.clear();
@@ -128,14 +196,12 @@ final class FeedUnreadTracker {
 
     public void markAllRead() {
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
-        HashSet<Long> touched = new HashSet<>();
         ArrayList<TLRPC.Dialog> unreadDialogs = collectUnreadFeedDialogs();
         for (int i = 0; i < unreadDialogs.size(); i++) {
             TLRPC.Dialog dialog = unreadDialogs.get(i);
             messagesController.markMentionsAsRead(dialog.id, 0L);
             messagesController.markDialogAsRead(dialog.id, dialog.top_message, dialog.top_message, dialog.last_message_date, false, 0L, 0, true, 0);
-            readInboxMaxByDialog.put(dialog.id, dialog.top_message);
-            touched.add(dialog.id);
+            applyMarkedAllRead(dialog.id, dialog.top_message);
         }
         FeedConfig feedConfig = FeedConfig.getInstance(currentAccount);
         boolean includeArchived = feedConfig.getIncludeArchived();
@@ -144,17 +210,22 @@ final class FeedUnreadTracker {
             if (message != null) {
                 long dialogId = message.getDialogId();
                 if (!feedConfig.isExcluded(dialogId) && (includeArchived || messagesController.dialogs_dict.get(dialogId) == null || messagesController.dialogs_dict.get(dialogId).folder_id != 1)) {
-                    touched.add(dialogId);
-                    int realId = message.getRealId();
-                    if (realId > readInboxMaxByDialog.get(dialogId, 0)) {
-                        readInboxMaxByDialog.put(dialogId, realId);
-                    }
+                    applyMarkedAllRead(dialogId, message.getRealId());
                 }
             }
         }
-        for (Long dialogId : touched) {
-            pendingMaxReadId.remove(dialogId.longValue());
+    }
+
+    public void applyMarkedAllRead(long dialogId, int topMessage) {
+        ChannelRead state = channels.get(dialogId);
+        if (state == null) {
+            state = new ChannelRead();
+            channels.put(dialogId, state);
         }
+        state.maxRead = Math.max(state.maxRead, topMessage);
+        state.firstUnread = 0;
+        state.deferred = null;
+        pendingMaxReadId.remove(dialogId);
         if (pendingMaxReadId.isEmpty() && flushScheduled) {
             AndroidUtilities.cancelRunOnUIThread(flushRunnable);
             flushScheduled = false;

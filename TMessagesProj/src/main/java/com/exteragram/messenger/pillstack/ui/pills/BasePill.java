@@ -29,10 +29,8 @@ public abstract class BasePill extends FrameLayout {
     private final RectF rectF = new RectF();
     protected Theme.ResourcesProvider resourcesProvider;
 
-    private final Runnable autoRefreshRunnable = () -> {
-        onUpdateData(false);
-        scheduleNextUpdate();
-    };
+    private boolean stackVisible = true;
+    private final Runnable autoRefreshRunnable = () -> refresh(false);
 
     public abstract int getPillId();
 
@@ -60,39 +58,63 @@ public abstract class BasePill extends FrameLayout {
         setClipToPadding(false);
     }
 
+    private void refresh(boolean force) {
+        if (!stackVisible || !isAttachedToWindow() || getRefreshInterval() <= 0) return;
+        onUpdateData(force);
+        scheduleNextUpdate();
+    }
+
     private void scheduleNextUpdate() {
         removeCallbacks(autoRefreshRunnable);
+        if (!stackVisible || !isAttachedToWindow()) return;
         long interval = getRefreshInterval();
         if (interval > 0) {
             postDelayed(autoRefreshRunnable, interval);
         }
     }
 
+    private long remainingDelay(long interval) {
+        long last = globalLastUpdateTimes.get(getPillId(), 0L);
+        return last == 0L ? 0L : interval - (SystemClock.elapsedRealtime() - last);
+    }
+
     protected boolean isRefreshDue() {
         long interval = getRefreshInterval();
-        if (interval <= 0) {
-            return true;
+        return interval <= 0 || remainingDelay(interval) <= 0;
+    }
+
+    protected boolean shouldForceRefresh() {
+        return false;
+    }
+
+    private void resumeAutoRefresh() {
+        if (!stackVisible || !isAttachedToWindow()) return;
+        long interval = getRefreshInterval();
+        if (interval <= 0) return;
+        boolean force = shouldForceRefresh();
+        long delay = force ? 0 : remainingDelay(interval);
+        if (delay > 0) {
+            removeCallbacks(autoRefreshRunnable);
+            postDelayed(autoRefreshRunnable, delay);
+        } else {
+            refresh(force);
         }
-        Long last = globalLastUpdateTimes.get(getPillId(), 0L);
-        return last == 0L || SystemClock.elapsedRealtime() - last >= interval;
+    }
+
+    public void onStackVisibilityChanged(boolean visible) {
+        if (stackVisible == visible) return;
+        stackVisible = visible;
+        if (visible) {
+            resumeAutoRefresh();
+        } else {
+            removeCallbacks(autoRefreshRunnable);
+        }
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        long interval = getRefreshInterval();
-        if (interval > 0) {
-            long now = SystemClock.elapsedRealtime();
-            Long last = globalLastUpdateTimes.get(getPillId(), 0L);
-            if (last != 0L) {
-                long diff = now - last;
-                if (diff < interval) {
-                    postDelayed(autoRefreshRunnable, interval - diff);
-                    return;
-                }
-            }
-            autoRefreshRunnable.run();
-        }
+        resumeAutoRefresh();
     }
 
     @Override

@@ -183,6 +183,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     @Override
+    protected boolean verifyDrawable(@NonNull Drawable who) {
+        return who == counter || super.verifyDrawable(who);
+    }
+
+    @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
         final float selectedFactor = hasGestureSelectedOverride ? gestureSelectedOverride : isSelectedAnimator.getFloatValue();

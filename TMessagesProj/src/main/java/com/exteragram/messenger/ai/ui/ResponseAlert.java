@@ -125,6 +125,7 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
     private final ThinkingDotsView thinkingDotsView;
     private boolean thinkingVisible;
     private boolean turnSaved;
+    private boolean retryOnError;
     private boolean useHistory;
     private boolean allowWebSearch;
     private boolean canOfferWebSearch;
@@ -264,8 +265,11 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
         mainButton.setText(LocaleController.getString(R.string.Close), false);
         mainButton.setLoading(true);
         mainButton.setOnClickListener(v -> {
-            client.stopRequest(currentRequestId);
-            dismiss();
+            if (retryOnError) {
+                generate();
+            } else {
+                dismiss();
+            }
         });
         this.containerView.addView(mainButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48f, Gravity.BOTTOM | Gravity.LEFT, 16f, 16f, 16f, 16f));
     }
@@ -319,6 +323,10 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
     }
 
     private void updateMainButton(boolean loading, boolean error) {
+        if (retryOnError != error) {
+            retryOnError = error;
+            mainButton.setText(LocaleController.getString(error ? R.string.Retry : R.string.Close), true);
+        }
         mainButton.setLoading(loading);
         AndroidUtilities.updateViewVisibilityAnimated(headerView.optionsButton, !loading && !error, 0.5f, true);
         if (onInsertPress != null) {
@@ -486,6 +494,8 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
         turnSaved = false;
         stopThinking();
         loadingTextView.setText(Emoji.replaceEmoji(prompt, loadingTextView.getPaint().getFontMetricsInt(), true));
+        adapter.updateMainView(loadingTextView);
+        updateMainButton(true);
         final boolean webSearch = allowWebSearch;
         if (AiController.getInstance().getSelected().isReasoningEnabled() && AiConfig.responseStreaming) {
             showThinking();
@@ -538,6 +548,10 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
             public void onError(int code, String message) {
                 stopThinking();
                 turnSaved = false;
+                // A retry can fail before its first chunk. Never show the previous answer as this one.
+                CharSequence error = LocaleController.getString(R.string.AIErrorInfo);
+                textView.setText(TextUtils.isEmpty(currentResponse) ? error : TextUtils.concat(error, "\n\n", textView.getText()));
+                currentResponse = null;
                 if (webSearch) {
                     BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(message).show();
                 } else {
@@ -944,8 +958,6 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                 if (turnSaved) {
                     client.removeLastSavedTurn(currentRequestId);
                 }
-                adapter.updateMainView(loadingTextView);
-                updateMainButton(true);
                 generate();
             } else if (id == 3) {
                 new GenerateFromMessageBottomSheet(prompt, imagePath, fragment, context, data -> {
@@ -956,8 +968,6 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                     imagePath = data.imagePath();
                     useHistory = data.useHistory();
                     allowWebSearch = data.allowWebSearch();
-                    adapter.updateMainView(loadingTextView);
-                    updateMainButton(true);
                     generate();
                 }, useHistory, canOfferWebSearch).show();
             } else if (id == 4) {
@@ -966,8 +976,6 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                     imagePath = null;
                     useHistory = data.useHistory();
                     allowWebSearch = data.allowWebSearch();
-                    adapter.updateMainView(loadingTextView);
-                    updateMainButton(true);
                     generate();
                 }, false, canOfferWebSearch).show();
             } else if (id == 5 && fragment != null && !searchSources.isEmpty()) {
@@ -1021,9 +1029,7 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                     if (popup[0] != null) popup[0].dismiss();
                     if (service.isSelected()) return;
                     modelSelector.setText(service.getShortModel());
-                    adapter.updateMainView(loadingTextView);
                     AiConfig.setSelectedServices(service);
-                    updateMainButton(true);
                     generate();
                 });
                 layout.addView(item);
@@ -1077,8 +1083,6 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                     if (role.isSelected()) return;
                     titleTextView.setText(role.getName());
                     AiConfig.setSelectedRole(role);
-                    adapter.updateMainView(loadingTextView);
-                    updateMainButton(true);
                     generate();
                 });
             }

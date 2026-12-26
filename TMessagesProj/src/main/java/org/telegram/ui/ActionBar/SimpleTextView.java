@@ -624,20 +624,20 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public void replaceTextWithDrawable(Drawable drawable, String replacedText) {
-        if (replacedDrawable == drawable) {
+        if (replacedDrawable == drawable && TextUtils.equals(this.replacedText, replacedText)) {
             return;
         }
         if (replacedDrawable != null) {
             replacedDrawable.setCallback(null);
         }
         replacedDrawable = drawable;
+        this.replacedText = replacedText;
         if (drawable != null) {
             drawable.setCallback(this);
         }
         if (!recreateLayoutMaybe()) {
             invalidate();
         }
-        this.replacedText = replacedText;
     }
 
     public void setMinusWidth(int value) {
@@ -1190,10 +1190,22 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public float getExactWidthIncludeDrawables() {
-        return getExactWidth()
-            + (leftDrawable != null ? leftDrawable.getIntrinsicWidth() : 0)
-            + (rightDrawable != null ? rightDrawable.getIntrinsicWidth() : 0)
-            + (rightDrawable2 != null ? rightDrawable2.getIntrinsicWidth() : 0);
+        float width = layout != null ? textWidth : Layout.getDesiredWidth(getText(), textPaint);
+        if (leftDrawable != null) {
+            width += leftDrawable.getIntrinsicWidth() + drawablePadding;
+        }
+        if (replacedDrawable != null && replacedText != null && replacingDrawableTextIndex < 0) {
+            width += replacedDrawable.getIntrinsicWidth() + drawablePadding;
+        }
+        if (rightDrawableOutside || !rightDrawableHidden) {
+            if (rightDrawable != null && rightDrawableScale > 0) {
+                width += (int) (rightDrawable.getIntrinsicWidth() * rightDrawableScale) + drawablePadding;
+            }
+            if (rightDrawable2 != null && rightDrawableScale > 0) {
+                width += (int) (rightDrawable2.getIntrinsicWidth() * rightDrawableScale) + drawablePadding;
+            }
+        }
+        return width;
     }
 
     private void drawLayout(Canvas canvas) {

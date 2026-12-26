@@ -390,11 +390,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         contentView.addView(fadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM));
 
         tabsViewWrapper = new FrameLayout(context);
-        tabsViewWrapper.setOnClickListener(v -> {});
         tabsViewWrapper.setClipChildren(false);
         tabsViewWrapper.setClipToPadding(false);
 
         tabsBarContainer = new LinearLayout(context);
+        // Keep touches inside the bar, but let the page handle gestures beside it.
+        tabsBarContainer.setClickable(true);
         tabsBarContainer.setOrientation(LinearLayout.HORIZONTAL);
         tabsBarContainer.setGravity(Gravity.CENTER_VERTICAL | Gravity.CENTER_HORIZONTAL);
         tabsBarContainer.setClipChildren(false);

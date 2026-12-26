@@ -168,10 +168,7 @@ public class TimeStringHelper {
     }
 
     public static CharSequence createDeletedString(MessageObject messageObject, boolean isEdited, boolean isTranslated, boolean isBookmarked, int senderNameColor, int editDate) {
-        String editedStr = NaConfig.INSTANCE.getCustomEditedMessage().String();
-        String editedStrFin = editedStr.isEmpty() ? getString(R.string.EditedMessage) : editedStr;
         String deletedStrFin = getDeletedStringLabel();
-        boolean primaryEditedDate = isEdited && AppGlobalConfig.getInstance(messageObject.currentAccount).messagePrimaryEditedDate.get();
 
         createSpan();
         SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
@@ -180,9 +177,8 @@ public class TimeStringHelper {
                 .append(messageObject.messageOwner.post_author != null ? " " : "")
                 .append(isDeletedIconEnabled() && deletedSpan != null ? deletedSpan : deletedStrFin);
         if (isEdited) {
-            spannableStringBuilder
-                    .append("  ")
-                    .append(primaryEditedDate ? LocaleController.formatPmEditedDate(editDate) : (NaConfig.INSTANCE.getUseEditedIcon().Bool() ? editedSpan : editedStrFin));
+            spannableStringBuilder.append("  ");
+            appendEditedMark(spannableStringBuilder, messageObject, editDate);
         }
         spannableStringBuilder
                 .append(isTranslated ? "  " : "")
@@ -194,6 +190,22 @@ public class TimeStringHelper {
         return spannableStringBuilder;
     }
 
+    private static void appendEditedMark(SpannableStringBuilder text, MessageObject messageObject, int editDate) {
+        boolean primaryEditedDate = AppGlobalConfig.getInstance(messageObject.currentAccount).messagePrimaryEditedDate.get();
+        if (NaConfig.INSTANCE.getUseEditedIcon().Bool()) {
+            text.append(editedSpan);
+            if (primaryEditedDate) {
+                // Keep the localized date and time without repeating the label replaced by the icon.
+                text.append(" ").append(LocaleController.formatDateAudio(editDate, true));
+            }
+        } else if (primaryEditedDate) {
+            text.append(LocaleController.formatPmEditedDate(editDate));
+        } else {
+            String custom = NaConfig.INSTANCE.getCustomEditedMessage().String();
+            text.append(custom.isEmpty() ? getString(R.string.EditedMessage) : custom);
+        }
+    }
+
     public static CharSequence createEditedString(MessageObject messageObject, boolean isTranslated, int senderNameColor) {
         return createEditedString(messageObject, isTranslated, false, senderNameColor);
     }
@@ -203,16 +215,12 @@ public class TimeStringHelper {
     }
 
     public static CharSequence createEditedString(MessageObject messageObject, boolean isTranslated, boolean isBookmarked, int senderNameColor, int editDate) {
-        String editedStr = NaConfig.INSTANCE.getCustomEditedMessage().String();
-        String editedStrFin = editedStr.isEmpty() ? getString(R.string.EditedMessage) : editedStr;
-        boolean primaryEditedDate = AppGlobalConfig.getInstance(messageObject.currentAccount).messagePrimaryEditedDate.get();
-
         createSpan();
         SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
 
+        spannableStringBuilder.append(messageObject.messageOwner.post_author != null ? " " : "");
+        appendEditedMark(spannableStringBuilder, messageObject, editDate);
         spannableStringBuilder
-                .append(messageObject.messageOwner.post_author != null ? " " : "")
-                .append(primaryEditedDate ? LocaleController.formatPmEditedDate(editDate) : (NaConfig.INSTANCE.getUseEditedIcon().Bool() ? editedSpan : editedStrFin))
                 .append("  ")
                 .append(isTranslated ? createTranslatedString(messageObject, true, isBookmarked, senderNameColor) : "")
                 .append(isTranslated ? "  " : "")

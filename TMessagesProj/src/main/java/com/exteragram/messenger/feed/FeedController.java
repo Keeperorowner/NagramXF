@@ -109,7 +109,9 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         this.closedRefreshGuid = ConnectionsManager.generateClassGuid();
         this.closedRefreshRunnable = this::runClosedRefresh;
         this.currentAccount = account;
-        this.unreadTracker = new FeedUnreadTracker(account, feedStore.getMessages());
+        this.unreadTracker = new FeedUnreadTracker(account, feedStore, (dialogId, maxId, count) ->
+                MessagesController.getInstance(account).markDialogAsRead(dialogId, maxId, 0,
+                        ConnectionsManager.getInstance(account).getCurrentTime(), false, 0L, count, true, 0));
         this.loader = new FeedTimelineLoader(account);
         this.backfill = new FeedBackfillCoordinator(account, this::onBackfillRoundFinished);
         AndroidUtilities.runOnUIThread(() -> {
@@ -327,6 +329,9 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         final int configGen = feedConfig.getGeneration();
         final int cacheEpoch = loader.getChannelCacheEpoch();
         if (store.isEmpty()) {
+            if (!loading && unreadTracker.hasUnloadedStarts()) {
+                backfill.clearExhausted();
+            }
             if (!loadMore(guid, loadIndex)) {
                 initialLoadWaiters.add(new int[]{guid, loadIndex});
             }
@@ -354,6 +359,11 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
                     postFeedCount(guid);
                 } else {
                     applyEnumeration(enumeration);
+                    if (unreadTracker.hasUnloadedStarts()) {
+                        // A previous session may have timed out before filling an unread gap.
+                        backfill.clearExhausted();
+                        store.setEndReached(false);
+                    }
                     postFeedResults(guid, loadIndex, visibleMessages, 0, false, enumeration.failed);
                     postFeedCount(guid);
                 }
@@ -377,6 +387,10 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     }
 
     private void reconcileChannelSet(final Utilities.Callback<Boolean> callback) {
+        reconcileChannelSet(callback, null);
+    }
+
+    private void reconcileChannelSet(final Utilities.Callback<Boolean> callback, HashSet<Long> repaired) {
         final int sessionGen = sessionGeneration;
         final FeedConfig feedConfig = FeedConfig.getInstance(currentAccount);
         final int configGen = feedConfig.getGeneration();
@@ -396,6 +410,9 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
             return;
         }
         final HashSet<Long> loadedDialogIds = store.getLoadedDialogIds();
+        if (repaired != null) {
+            loadedDialogIds.removeAll(repaired);
+        }
         final HashSet<Long> hiddenSnapshot = store.getHiddenSnapshot();
         final FeedTimelineLoader.Cursor newestCursor = new FeedTimelineLoader.Cursor();
         final FeedTimelineLoader.Cursor oldestCursor = new FeedTimelineLoader.Cursor();
@@ -404,7 +421,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> {
             final FeedTimelineLoader.ChannelEnumeration enumeration = loader.enumerateChannels(feedConfig, sessionGen, true);
             if (enumeration.failed) {
-                AndroidUtilities.runOnUIThread(() -> finishStaleReconcile(sessionGen, enumeration, feedConfig, configGen, cacheEpoch, callback));
+                AndroidUtilities.runOnUIThread(() -> finishStaleReconcile(sessionGen, enumeration, feedConfig, configGen, cacheEpoch, callback, repaired));
                 return;
             }
             ArrayList<Long> missingDialogs = new ArrayList<>();
@@ -417,7 +434,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
             }
             final FeedTimelineLoader.WindowPage window = missingDialogs.isEmpty() ? null : loader.loadChannelWindow(missingDialogs, newestCursor, oldestCursor);
             if (window != null && window.failed) {
-                AndroidUtilities.runOnUIThread(() -> finishStaleReconcile(sessionGen, enumeration, feedConfig, configGen, cacheEpoch, callback));
+                AndroidUtilities.runOnUIThread(() -> finishStaleReconcile(sessionGen, enumeration, feedConfig, configGen, cacheEpoch, callback, repaired));
                 return;
             }
             final ArrayList<MessageObject> windowMessages = window != null ? createMessageObjects(window.messages, window.users, window.chats) : null;
@@ -427,10 +444,9 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
                     return;
                 }
                 if (!isEnumerationCurrent(enumeration, feedConfig, configGen, cacheEpoch) && canRetryStaleEnumeration()) {
-                    reconcileChannelSet(callback);
+                    reconcileChannelSet(callback, repaired);
                     return;
                 }
-                applyEnumeration(enumeration);
                 FeedController.this.configGeneration = enumeration.configGeneration;
                 HashSet<Long> includedDialogs = new HashSet<>();
                 for (int i = 0; i < enumeration.included.size(); i++) {
@@ -444,6 +460,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
                     messagesController.putChats(window.chats, true);
                     store.mergeRows(windowMessages);
                 }
+                applyEnumeration(enumeration);
                 if (anyMissing) {
                     store.setEndReached(false);
                     if (loading) {
@@ -460,12 +477,12 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         });
     }
 
-    private void finishStaleReconcile(int sessionGen, FeedTimelineLoader.ChannelEnumeration enumeration, FeedConfig feedConfig, int configGen, int cacheEpoch, Utilities.Callback<Boolean> callback) {
+    private void finishStaleReconcile(int sessionGen, FeedTimelineLoader.ChannelEnumeration enumeration, FeedConfig feedConfig, int configGen, int cacheEpoch, Utilities.Callback<Boolean> callback, HashSet<Long> repaired) {
         if (sessionGen != sessionGeneration) {
             return;
         }
         if (!isEnumerationCurrent(enumeration, feedConfig, configGen, cacheEpoch) && canRetryStaleEnumeration()) {
-            reconcileChannelSet(callback);
+            reconcileChannelSet(callback, repaired);
         } else if (callback != null) {
             callback.run(Boolean.FALSE);
         }
@@ -657,14 +674,10 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         hasChannels = enumeration.hasChannels;
         hasIncludedChannels = !enumeration.included.isEmpty();
         cachedIncludedChannelCount = enumeration.included.size();
-        ArrayList<FeedTimelineLoader.ChannelSnapshot> included = enumeration.included;
-        for (int i = 0; i < included.size(); i++) {
-            FeedTimelineLoader.ChannelSnapshot snapshot = included.get(i);
-            int readInboxMax = snapshot.readInboxMax;
-            if (readInboxMax <= 0 && snapshot.unreadCount <= 0) {
-                readInboxMax = snapshot.topMessage;
-            }
-            unreadTracker.applyReadInboxMax(snapshot.dialogId, readInboxMax);
+        HashSet<Long> repaired = unreadTracker.applySnapshots(enumeration.included);
+        if (!repaired.isEmpty()) {
+            reconcileChannelSet(truncated -> NotificationCenter.getInstance(currentAccount)
+                    .postNotificationNameOnUIThread(NotificationCenter.feedNeedReload, truncated), repaired);
         }
     }
 

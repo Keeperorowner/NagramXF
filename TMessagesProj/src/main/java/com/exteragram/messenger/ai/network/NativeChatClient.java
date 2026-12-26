@@ -6,14 +6,14 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import com.exteragram.messenger.ai.data.Service;
 
-import org.telegram.messenger.FileLog;
-
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -99,84 +99,69 @@ public final class NativeChatClient {
 
             @Override
             public void onResponse(Call call, Response response) {
+                String answer;
                 try (ResponseBody body = response.body()) {
+                    if (call.isCanceled()) return;
                     if (!response.isSuccessful()) {
-                        String raw = body != null ? body.string() : "";
-                        callback.onError(response.code(), formatError(response.code(), raw));
-                        return;
+                        throw new IOException(formatError(response.code(), body != null ? body.string() : ""));
                     }
-                    if (body == null) {
-                        callback.onError(response.code(), "Empty response body");
-                        return;
-                    }
-                    StringBuilder fullResponse = new StringBuilder();
-                    ReasoningContentFilter filter = new ReasoningContentFilter();
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(body.byteStream()));
-                    String line;
-                    boolean sawThinking = false;
-                    int chunkSize = 0;
-                    while ((line = reader.readLine()) != null) {
-                        if (call.isCanceled()) {
-                            return;
-                        }
-                        if (!line.startsWith("data:")) {
-                            continue;
-                        }
-                        String payload = line.substring(5).trim();
-                        if (payload.isEmpty()) {
-                            continue;
-                        }
-                        if ("[DONE]".equals(payload)) {
-                            break;
-                        }
-                        JSONObject event;
-                        try {
-                            event = new JSONObject(payload);
-                        } catch (Exception e) {
-                            continue;
-                        }
-                        if (!sawThinking && isThinkingEvent(event, protocol)) {
-                            sawThinking = true;
-                            callback.onThinking();
-                        }
-                        String delta = parseStreamDelta(event, protocol);
-                        if (delta == null) {
-                            continue;
-                        }
-                        String filtered = filter.filter(delta);
-                        if (filter.consumeReasoningSignal() && !sawThinking) {
-                            sawThinking = true;
-                            callback.onThinking();
-                        }
-                        if (TextUtils.isEmpty(filtered)) {
-                            continue;
-                        }
-                        fullResponse.append(filtered);
-                        chunkSize += filtered.length();
-                        if (chunkSize >= minChunkSize) {
-                            callback.onChunk(fullResponse.toString());
-                            chunkSize = 0;
-                        }
-                    }
-                    if (call.isCanceled()) {
-                        return;
-                    }
-                    String remaining = filter.flush();
-                    if (!TextUtils.isEmpty(remaining)) {
-                        fullResponse.append(remaining);
-                        chunkSize += remaining.length();
-                    }
-                    if (chunkSize > 0) {
-                        callback.onChunk(fullResponse.toString());
-                    }
-                    String full = ReasoningContentFilter.stripReasoningMarkup(fullResponse.toString().trim());
-                    callback.onComplete(full);
+                    if (body == null) throw new IOException("Empty response body");
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(body.byteStream(), StandardCharsets.UTF_8));
+                    answer = readStream(reader, protocol, minChunkSize, call::isCanceled, callback);
                 } catch (Exception e) {
-                    FileLog.e("AI native stream error: ", e);
-                    callback.onError(0, e.toString());
+                    if (!call.isCanceled()) callback.onError(response.isSuccessful() ? 0 : response.code(), e.toString());
+                    return;
                 }
+                if (answer != null && !call.isCanceled()) callback.onComplete(answer);
             }
         });
+    }
+
+    /** Return only a complete, non-empty answer. A cancelled call has no terminal callback. */
+    private static String readStream(BufferedReader reader, int protocol, int minChunkSize,
+                                     BooleanSupplier cancelled, OpenAICompatClient.StreamCallback callback) throws IOException {
+        StringBuilder result = new StringBuilder();
+        ReasoningContentFilter filter = new ReasoningContentFilter();
+        boolean sawThinking = false;
+        int reported = 0;
+        String line;
+        while (!cancelled.getAsBoolean() && (line = reader.readLine()) != null) {
+            if (cancelled.getAsBoolean()) return null;
+            if (line.startsWith("event:") && "error".equals(line.substring(6).trim())) {
+                throw new IOException("Generation failed during streaming");
+            }
+            if (!line.startsWith("data:")) continue;
+            String payload = line.substring(5).trim();
+            if (payload.isEmpty()) continue;
+            if ("[DONE]".equals(payload)) break;
+            JSONObject event;
+            try {
+                event = new JSONObject(payload);
+            } catch (org.json.JSONException e) {
+                throw new IOException("Invalid stream event");
+            }
+            if (isIncomplete(event, protocol)) {
+                throw new IOException("Generation failed during streaming");
+            }
+            String filtered = filter.filter(parseStreamDelta(event, protocol));
+            if (!sawThinking && (isThinkingEvent(event, protocol) || filter.consumeReasoningSignal())) {
+                sawThinking = true;
+                callback.onThinking();
+                if (cancelled.getAsBoolean()) return null;
+            }
+            if (TextUtils.isEmpty(filtered)) continue;
+            result.append(filtered);
+            if (result.length() - reported >= minChunkSize) {
+                callback.onChunk(result.toString());
+                reported = result.length();
+            }
+        }
+        if (cancelled.getAsBoolean()) return null;
+        result.append(filter.flush());
+        String answer = result.toString().trim();
+        if (answer.isEmpty()) throw new IOException("Empty response body");
+        if (result.length() > reported) callback.onChunk(result.toString());
+        return answer;
     }
 
     /**
@@ -241,37 +226,57 @@ public final class NativeChatClient {
     /** Text of the first message for Anthropic, first candidate for Google. */
     public static String parseContent(String body, int protocol) {
         try {
+            JSONObject response = new JSONObject(body);
+            if (isIncomplete(response, protocol)) return null;
             if (protocol == Service.PROTOCOL_CLAUDE) {
-                JSONArray blocks = new JSONObject(body).optJSONArray("content");
+                JSONArray blocks = response.optJSONArray("content");
                 if (blocks == null) return null;
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < blocks.length(); i++) {
                     JSONObject block = blocks.optJSONObject(i);
-                    if (block == null || !"text".equals(block.optString("type"))) continue;
+                    if (block == null || !"text".equals(block.optString("type")) || block.isNull("text")) continue;
                     String text = block.optString("text", "");
                     if (!text.isEmpty()) sb.append(text);
                 }
                 return sb.length() > 0 ? sb.toString() : null;
             }
-            return parseGeminiCandidate(new JSONObject(body));
+            return parseGeminiCandidate(response);
         } catch (Exception e) {
             return null;
         }
     }
 
-    private static String parseGeminiCandidate(JSONObject root) {
+    private static boolean isIncomplete(JSONObject event, int protocol) {
+        if (!event.isNull("error") || "error".equals(event.optString("type"))) return true;
+        if (protocol == Service.PROTOCOL_CLAUDE) {
+            JSONObject delta = event.optJSONObject("delta");
+            return "max_tokens".equals(event.optString("stop_reason"))
+                    || delta != null && "max_tokens".equals(delta.optString("stop_reason"));
+        }
+        JSONObject candidate = firstCandidate(event);
+        return candidate != null && !candidate.isNull("finishReason")
+                && !"STOP".equals(candidate.optString("finishReason"))
+                && !"FINISH_REASON_UNSPECIFIED".equals(candidate.optString("finishReason"));
+    }
+
+    private static JSONObject firstCandidate(JSONObject root) {
         JSONArray candidates = root.optJSONArray("candidates");
-        if (candidates == null || candidates.length() == 0) return null;
-        JSONObject candidate = candidates.optJSONObject(0);
-        if (candidate == null) return null;
-        JSONObject content = candidate.optJSONObject("content");
-        if (content == null) return null;
-        JSONArray parts = content.optJSONArray("parts");
+        return candidates == null ? null : candidates.optJSONObject(0);
+    }
+
+    private static JSONArray geminiParts(JSONObject root) {
+        JSONObject candidate = firstCandidate(root);
+        JSONObject content = candidate == null ? null : candidate.optJSONObject("content");
+        return content == null ? null : content.optJSONArray("parts");
+    }
+
+    private static String parseGeminiCandidate(JSONObject root) {
+        JSONArray parts = geminiParts(root);
         if (parts == null) return null;
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < parts.length(); i++) {
             JSONObject part = parts.optJSONObject(i);
-            if (part == null) continue;
+            if (part == null || part.optBoolean("thought") || part.isNull("text")) continue;
             String text = part.optString("text", "");
             if (!text.isEmpty()) sb.append(text);
         }
@@ -283,28 +288,29 @@ public final class NativeChatClient {
             String type = event.optString("type");
             if ("content_block_delta".equals(type)) {
                 JSONObject delta = event.optJSONObject("delta");
-                if (delta == null) return null;
+                if (delta == null || delta.isNull("text")) return null;
                 String text = delta.optString("text", "");
                 return text.isEmpty() ? null : text;
             }
             if ("content_block_start".equals(type)) {
                 JSONObject block = event.optJSONObject("content_block");
-                if (block == null) return null;
+                if (block == null || block.isNull("text")) return null;
                 String text = block.optString("text", "");
                 return text.isEmpty() ? null : text;
             }
             return null;
         }
-        try {
-            return parseGeminiCandidate(event);
-        } catch (Exception e) {
-            return null;
-        }
+        return parseGeminiCandidate(event);
     }
 
-    /** Anthropic announces a reasoning block before any text arrives. */
+    /** Reasoning blocks should indicate activity without becoming part of the reply. */
     private static boolean isThinkingEvent(JSONObject event, int protocol) {
-        if (protocol != Service.PROTOCOL_CLAUDE) {
+        if (protocol == Service.PROTOCOL_GEMINI) {
+            JSONArray parts = geminiParts(event);
+            for (int i = 0; parts != null && i < parts.length(); i++) {
+                JSONObject part = parts.optJSONObject(i);
+                if (part != null && part.optBoolean("thought")) return true;
+            }
             return false;
         }
         if (!"content_block_start".equals(event.optString("type"))) {

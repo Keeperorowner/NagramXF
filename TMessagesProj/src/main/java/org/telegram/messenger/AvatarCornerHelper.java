@@ -62,7 +62,7 @@ public final class AvatarCornerHelper {
                 radius = (((int) radius) * FORUM_RADIUS_MULTIPLIER) >> FORUM_RADIUS_SHIFT;
             }
         }
-        return (int) Math.ceil(radius);
+        return Math.max(0, (int) Math.ceil(radius));
     }
 
     public static float getAvatarSquareness() {

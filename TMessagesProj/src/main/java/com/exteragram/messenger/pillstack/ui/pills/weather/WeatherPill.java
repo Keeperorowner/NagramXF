@@ -100,6 +100,7 @@ public class WeatherPill extends BasePill implements NotificationCenter.Notifica
 
     @Override
     public void onUpdateData(boolean force) {
+        if (!force && loading) return;
         if (PillStackConfig.useCurrentLocation) {
             if (!Weather.isLocationPermissionGranted()) {
                 setLocationState(R.string.WeatherLocationPermissionGrant, showingWeather);
@@ -125,13 +126,13 @@ public class WeatherPill extends BasePill implements NotificationCenter.Notifica
     }
 
     @Override
+    protected boolean shouldForceRefresh() {
+        return PillStackConfig.checkAndClearPendingUpdate(getPillId()) || (!loading && Weather.getCached() == null);
+    }
+
+    @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (PillStackConfig.checkAndClearPendingUpdate(getPillId())
-                || Weather.getCached() == null
-                || isRefreshDue()) {
-            onUpdateData(true);
-        }
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
     }
 

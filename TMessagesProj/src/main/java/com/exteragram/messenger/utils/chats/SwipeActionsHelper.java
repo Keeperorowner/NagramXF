@@ -15,8 +15,14 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.R;
+import org.telegram.messenger.ImageLocation;
+import org.telegram.messenger.ImageReceiver;
+import org.telegram.messenger.MediaDataController;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble.VisibleReaction;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -26,30 +32,43 @@ import java.util.Map;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 
-public class SwipeActionsHelper {
+public class SwipeActionsHelper implements View.OnAttachStateChangeListener {
     private static final float ACTIVATE_THRESHOLD_DP = 50f;
-    private static final float STEP_DISTANCE_DP = 32f;
+    private static final float FIRST_STEP_DP = 44f;
+    private static final float NEXT_STEP_DP = 36f;
 
     private final View parent;
     private final Theme.ResourcesProvider resourcesProvider;
+    private final int currentAccount;
     private final List<SwipeAction> actions = new ArrayList<>();
     private final Map<SwipeAction, Drawable> iconCache = new EnumMap<>(SwipeAction.class);
+    private ImageReceiver reactionImage;
+    private AnimatedEmojiDrawable animatedReaction;
+    private boolean reactionPrepared;
 
     private float animatedIndex;
     private float animatedStep;
     private int selectedIndex;
+    private float lastX, lastY;
+    private float driftX, driftY;
     private float anchorY;
     private boolean scrubActive;
     private boolean activated;
+    private boolean stepped;
     private int direction;
 
     private final SpringAnimation indexSpring;
     private final SpringAnimation stepSpring;
-    private boolean detached;
 
     public SwipeActionsHelper(View parent, Theme.ResourcesProvider resourcesProvider) {
+        this(parent, resourcesProvider, UserConfig.selectedAccount);
+    }
+
+    public SwipeActionsHelper(View parent, Theme.ResourcesProvider resourcesProvider, int currentAccount) {
         this.parent = parent;
         this.resourcesProvider = resourcesProvider;
+        this.currentAccount = currentAccount;
+        parent.addOnAttachStateChangeListener(this);
 
         FloatValueHolder indexHolder = new FloatValueHolder(0f);
         indexSpring = new SpringAnimation(indexHolder);
@@ -77,18 +96,30 @@ public class SwipeActionsHelper {
     }
 
     public void start(List<SwipeAction> available) {
-        actions.clear();
+        stop();
         if (available != null) {
             actions.addAll(available);
         }
+    }
+
+    public void start(List<SwipeAction> available, float centerY) {
+        start(available);
+        // A fast move can arrive before the first draw of the action bubbles.
+        direction = chooseDirection(centerY);
+    }
+
+    public void stop() {
+        actions.clear();
         selectedIndex = 0;
         animatedIndex = 0f;
         animatedStep = 0f;
         scrubActive = false;
         activated = false;
+        stepped = false;
         direction = 0;
         indexSpring.cancel();
         stepSpring.cancel();
+        releaseReaction();
     }
 
     public int size() {
@@ -112,7 +143,7 @@ public class SwipeActionsHelper {
             return;
         }
         selectedIndex = clamped;
-        if (!detached) {
+        if (parent.isAttachedToWindow()) {
             indexSpring.setStartValue(animatedIndex);
             indexSpring.animateToFinalPosition(selectedIndex);
         } else {
@@ -122,54 +153,60 @@ public class SwipeActionsHelper {
     }
 
     public void update(float translationX, float touchX, float touchY) {
-        if (actions.isEmpty()) {
+        if (actions.size() < 2) {
             return;
         }
-        float absTx = Math.abs(translationX);
-        boolean nowActivated = absTx >= AndroidUtilities.dp(ACTIVATE_THRESHOLD_DP);
-        if (nowActivated && !activated) {
+        if (Math.abs(translationX) < AndroidUtilities.dp(ACTIVATE_THRESHOLD_DP)) {
+            if (activated) {
+                activated = false;
+                scrubActive = false;
+                animateStepTo(0f);
+            }
+            return;
+        }
+        if (!activated) {
             activated = true;
-            anchorY = touchY;
-            scrubActive = actions.size() > 1;
-            animateStepTo(scrubActive ? 1f : 0f);
-        } else if (!nowActivated && activated) {
-            activated = false;
-            scrubActive = false;
-            animateStepTo(0f);
+            lastX = touchX;
+            lastY = touchY;
+            driftX = driftY = 0f;
+            animateStepTo(1f);
+            return;
         }
 
-        if (scrubActive && actions.size() > 1) {
-            int dir = direction != 0 ? direction : 1;
-            float dy = (touchY - anchorY) * dir * (NaConfig.INSTANCE.getSwipeActionsReversed().Bool() ? -1 : 1);
-            float stepPx = AndroidUtilities.dp(STEP_DISTANCE_DP);
-            int steps = (int) (dy / stepPx);
-            if (steps != 0) {
-                int count = actions.size();
-                int nextIndex;
-                if (NaConfig.INSTANCE.getSwipeActionsLoop().Bool()) {
-                    nextIndex = ((selectedIndex + steps) % count + count) % count;
-                } else {
-                    nextIndex = Math.max(0, Math.min(count - 1, selectedIndex + steps));
-                }
-                if (nextIndex != selectedIndex) {
-                    selectedIndex = nextIndex;
-                    anchorY = touchY;
-                    if (!NekoConfig.disableVibration.Bool()) {
-                        try {
-                            parent.performHapticFeedback(
-                                    HapticFeedbackConstants.CLOCK_TICK,
-                                    HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
-                            );
-                        } catch (Exception ignored) {
-                        }
-                    }
-                    if (!detached) {
-                        indexSpring.setStartValue(animatedIndex);
-                        indexSpring.animateToFinalPosition(selectedIndex);
-                    } else {
-                        animatedIndex = selectedIndex;
-                    }
-                }
+        if (!scrubActive) {
+            // Only count travel after the finger turns from swiping to vertical scrubbing.
+            driftX = driftX * 0.7f + Math.abs(touchX - lastX) * 0.3f;
+            driftY = driftY * 0.7f + Math.abs(touchY - lastY) * 0.3f;
+            lastX = touchX;
+            lastY = touchY;
+            if (driftY >= AndroidUtilities.dp(0.5f) && driftY > driftX * 1.5f) {
+                scrubActive = true;
+                anchorY = touchY;
+            }
+            return;
+        }
+
+        float dy = touchY - anchorY;
+        if (Math.abs(dy) < AndroidUtilities.dp(stepped ? NEXT_STEP_DP : FIRST_STEP_DP)) {
+            return;
+        }
+        // Consume the whole sample, including overshoot at either end of a non-looping list.
+        anchorY = touchY;
+        stepped = true;
+        int move = dy > 0 ? 1 : -1;
+        if ((direction < 0) != NaConfig.INSTANCE.getSwipeActionsReversed().Bool()) {
+            move = -move;
+        }
+        int previous = selectedIndex;
+        int next = previous + move;
+        if (NaConfig.INSTANCE.getSwipeActionsLoop().Bool()) {
+            next = (next + actions.size()) % actions.size();
+        }
+        select(next);
+        if (selectedIndex != previous && !NekoConfig.disableVibration.Bool()) {
+            try {
+                parent.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            } catch (Exception ignored) {
             }
         }
     }
@@ -181,7 +218,7 @@ public class SwipeActionsHelper {
     }
 
     private void animateStepTo(float target) {
-        if (detached) {
+        if (!parent.isAttachedToWindow()) {
             animatedStep = target;
             return;
         }
@@ -191,11 +228,13 @@ public class SwipeActionsHelper {
 
     public void draw(Canvas canvas, float translationX, boolean isOut, float centerY, float bubbleRight) {
         if (actions.isEmpty() || translationX >= 0f) {
+            releaseReaction();
             return;
         }
         float absTx = Math.abs(translationX);
         float progress = Math.min(1f, absTx / AndroidUtilities.dp(ACTIVATE_THRESHOLD_DP));
         if (progress <= 0.01f) {
+            releaseReaction();
             return;
         }
 
@@ -219,6 +258,7 @@ public class SwipeActionsHelper {
         float spread = actions.size() > 1 ? animatedStep : 0f;
         float spacing = AndroidUtilities.dp(38) * spread;
 
+        boolean reactionVisible = false;
         for (int i = 0; i < count; i++) {
             float delta = i - animatedIndex;
             if (Math.abs(delta) > 2.2f) {
@@ -234,7 +274,12 @@ public class SwipeActionsHelper {
             if (alpha <= 0.02f || scale <= 0.05f) {
                 continue;
             }
-            drawBubble(canvas, actions.get(i), cx, centerY + yOffset, halfSize, scale, alpha, i == selectedIndex);
+            SwipeAction action = actions.get(i);
+            reactionVisible |= action == SwipeAction.REACTION;
+            drawBubble(canvas, action, cx, centerY + yOffset, halfSize, scale, alpha, i == selectedIndex);
+        }
+        if (!reactionVisible) {
+            releaseReaction();
         }
     }
 
@@ -258,6 +303,10 @@ public class SwipeActionsHelper {
             }
         }
 
+        if (action == SwipeAction.REACTION && drawReaction(canvas, cx, cy, scale, alpha)) {
+            canvas.restore();
+            return;
+        }
         Drawable icon = getIcon(action);
         if (icon != null) {
             int iconColor = Theme.getColor(Theme.key_chat_serviceText, resourcesProvider);
@@ -274,6 +323,60 @@ public class SwipeActionsHelper {
         canvas.restore();
     }
 
+    private void prepareReaction() {
+        reactionPrepared = true;
+        MediaDataController media = MediaDataController.getInstance(currentAccount);
+        VisibleReaction reaction = VisibleReaction.fromEmojicon(media.getDoubleTapReaction());
+        if (reaction.documentId != 0) {
+            animatedReaction = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, currentAccount, reaction.documentId);
+            animatedReaction.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_serviceText, resourcesProvider), PorterDuff.Mode.SRC_IN));
+            animatedReaction.addView(parent);
+            return;
+        }
+        TLRPC.TL_availableReaction available = media.getReactionsMap().get(reaction.emojicon);
+        if (available == null || available.center_icon == null && available.static_icon == null) {
+            return;
+        }
+        reactionImage = new ImageReceiver(parent);
+        reactionImage.setCurrentAccount(currentAccount);
+        reactionImage.setAllowLoadingOnAttachedOnly(true);
+        reactionImage.setAspectFit(true);
+        reactionImage.onAttachedToWindow();
+        boolean hasCenter = available.center_icon != null;
+        reactionImage.setImage(ImageLocation.getForDocument(hasCenter ? available.center_icon : available.static_icon),
+                hasCenter ? "40_40_lastreactframe" : "40_40", null, "webp", available, 1);
+    }
+
+    private boolean drawReaction(Canvas canvas, float cx, float cy, float scale, float alpha) {
+        if (!parent.isAttachedToWindow()) {
+            return false;
+        }
+        if (!reactionPrepared) {
+            prepareReaction();
+        }
+        ImageReceiver image = animatedReaction != null ? animatedReaction.getImageReceiver() : reactionImage;
+        if (image == null) {
+            return false;
+        }
+        float size = AndroidUtilities.dp(21) * scale;
+        image.setImageCoords(cx - size / 2f, cy - size / 2f, size, size);
+        image.setAlpha(alpha);
+        return image.hasImageLoaded() && image.draw(canvas);
+    }
+
+    private void releaseReaction() {
+        if (reactionImage != null) {
+            reactionImage.onDetachedFromWindow();
+            reactionImage.setParentView(null);
+            reactionImage = null;
+        }
+        if (animatedReaction != null) {
+            animatedReaction.removeView(parent);
+            animatedReaction = null;
+        }
+        reactionPrepared = false;
+    }
+
     private Drawable getIcon(SwipeAction action) {
         Drawable cached = iconCache.get(action);
         if (cached != null) {
@@ -287,9 +390,17 @@ public class SwipeActionsHelper {
         return d;
     }
 
+    @Override
+    public void onViewAttachedToWindow(View view) {
+    }
+
+    @Override
+    public void onViewDetachedFromWindow(View view) {
+        stop();
+    }
+
     public void detach() {
-        detached = true;
-        indexSpring.cancel();
-        stepSpring.cancel();
+        parent.removeOnAttachStateChangeListener(this);
+        stop();
     }
 }

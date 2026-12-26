@@ -2027,8 +2027,9 @@ public class EmojiView extends FrameLayout implements
         if (Color.alpha(emojiTabsColor) >= 0xFF) {
             ThemeBind.backgroundColor(emojiTabs, Theme.key_chat_emojiPanelBackground, resourcesProvider);
         }
-        emojiAdapter.processEmoji(true);
-        emojiTabs.updateEmojiPacks(getEmojipacks());
+        if (frozen) {
+            emojiAdapter.processEmoji(true);
+        }
         emojiContainer.addView(emojiTabs, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36));
 
         emojiTabsShadow = new View(context);
@@ -2586,7 +2587,6 @@ public class EmojiView extends FrameLayout implements
             } else {
                 stickersContainer.addView(stickersTab, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.LEFT | Gravity.TOP));
             }
-            updateStickerTabs(true);
             stickersTab.setDelegate(page -> {
                 if (firstTabUpdate) {
                     return;
@@ -6226,8 +6226,13 @@ public class EmojiView extends FrameLayout implements
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         if (lastNotifyWidth != right - left) {
+            boolean gridAlreadySized = lastNotifyWidth == 0 && stickersGridAdapter != null
+                    && stickersGridAdapter.getItemCount() > 0
+                    && stickersGridAdapter.stickersPerRow == (right - left) / dp(72);
             lastNotifyWidth = right - left;
-            reloadStickersAdapter();
+            if (!gridAlreadySized) {
+                reloadStickersAdapter();
+            }
         }
         super.onLayout(changed, left, top, right, bottom);
         updateBottomTabContainerPosition();
@@ -6252,7 +6257,7 @@ public class EmojiView extends FrameLayout implements
         if (emojiAdapter != null) {
             emojiAdapter.notifyDataSetChanged(true);
         }
-        if (emojiTabs != null) {
+        if (emojiTabs != null && frozen) {
             emojiTabs.updateEmojiPacks(getEmojipacks());
         }
     }
@@ -6337,8 +6342,7 @@ public class EmojiView extends FrameLayout implements
     }
 
     private NotificationCenter.ObserversGroup observersGroup;
-    private NotificationCenter.ObserversGroup visibleObserversGroup;
-    private boolean visibleObserversGroupHasRecents;
+    private NotificationCenter.ObserversGroup stickerObserversGroup;
 
     @Override
     protected void onAttachedToWindow() {
@@ -6356,17 +6360,27 @@ public class EmojiView extends FrameLayout implements
             .add(NotificationCenter.groupPackUpdated);
 
         if (stickersGridAdapter != null) {
+            observeStickerChanges();
             observersGroup
-                .add(NotificationCenter.stickersDidLoad)
-                .add(NotificationCenter.recentDocumentsDidLoad)
                 .add(NotificationCenter.featuredStickersDidLoad)
                 .add(NotificationCenter.groupStickersDidLoad)
                 .add(NotificationCenter.currentUserPremiumStatusChanged);
 
-            AndroidUtilities.runOnUIThread(() -> {
-                updateStickerTabs(false);
-                reloadStickersAdapter();
-            });
+            // The chat keyboard attaches hidden and refreshes when shown. Standalone panels attach visible.
+            if (getVisibility() != GONE) {
+                checkDocuments(false, true);
+            }
+        }
+    }
+
+    private void observeStickerChanges() {
+        if (stickerObserversGroup == null) {
+            stickerObserversGroup = NotificationCenter.getInstance(currentAccount)
+                    .createWeakObserversGroup(this)
+                    .add(NotificationCenter.stickersDidLoad);
+            if (stickersGridAdapter != null) {
+                stickerObserversGroup.add(NotificationCenter.recentDocumentsDidLoad);
+            }
         }
     }
 
@@ -6378,25 +6392,11 @@ public class EmojiView extends FrameLayout implements
             if (visibility != GONE) {
                 Emoji.sortEmoji();
                 emojiAdapter.notifyDataSetChanged();
-                // weak: these used to be strong observers that nothing removed, leaking the view (and its activity)
-                if (visibleObserversGroup == null) {
-                    visibleObserversGroup = NotificationCenter.getInstance(currentAccount)
-                        .createWeakObserversGroup(this)
-                        .add(NotificationCenter.stickersDidLoad);
-                }
+                observeStickerChanges();
                 if (stickersGridAdapter != null) {
-                    if (!visibleObserversGroupHasRecents) {
-                        visibleObserversGroupHasRecents = true;
-                        visibleObserversGroup.add(NotificationCenter.recentDocumentsDidLoad);
-                    }
-                    updateStickerTabs(false);
-                    reloadStickersAdapter();
-                /*if (gifGridView != null && delegate != null) {
-                    delegate.onTabOpened(pager != null && pager.getCurrentItem() == 1 ? 1  : );
-                }*/
+                    checkDocuments(false, true);
                 }
                 checkDocuments(true);
-                checkDocuments(false);
                 MediaDataController.getInstance(currentAccount).loadRecents(MediaDataController.TYPE_IMAGE, true, true, false);
                 MediaDataController.getInstance(currentAccount).loadRecents(MediaDataController.TYPE_IMAGE, false, true, false);
                 MediaDataController.getInstance(currentAccount).loadRecents(MediaDataController.TYPE_FAVE, false, true, false);
@@ -6416,10 +6416,9 @@ public class EmojiView extends FrameLayout implements
             observersGroup.removeAllObservers();
             observersGroup = null;
         }
-        if (visibleObserversGroup != null) {
-            visibleObserversGroup.removeAllObservers();
-            visibleObserversGroup = null;
-            visibleObserversGroupHasRecents = false;
+        if (stickerObserversGroup != null) {
+            stickerObserversGroup.removeAllObservers();
+            stickerObserversGroup = null;
         }
     }
 
@@ -6433,6 +6432,10 @@ public class EmojiView extends FrameLayout implements
     }
 
     private void checkDocuments(boolean isGif) {
+        checkDocuments(isGif, false);
+    }
+
+    private void checkDocuments(boolean isGif, boolean refreshGrid) {
         if (isGif) {
             updateRecentGifs();
         } else {
@@ -6469,10 +6472,12 @@ public class EmojiView extends FrameLayout implements
                     }
                 }
             }
-            if (previousCount != recentStickers.size() || previousCount2 != favouriteStickers.size()) {
+            if (refreshGrid || previousCount != recentStickers.size() || previousCount2 != favouriteStickers.size()) {
                 updateStickerTabs(false);
             }
-            if (stickersGridAdapter != null) {
+            if (refreshGrid) {
+                reloadStickersAdapter();
+            } else if (stickersGridAdapter != null) {
                 stickersGridAdapter.notifyDataSetChanged();
             }
             checkPanels();
@@ -7284,6 +7289,7 @@ public class EmojiView extends FrameLayout implements
 
         private void updateItems() {
             if (frozen) {
+                pendingStickerRefresh = true;
                 return;
             }
 
@@ -7803,7 +7809,7 @@ public class EmojiView extends FrameLayout implements
             if (updateEmojipacks || frozenEmojiPacks == null) {
                 frozenEmojiPacks = new ArrayList<>(mediaDataController.getStickerSets(MediaDataController.TYPE_EMOJIPACKS));
             }
-            ArrayList<TLRPC.TL_messages_stickerSet> installedEmojipacks = frozenEmojiPacks;
+            ArrayList<TLRPC.TL_messages_stickerSet> installedEmojipacks = new ArrayList<>(frozenEmojiPacks);
             boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium;
             boolean filterLockedEmojiByDelegate = !UserConfig.getInstance(currentAccount).isPremium() && !allowEmojisForNonPremium && delegate != null && delegate.allowNonPremiumCustomEmoji();
             int index = 0;
@@ -8087,6 +8093,7 @@ public class EmojiView extends FrameLayout implements
 
         public void notifyDataSetChanged(boolean updateEmojipack) {
             if (frozen) {
+                pendingEmojiRefresh = true;
                 return;
             }
             ArrayList<Integer> prevRowHashCodes = new ArrayList<>(rowHashCodes);
@@ -8106,7 +8113,13 @@ public class EmojiView extends FrameLayout implements
             if (trendingEmojiAdapter != null) {
                 trendingEmojiAdapter.notifyDataSetChanged();
             }
-//            super.notifyDataSetChanged();
+            if (prevRowHashCodes.equals(rowHashCodes)) {
+                return;
+            }
+            if (prevRowHashCodes.isEmpty()) {
+                notifyItemRangeInserted(0, rowHashCodes.size());
+                return;
+            }
 
             DiffUtil.calculateDiff(new DiffUtil.Callback() {
                 @Override
@@ -10452,22 +10465,19 @@ public class EmojiView extends FrameLayout implements
     }
 
     private boolean frozen;
+    private boolean pendingEmojiRefresh, pendingStickerRefresh;
+
     public void freeze(boolean freeze) {
-        final boolean wasFrozen = frozen;
+        if (frozen == freeze) return;
         this.frozen = freeze;
-        if (wasFrozen && !freeze) {
-            if (currentPage == 0) {
-                if (emojiAdapter != null) {
-                    emojiAdapter.notifyDataSetChanged();
-                }
-            } else if (currentPage == 1) {
-                if (gifAdapter != null) {
-                    gifAdapter.notifyDataSetChanged();
-                }
-            } else if (currentPage == 2) {
-                if (stickersGridAdapter != null) {
-                    stickersGridAdapter.notifyDataSetChanged();
-                }
+        if (!freeze) {
+            if (pendingEmojiRefresh) {
+                pendingEmojiRefresh = false;
+                emojiAdapter.notifyDataSetChanged(true);
+            }
+            if (pendingStickerRefresh) {
+                pendingStickerRefresh = false;
+                reloadStickersAdapter();
             }
         }
     }

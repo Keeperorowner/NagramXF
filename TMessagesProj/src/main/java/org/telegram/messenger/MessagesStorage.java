@@ -11020,6 +11020,10 @@ public class MessagesStorage extends BaseController {
                     if ((load_type == 4 || load_type == 3) && res.messages.size() == 1) {
                         res.messages.clear();
                     }
+                    // A discarded anchor window is a cache miss; count-only queries still need the raw row count.
+                    if (processMessages && load_type == LOAD_AROUND_MESSAGE && res.messages.isEmpty()) {
+                        messagesCount = 0;
+                    }
                 }
                 if (mentions_unread != 0) {
                     if (threadMessageId == 0) {

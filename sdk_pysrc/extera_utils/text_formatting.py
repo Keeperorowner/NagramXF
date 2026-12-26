@@ -4,7 +4,8 @@
 
     {"message": plain_text, "entities": [TLRPC.MessageEntity, ...]}
 
-or ``{"caption": ...}`` when ``is_caption`` is True.
+or ``{"caption": ...}`` when ``is_caption`` is True. Explicit ``None`` or
+an empty mode preserves the input without interpreting markup.
 """
 from __future__ import annotations
 
@@ -49,7 +50,9 @@ def parse_text(text, parse_mode="HTML", is_caption=False):
     key = "caption" if is_caption else "message"
     if text is None:
         text = ""
-    mode = str(parse_mode).lower() if parse_mode else "html"
+    if not parse_mode:
+        return {key: text, "entities": []}
+    mode = str(parse_mode).lower()
     if mode == "markdown":
         parsed = parse_markdown(text)
         entities = [e.to_tlrpc_object() for e in parsed.entities]

@@ -363,13 +363,16 @@ public class LastSeenPill extends BasePill implements NotificationCenter.Notific
     }
 
     @Override
+    protected boolean shouldForceRefresh() {
+        return PillStackConfig.checkAndClearPendingUpdate(getPillId()) || TextUtils.isEmpty(textView.getText());
+    }
+
+    @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.reloadInterface);
         NotificationCenter.getGlobalInstance().addObserver(this, AyuConstants.LAST_SEEN_PILL_FETCH);
-        boolean pending = PillStackConfig.checkAndClearPendingUpdate(getPillId());
-        onUpdateData(pending);
     }
 
     @Override

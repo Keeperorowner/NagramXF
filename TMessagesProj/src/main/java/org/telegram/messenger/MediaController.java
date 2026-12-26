@@ -5654,6 +5654,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         private boolean finished;
         private int copiedFiles;
         private CountDownLatch waitingForFile;
+        private File downloadedFile;
         private MessagesStorage.IntCallback onFinishRunnable;
         private boolean isMusic;
 
@@ -5693,12 +5694,17 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                             if (processLivePhotoMessage(message)) {
                                 continue;
                             }
+                            final TLRPC.Document quality = message.qualityToSave;
+                            if (quality != null) {
+                                File video = getSelectedVideo(message, quality);
+                                if (cancelled) break;
+                                if (video != null && saveFileInternal(1, video, null, message) != null) {
+                                    copiedFiles++;
+                                }
+                                continue;
+                            }
                             String path = message.messageOwner.attachPath;
                             TLRPC.Document document = message.getDocument();
-                            if (message.qualityToSave != null) {
-                                document = message.qualityToSave;
-                                path = null;
-                            }
                             String name = FileLoader.getDocumentFileName(document);
                             if (path != null && path.length() > 0) {
                                 File temp = new File(path);
@@ -5709,25 +5715,18 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                             if (TextUtils.isEmpty(path)) {
                                 final FileLoader fileLoader = FileLoader.getInstance(currentAccount.getCurrentAccount());
                                 final TLRPC.MessageMedia media = MessageObject.getMedia(message);
-                                File file = null;
-                                if (message.qualityToSave != null) {
-                                    file = fileLoader.getPathToAttach(message.qualityToSave, null, false, true);
-                                } else {
-                                    file = fileLoader.getPathToMessage(message.messageOwner, true);
-                                    if (media instanceof TLRPC.TL_messageMediaDocument) {
-                                        final TLRPC.TL_messageMediaDocument mediaDocument = (TLRPC.TL_messageMediaDocument) media;
-                                        if (!mediaDocument.alt_documents.isEmpty()) {
-                                            file = fileLoader.getPathToAttach(mediaDocument.alt_documents.get(0), null, false, true);
-                                        }
+                                File file = fileLoader.getPathToMessage(message.messageOwner, true);
+                                if (media instanceof TLRPC.TL_messageMediaDocument) {
+                                    final TLRPC.TL_messageMediaDocument mediaDocument = (TLRPC.TL_messageMediaDocument) media;
+                                    if (!mediaDocument.alt_documents.isEmpty()) {
+                                        file = fileLoader.getPathToAttach(mediaDocument.alt_documents.get(0), null, false, true);
                                     }
                                 }
                                 path = file.toString();
                             }
                             File sourceFile = new File(path);
                             if (!sourceFile.exists()) {
-                                waitingForFile = new CountDownLatch(1);
-                                addMessageToLoad(message);
-                                waitingForFile.await();
+                                downloadFile(message, document);
                             }
                             if (cancelled) {
                                 break;
@@ -5806,9 +5805,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                                 sourceFile = new File(path);
                             }
                             if (!sourceFile.exists()) {
-                                waitingForFile = new CountDownLatch(1);
-                                addMessageToLoad(message);
-                                waitingForFile.await();
+                                downloadFile(message, document);
                             }
                             if (sourceFile.exists()) {
                                 copyFile(sourceFile, destFile, message.getMimeType());
@@ -5958,19 +5955,26 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             return true;
         }
 
-        private void addMessageToLoad(MessageObject messageObject) {
+        private File getSelectedVideo(MessageObject message, TLRPC.Document quality) throws InterruptedException {
+            File file = currentAccount.getFileLoader().getPathToAttach(quality, null, false, true);
+            if (file == null || !file.isFile()) {
+                // The message's default document can be a different resolution. Only accept this download's result.
+                file = downloadFile(message, quality);
+            }
+            return file != null && file.isFile() ? file : null;
+        }
+
+        private File downloadFile(MessageObject messageObject, TLRPC.Document document) throws InterruptedException {
+            if (document == null) return null;
+            downloadedFile = null;
+            waitingForFile = new CountDownLatch(1);
             AndroidUtilities.runOnUIThread(() -> {
-                TLRPC.Document document = messageObject.getDocument();
-                if (messageObject.qualityToSave != null) {
-                    document = messageObject.qualityToSave;
-                }
-                if (document == null) {
-                    return;
-                }
                 String fileName = FileLoader.getAttachFileName(document);
                 loadingMessageObjects.put(fileName, messageObject);
                 currentAccount.getFileLoader().loadFile(document, messageObject, FileLoader.PRIORITY_HIGH, messageObject.shouldEncryptPhotoOrVideo() ? 2 : 0);
             });
+            waitingForFile.await();
+            return downloadedFile;
         }
 
         private boolean copyFile(File sourceFile, File destFile, String mime) {
@@ -6040,6 +6044,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             if (id == NotificationCenter.fileLoaded || id == NotificationCenter.fileLoadFailed) {
                 String fileName = (String) args[0];
                 if (loadingMessageObjects.remove(fileName) != null) {
+                    downloadedFile = id == NotificationCenter.fileLoaded && args.length > 1 && args[1] instanceof File file ? file : null;
                     waitingForFile.countDown();
                 }
             } else if (id == NotificationCenter.fileLoadProgressChanged) {

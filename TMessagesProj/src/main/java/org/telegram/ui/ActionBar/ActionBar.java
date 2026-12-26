@@ -230,6 +230,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     public void setChatAvatarContainer(ChatAvatarContainer chatAvatarContainer) {
         this.chatAvatarContainer = chatAvatarContainer;
+        if (chatAvatarContainer != null) {
+            chatAvatarContainer.setActionBar(this);
+        }
     }
 
     public void setChatTitlePillLeftAligned(boolean leftAligned) {
@@ -2011,6 +2014,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 ellipsizeSpanAnimator.removeView(titleTextView[0]);
             }
         } else if (titleTextView[0] != null) {
+            // A title transition fades in to full opacity. Cancelling it clears the running flag.
+            final float titleAlpha = titleAnimationRunning ? 1f : titleTextView[0].getAlpha();
             titleTextView[0].animate().cancel();
             if (titleTextView[1] != null) {
                 titleTextView[1].animate().cancel();
@@ -2029,15 +2034,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 ellipsizeSpanAnimator.addView(titleTextView[1]);
             }
             overlayTitleAnimationInProgress = true;
-            // the new title keeps the alpha the title had, e.g. hidden under the topics opened in the side panel
-            final float titleAlpha = adaptiveBackgroundHideTitle ? 1.0f - onTopAnimated : titleTextView[0].getAlpha();
             SimpleTextView tmp = titleTextView[1];
             titleTextView[1] = titleTextView[0];
             titleTextView[0] = tmp;
             titleTextView[0].setAlpha(0);
             titleTextView[0].setTranslationY(-dp(20));
             titleTextView[0].animate()
-                    .alpha(titleAlpha)
+                    .alpha(adaptiveBackgroundHideTitle ? 1f - onTopAnimated : titleAlpha)
                     .translationY(0)
                     .setDuration(220).start();
             ViewPropertyAnimator animator = titleTextView[1].animate()
@@ -2528,7 +2531,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     public void checkAvatarContainerWidth(boolean animated) {
-        if (chatAvatarContainer == null) {
+        if (chatAvatarContainer == null || getMeasuredWidth() == 0) {
             return;
         }
 
@@ -2537,7 +2540,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
         final int width = chatTitlePillLeftAligned ? visualWidth
                 : Math.min(getMeasuredWidth() - dp(6 + 46 + 6 + 6 + 46 + 6), visualWidth);
-        if (animated) {
+        if (animated && (!isAdaptiveWidthSupported() || width < animatorAvatarContainerWidth.getFactor())) {
             if (animatorAvatarContainerWidth.getToFactor() != width) {
                 animatorAvatarContainerWidth.animateTo(width);
             }
@@ -2551,7 +2554,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             final int minWidth = chatAvatarContainer.hasVisibleSubtitle() ? dp(96) : dp(84);
             // 18dp visible horizontal padding per side + 6dp glassDrawable inset per side = 48dp
             final int targetWidth = Math.max(minWidth, contentWidth + dp(48));
-            if (animated) {
+            if (animated && targetWidth < animatorAdaptiveWidth.getFactor()) {
                 if (animatorAdaptiveWidth.getToFactor() != targetWidth) {
                     animatorAdaptiveWidth.animateTo(targetWidth);
                 }
