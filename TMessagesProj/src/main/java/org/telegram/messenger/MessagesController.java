@@ -13493,10 +13493,8 @@ public class MessagesController extends BaseController implements NotificationCe
                         dialogsToUpdate.put(dialogId, 0);
                         getNotificationsController().processDialogsUpdateRead(dialogsToUpdate);
                     } else {
+                        // Also updates the push counters of the dialog.
                         getNotificationsController().processReadMessages(null, dialogId, 0, maxPositiveId, true);
-                        LongSparseIntArray dialogsToUpdate = new LongSparseIntArray(1);
-                        dialogsToUpdate.put(dialogId, -1);
-                        getNotificationsController().processDialogsUpdateRead(dialogsToUpdate);
                     }
                 }));
 
