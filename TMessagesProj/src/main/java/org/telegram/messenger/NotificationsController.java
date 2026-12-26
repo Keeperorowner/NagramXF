@@ -970,6 +970,7 @@ public class NotificationsController extends BaseController implements Notificat
 
     public void processDeleteStory(long dialogId, int storyId) {
         notificationsQueue.postRunnable(() -> {
+            getMessagesStorage().deleteLiveStoryPushMessages(dialogId, storyId, storyId);
             boolean changed = false;
             StoryNotification notification = storyPushMessagesDict.get(dialogId);
             if (notification != null) {
@@ -1002,6 +1003,7 @@ public class NotificationsController extends BaseController implements Notificat
 
     public void processReadStories(long dialogId, int maxId) {
         notificationsQueue.postRunnable(() -> {
+            getMessagesStorage().deleteLiveStoryPushMessages(dialogId, 0, maxId);
             boolean changed = false;
             StoryNotification notification = storyPushMessagesDict.get(dialogId);
             if (notification != null) {
