@@ -127,6 +127,8 @@ public class NotificationsController extends BaseController implements Notificat
     private static NotificationManagerCompat notificationManager = null;
     private static NotificationManager systemNotificationManager = null;
     private final LongSparseArray<Integer> pushDialogs = new LongSparseArray<>();
+    // ids of the pushes that pushDialogs counts on top of the last stored unread count of a dialog
+    private final LongSparseArray<HashSet<Integer>> pushDialogsNotStored = new LongSparseArray<>();
     private final LongSparseArray<Integer> wearNotificationsIds = new LongSparseArray<>();
     private final LongSparseArray<Integer> lastWearNotifiedMessageId = new LongSparseArray<>();
     private final LongSparseArray<Integer> pushDialogsOverrideMention = new LongSparseArray<>();
@@ -475,6 +477,7 @@ public class NotificationsController extends BaseController implements Notificat
             pendingReadReactions.clear();
             fcmRandomMessagesDict.clear();
             pushDialogs.clear();
+            pushDialogsNotStored.clear();
             wearNotificationsIds.clear();
             lastWearNotifiedMessageId.clear();
             openedInBubbleDialogs.clear();
@@ -690,6 +693,7 @@ public class NotificationsController extends BaseController implements Notificat
                             pushDialogsOverrideMention.remove(dialogId);
                         }
 
+                        removeNotStoredPush(dialogId, mid);
                         sparseArray.remove(mid);
                         delayedPushMessages.remove(messageObject);
                         pushMessages.remove(messageObject);
@@ -769,6 +773,7 @@ public class NotificationsController extends BaseController implements Notificat
                             personalCount--;
                         }
                         popupArrayRemove.add(messageObject);
+                        removeNotStoredPush(dialogId, messageObject.getId());
                         newCount--;
                     }
                 }
@@ -886,6 +891,9 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             }
             if (!removedIds.isEmpty()) {
+                for (int mid : removedIds) {
+                    removeNotStoredPush(dialogId, mid);
+                }
                 int count = pushDialogs.get(dialogId, 0);
                 int newCount = Math.max(0, count - removedIds.size());
                 if (newCount == 0) {
@@ -983,6 +991,7 @@ public class NotificationsController extends BaseController implements Notificat
                     getMessagesStorage().putStoryPushMessage(notification);
                 }
             }
+            ArrayList<MessageObject> removedPushes = new ArrayList<>();
             for (int i = 0; i < pushMessages.size(); ++i) {
                 MessageObject msg = pushMessages.get(i);
                 if (msg != null && msg.isLiveStoryPush && msg.getId() == storyId) {
@@ -992,8 +1001,12 @@ public class NotificationsController extends BaseController implements Notificat
                     if (arr != null) arr.remove(msg.getId());
                     if (arr != null && arr.size() <= 0) pushMessagesDict.remove(msg.getDialogId());
                     changed = true;
+                    delayedPushMessages.remove(msg);
+                    if (isPersonalMessage(msg)) personalCount--;
+                    removedPushes.add(msg);
                 }
             }
+            updateReadPushDialogs(removedPushes, true);
             if (changed) {
                 showOrUpdateNotification(false);
             }
@@ -1019,6 +1032,7 @@ public class NotificationsController extends BaseController implements Notificat
 //                    getMessagesStorage().putStoryPushMessage(newNotification);
 //                }
             }
+            ArrayList<MessageObject> removedPushes = new ArrayList<>();
             for (int i = 0; i < pushMessages.size(); ++i) {
                 MessageObject msg = pushMessages.get(i);
                 if (msg != null && msg.isLiveStoryPush && msg.getId() <= maxId) {
@@ -1028,8 +1042,12 @@ public class NotificationsController extends BaseController implements Notificat
                     if (arr != null) arr.remove(msg.getId());
                     if (arr != null && arr.size() <= 0) pushMessagesDict.remove(msg.getDialogId());
                     changed = true;
+                    delayedPushMessages.remove(msg);
+                    if (isPersonalMessage(msg)) personalCount--;
+                    removedPushes.add(msg);
                 }
             }
+            updateReadPushDialogs(removedPushes, true);
             if (changed) {
                 showOrUpdateNotification(false);
                 updateStoryPushesRunnable();
@@ -1176,8 +1194,116 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.pushMessagesUpdated);
                 });
+                if (inbox != null) {
+                    updateReadPushDialogs(popupArrayRemove, false);
+                } else {
+                    // the caller sends the unread update itself
+                    for (int a = 0, size = popupArrayRemove.size(); a < size; a++) {
+                        MessageObject messageObject = popupArrayRemove.get(a);
+                        removeNotStoredPush(messageObject.getDialogId(), messageObject.getId());
+                    }
+                }
             }
         });
+    }
+
+    // A push can be read before its message is stored. The stored unread count does not change then,
+    // so no dialog unread update follows, and the push counters and the shade must be refreshed here.
+    private void updateReadPushDialogs(ArrayList<MessageObject> readMessages, boolean storyUpdate) {
+        int oldUnreadCount = total_unread_count;
+        int oldDialogsCount = pushDialogs.size();
+        boolean update = false;
+        for (int a = 0, size = readMessages.size(); a < size; a++) {
+            MessageObject messageObject = readMessages.get(a);
+            long did = messageObject.getDialogId();
+            boolean forum = getMessagesController().isForum(did);
+            if (forum && !storyUpdate) {
+                removeNotStoredPush(did, messageObject.getId());
+                continue; // forum pushes are read per topic
+            }
+            update = true;
+            if (messageObject.messageOwner.mentioned && messageObject.getFromChatId() != did) {
+                int mentions = pushDialogsOverrideMention.get(did, 0);
+                if (mentions > 1) {
+                    pushDialogsOverrideMention.put(did, mentions - 1);
+                } else {
+                    pushDialogsOverrideMention.remove(did);
+                }
+            }
+            // the rest of the count comes from the storage, which sends an update when it changes
+            if (!removeNotStoredPush(did, messageObject.getId())) {
+                continue;
+            }
+            Integer currentCount = pushDialogs.get(did);
+            if (currentCount == null || currentCount <= 0) {
+                continue;
+            }
+            if (forum && currentCount == 1 && hasPushMessages(did)) {
+                continue; // the forum still has an unread message
+            }
+            // a forum adds one to the total no matter how many pushes it has
+            if (!getMessagesController().isCommunity(did) && (!forum || currentCount == 1)) {
+                total_unread_count--;
+            }
+            if (currentCount > 1) {
+                pushDialogs.put(did, currentCount - 1);
+            } else {
+                pushDialogs.remove(did);
+                smartNotificationsDialogs.remove(did);
+                if (!hasPushMessages(did)) {
+                    pushDialogsOverrideMention.remove(did);
+                }
+            }
+        }
+        if (!update) {
+            return;
+        }
+        showOrUpdateNotification(false);
+        if (notifyCheck && !delayedPushMessages.isEmpty()) {
+            // a new message still waits for its sound
+            scheduleNotificationDelay(lastOnlineFromOtherDevice > getConnectionsManager().getCurrentTime());
+        }
+        int pushDialogsCount = pushDialogs.size();
+        if (oldUnreadCount != total_unread_count || oldDialogsCount != pushDialogsCount) {
+            AndroidUtilities.runOnUIThread(() -> {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.notificationsCountUpdated, currentAccount);
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadCounterChanged, pushDialogsCount);
+            });
+            if (showBadgeNumber) {
+                setBadge(getTotalAllUnreadCount());
+            }
+        }
+    }
+
+    private boolean hasPushMessages(long dialogId) {
+        for (int a = 0, size = pushMessages.size(); a < size; a++) {
+            if (pushMessages.get(a).getDialogId() == dialogId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void addNotStoredPush(long dialogId, MessageObject messageObject) {
+        if (messageObject.isStoryReactionPush || getMessagesController().isForum(dialogId) && !messageObject.isLiveStoryPush) {
+            return;
+        }
+        HashSet<Integer> notStored = pushDialogsNotStored.get(dialogId);
+        if (notStored == null) {
+            pushDialogsNotStored.put(dialogId, notStored = new HashSet<>());
+        }
+        notStored.add(messageObject.getId());
+    }
+
+    private boolean removeNotStoredPush(long dialogId, int messageId) {
+        HashSet<Integer> notStored = pushDialogsNotStored.get(dialogId);
+        if (notStored == null || !notStored.remove(messageId)) {
+            return false;
+        }
+        if (notStored.isEmpty()) {
+            pushDialogsNotStored.remove(dialogId);
+        }
+        return true;
     }
 
     void processReadTopicMessages(long dialogId, long topicId, int maxId, boolean isForum) {
@@ -1690,6 +1816,7 @@ public class NotificationsController extends BaseController implements Notificat
                             }
                             total_unread_count += newCount;
                         }
+                        addNotStoredPush(dialog_id, messageObject);
                         pushDialogs.put(dialog_id, newCount);
                     }
                     if (old_unread_count != total_unread_count || storiesUpdated) {
@@ -1786,6 +1913,8 @@ public class NotificationsController extends BaseController implements Notificat
                         continue;
                     }
                     newCount = currentCount + newCount;
+                } else if (canAddValue) {
+                    pushDialogsNotStored.remove(dialogId);
                 }
                 if (canAddValue || newCount == 0) {
                     if (currentCount != null) {
@@ -1798,6 +1927,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
                 if (newCount == 0) {
                     pushDialogs.remove(dialogId);
+                    pushDialogsNotStored.remove(dialogId);
                     pushDialogsOverrideMention.remove(dialogId);
                     for (int a = 0; a < pushMessages.size(); a++) {
                         MessageObject messageObject = pushMessages.get(a);
@@ -1876,6 +2006,7 @@ public class NotificationsController extends BaseController implements Notificat
                 return;
             }
             pushDialogs.clear();
+            pushDialogsNotStored.clear();
             pushMessages.clear();
             pushMessagesDict.clear();
             storyPushMessages.clear();
@@ -2044,12 +2175,12 @@ public class NotificationsController extends BaseController implements Notificat
                         pushDialogsOverrideMention.put(originalDialogId, current == null ? 1 : current + 1);
                     }
 
-                    Integer currentCount = pushDialogs.get(dialogId);
+                    Integer currentCount = pushDialogs.get(originalDialogId);
                     int newCount = currentCount != null ? currentCount + 1 : 1;
 
-                    if (getMessagesController().isCommunity(dialogId)) {
+                    if (getMessagesController().isCommunity(originalDialogId)) {
 
-                    } else if (getMessagesController().isForum(dialogId)) {
+                    } else if (getMessagesController().isForum(originalDialogId)) {
                         if (currentCount != null) {
                             total_unread_count -= currentCount > 0 ? 1 : 0;
                         }
@@ -2060,7 +2191,8 @@ public class NotificationsController extends BaseController implements Notificat
                         }
                         total_unread_count += newCount;
                     }
-                    pushDialogs.put(dialogId, newCount);
+                    addNotStoredPush(originalDialogId, messageObject);
+                    pushDialogs.put(originalDialogId, newCount);
                 }
             }
 
