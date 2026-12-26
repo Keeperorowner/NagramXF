@@ -466,6 +466,8 @@ public class BotForumHelper extends BaseController {
             } else {
                 final TLRPC.TL_inputReplyToMessage fixedReplyTo = new TLRPC.TL_inputReplyToMessage();
                 fixedReplyTo.reply_to_msg_id = topicId;
+                fixedReplyTo.flags |= 1;
+                fixedReplyTo.top_msg_id = topicId;
                 TlUtils.setInputReplyToFromSendMessageRequest(req, fixedReplyTo);
             }
 
