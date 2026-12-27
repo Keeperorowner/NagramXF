@@ -4113,9 +4113,11 @@ public class MessagesStorage extends BaseController {
             entitiesBuffer.reuse();
             state = null;
             if (peers) {
+                // delete and reinsert in the same transaction, so an interrupted
+                // save cannot leave the folder without its saved peers
+                database.beginTransaction();
                 database.executeFast("DELETE FROM dialog_filter_ep WHERE id = " + filter.id).stepThis().dispose();
                 database.executeFast("DELETE FROM dialog_filter_pin_v2 WHERE id = " + filter.id).stepThis().dispose();
-                database.beginTransaction();
                 state = database.executeFast("REPLACE INTO dialog_filter_pin_v2 VALUES(?, ?, ?)");
                 for (int a = 0, N = filter.alwaysShow.size(); a < N; a++) {
                     long key = filter.alwaysShow.get(a);
@@ -4467,7 +4469,7 @@ public class MessagesStorage extends BaseController {
                                     if (!filter.alwaysShow.contains(id)) {
                                         filter.alwaysShow.add(id);
                                     }
-                                    filter.pinnedDialogs.put(id, filter.pinnedDialogs.size() + 1);
+                                    filter.pinnedDialogs.put(id, filter.pinnedDialogs.size());
                                     if (!dialogsToLoadMap.containsKey(id)) {
                                         dialogsToLoad.add(id);
                                         dialogsToLoadMap.put(id, peer);
