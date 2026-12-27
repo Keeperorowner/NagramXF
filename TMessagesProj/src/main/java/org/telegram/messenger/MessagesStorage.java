@@ -4361,6 +4361,7 @@ public class MessagesStorage extends BaseController {
                             existingIds.remove(did);
                         }
 
+                        LongSparseIntArray oldPinnedDialogs = filter.pinnedDialogs.clone();
                         filter.pinnedDialogs.clear();
                         for (int b = 0, N2 = newFilter.pinned_peers.size(); b < N2; b++) {
                             TLRPC.InputPeer peer = newFilter.pinned_peers.get(b);
@@ -4379,6 +4380,11 @@ public class MessagesStorage extends BaseController {
                                 }
                             }
                             filter.pinnedDialogs.put(id, index);
+                            if (oldPinnedDialogs.get(id, Integer.MIN_VALUE) != index) {
+                                // an order-only change must be saved too, otherwise the
+                                // new order lives in memory and the old one returns on restart
+                                changed = true;
+                            }
                             existingIds.remove(id);
                             if (!existingDialogsIds.remove(id)) {
                                 changed = true;

@@ -16395,12 +16395,16 @@ public class MessagesController extends BaseController implements NotificationCe
                             dialog.pinnedNum = (N - a) + maxPinnedNum;
 
                             pinnedDialogs.add(dialog.id);
+                            // always persist the new position: putDialogs(toCache, 1) below
+                            // skips rows that already exist, so a pinned dialog that is not
+                            // in memory yet would keep its old position in the database
+                            // and the old order would return on the next launch
+                            dids.add(dialog.id);
+                            pinned.add(dialog.pinnedNum);
                             TLRPC.Dialog d = dialogs_dict.get(dialog.id);
                             if (d != null) {
                                 d.pinned = true;
                                 d.pinnedNum = dialog.pinnedNum;
-                                dids.add(dialog.id);
-                                pinned.add(dialog.pinnedNum);
                             } else {
                                 added = true;
                                 dialogs_dict.put(dialog.id, dialog);
