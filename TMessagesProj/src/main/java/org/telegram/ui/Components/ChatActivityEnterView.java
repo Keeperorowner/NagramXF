@@ -14564,7 +14564,11 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 }
             } else {
                 if (scheduledButton != null && scheduledButton.getTag() != null) {
-                    layoutParams.rightMargin = dp(50);
+                    // the scheduled button stays in its slot left of the attach button
+                    // even when the attach button is gone (attach media menu while typing),
+                    // so the text must keep reserving the same space as with attach visible,
+                    // otherwise it runs underneath the scheduled icon
+                    layoutParams.rightMargin = dp(98);
                 } else {
                     layoutParams.rightMargin = dp(2);
                 }
@@ -14574,7 +14578,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             }
         } else {
             if (scheduledButton != null && scheduledButton.getTag() != null) {
-                layoutParams.rightMargin = dp(50);
+                layoutParams.rightMargin = dp(98);
             } else {
                 layoutParams.rightMargin = dp(2);
             }
