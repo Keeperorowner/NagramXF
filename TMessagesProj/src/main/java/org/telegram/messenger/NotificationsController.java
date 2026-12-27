@@ -96,7 +96,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Consumer;
@@ -359,40 +358,12 @@ public class NotificationsController extends BaseController implements Notificat
         }
     }
 
-    private static final LongSparseArray<String> sharedPrefCachedKeys = new LongSparseArray<>();
-
     public static String getSharedPrefKey(long dialog_id, long topicId) {
-        return getSharedPrefKey(dialog_id, topicId, false);
+        return topicId == 0 ? String.valueOf(dialog_id) : dialog_id + "_" + topicId;
     }
 
     public static String getSharedPrefKey(long dialog_id, long topicId, boolean backgroundThread) {
-        if (backgroundThread) {
-            String key;
-            if (topicId != 0) {
-                key = String.format(Locale.US, "%d_%d", dialog_id, topicId);
-            } else {
-                key = String.valueOf(dialog_id);
-            }
-            return key;
-        }
-//        if (BuildVars.DEBUG_PRIVATE_VERSION) {
-//            if (Thread.currentThread() != Looper.getMainLooper().getThread()) {
-//                throw new IllegalStateException("Not on main thread!");
-//            }
-//        }
-        long hash = dialog_id + ((long) topicId << 12);
-        int index = sharedPrefCachedKeys.indexOfKey(hash);
-        if (index >= 0) {
-            return sharedPrefCachedKeys.valueAt(index);
-        }
-        String key;
-        if (topicId != 0) {
-            key = String.format(Locale.US, "%d_%d", dialog_id, topicId);
-        } else {
-            key = String.valueOf(dialog_id);
-        }
-        sharedPrefCachedKeys.put(hash, key);
-        return key;
+        return getSharedPrefKey(dialog_id, topicId);
     }
 
     public void muteUntil(long did, long topicId, int selectedTimeInSeconds) {

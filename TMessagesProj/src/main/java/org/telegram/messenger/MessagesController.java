@@ -2181,7 +2181,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 dialogs_read_outbox_max.put(d.id, Math.max(value, d.read_outbox_max_id));
             }
 
-            if (pinnedRemoteDialogs != null && !pinnedRemoteDialogs.dialogs.isEmpty()) {
+            boolean hasRemoteDialogs = pinnedRemoteDialogs != null && !pinnedRemoteDialogs.dialogs.isEmpty();
+            boolean keepLocalPins = hasRemoteDialogs && NekoConfig.unlimitedPinnedDialogs.Bool();
+            if (hasRemoteDialogs) {
                 ImageLoader.saveMessagesThumbs(pinnedRemoteDialogs.messages);
                 for (int a = 0; a < pinnedRemoteDialogs.messages.size(); a++) {
                     TLRPC.Message message = pinnedRemoteDialogs.messages.get(a);
@@ -2206,10 +2208,10 @@ public class MessagesController extends BaseController implements NotificationCe
                         message.unread = value < message.id;
                     }
                 }
-                getMessagesStorage().putDialogs(pinnedRemoteDialogs, 0);
+                getMessagesStorage().putDialogs(pinnedRemoteDialogs, 0, keepLocalPins);
             }
 
-            AndroidUtilities.runOnUIThread(() -> {
+            postLoadedDialogs(keepLocalPins, () -> {
                 if (remote != 2) {
                     dialogFilters = filters;
                     dialogFiltersById.clear();
@@ -2236,7 +2238,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         loadRemoteFilters(false);
                     }
 
-                    if (pinnedRemoteDialogs != null && !pinnedRemoteDialogs.dialogs.isEmpty()) {
+                    if (hasRemoteDialogs) {
                         applyDialogsNotificationsSettings(pinnedRemoteDialogs.dialogs);
                     }
 
@@ -2255,13 +2257,16 @@ public class MessagesController extends BaseController implements NotificationCe
                         TLRPC.Dialog newDialog = new_dialogs_dict.valueAt(a);
                         TLRPC.Dialog currentDialog = dialogs_dict.get(key);
 
-                        if (pinnedRemoteDialogs != null && pinnedRemoteDialogs.dialogs.contains(newDialog)) {
+                        if (hasRemoteDialogs && pinnedRemoteDialogs.dialogs.contains(newDialog)) {
                             getMediaDataController().processServerAiChatStyle(newDialog.id, 0, newDialog.draft); // [AI-ALWAYS]
                             if (newDialog.draft instanceof TLRPC.TL_draftMessage) {
                                 getMediaDataController().saveDraft(newDialog.id, 0, newDialog.draft, null, false);
                             }
                             if (currentDialog != null) {
                                 currentDialog.notify_settings = newDialog.notify_settings;
+                                if (keepLocalPins) {
+                                    restoreLocalPin(newDialog, currentDialog.folder_id, currentDialog.pinnedNum);
+                                }
                             }
                         }
 
@@ -9755,7 +9760,12 @@ public class MessagesController extends BaseController implements NotificationCe
         return promoDialog != null && promoDialog.id == did && (!checkLeft || isLeftPromoChannel);
     }
 
-    private String getUserNameForTyping(TLRPC.User user) {
+    private String getPeerNameForTyping(long peerId) {
+        if (peerId < 0) {
+            TLRPC.Chat chat = getChat(-peerId);
+            return chat != null && !TextUtils.isEmpty(chat.title) ? AndroidUtilities.removeDiacritics(chat.title) : "";
+        }
+        TLRPC.User user = getUser(peerId);
         if (user == null) {
             return "";
         }
@@ -9775,6 +9785,10 @@ public class MessagesController extends BaseController implements NotificationCe
             Long key = dialogEntry.getKey();
             boolean isEncryptedChat = DialogObject.isEncryptedDialog(key);
             ConcurrentHashMap<Integer, ArrayList<PrintingUser>> threads = dialogEntry.getValue();
+            LongSparseArray<CharSequence> newPrintingStrings = new LongSparseArray<>();
+            LongSparseArray<Integer> newPrintingStringsTypes = new LongSparseArray<>();
+            newStrings.put(key, newPrintingStrings);
+            newTypes.put(key, newPrintingStringsTypes);
 
             for (HashMap.Entry<Integer, ArrayList<PrintingUser>> threadEntry : threads.entrySet()) {
                 Integer threadId = threadEntry.getKey();
@@ -9795,115 +9809,107 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 // ignoreBlocked end
 
-                LongSparseArray<CharSequence> newPrintingStrings = new LongSparseArray<>();
-                LongSparseArray<Integer> newPrintingStringsTypes = new LongSparseArray<>();
-                newStrings.put(key, newPrintingStrings);
-                newTypes.put(key, newPrintingStringsTypes);
-
                 int type = 0;
                 CharSequence text = null;
                 if (key > 0 || isEncryptedChat || arr.size() == 1) {
                     PrintingUser pu = arr.get(0);
-                    TLRPC.User user = getUser(pu.userId);
-                    if (user == null) {
-                        continue;
-                    }
-                    final boolean isGroup = key < 0 && !isEncryptedChat;
+                    final String peerName = getPeerNameForTyping(pu.userId);
+                    final boolean showName = key < 0 && !isEncryptedChat && !TextUtils.isEmpty(peerName);
                     if (pu.action instanceof TLRPC.TL_sendMessageRecordAudioAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsRecordingAudio", R.string.IsRecordingAudio, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsRecordingAudio", R.string.IsRecordingAudio, peerName);
                         } else {
                             text = LocaleController.getString(R.string.RecordingAudio);
                         }
                         type = 1;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageRecordRoundAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsRecordingRound", R.string.IsRecordingRound, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsRecordingRound", R.string.IsRecordingRound, peerName);
                         } else {
                             text = LocaleController.getString(R.string.RecordingRound);
                         }
                         type = 4;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageUploadRoundAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsSendingVideo", R.string.IsSendingVideo, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsSendingVideo", R.string.IsSendingVideo, peerName);
                         } else {
                             text = LocaleController.getString(R.string.SendingVideoStatus);
                         }
                         type = 4;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageUploadAudioAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsSendingAudio", R.string.IsSendingAudio, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsSendingAudio", R.string.IsSendingAudio, peerName);
                         } else {
                             text = LocaleController.getString(R.string.SendingAudio);
                         }
                         type = 2;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageUploadVideoAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsSendingVideo", R.string.IsSendingVideo, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsSendingVideo", R.string.IsSendingVideo, peerName);
                         } else {
                             text = LocaleController.getString(R.string.SendingVideoStatus);
                         }
                         type = 2;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageRecordVideoAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsRecordingVideo", R.string.IsRecordingVideo, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsRecordingVideo", R.string.IsRecordingVideo, peerName);
                         } else {
                             text = LocaleController.getString(R.string.RecordingVideoStatus);
                         }
                         type = 2;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageUploadDocumentAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsSendingFile", R.string.IsSendingFile, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsSendingFile", R.string.IsSendingFile, peerName);
                         } else {
                             text = LocaleController.getString(R.string.SendingFile);
                         }
                         type = 2;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageUploadPhotoAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsSendingPhoto", R.string.IsSendingPhoto, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsSendingPhoto", R.string.IsSendingPhoto, peerName);
                         } else {
                             text = LocaleController.getString(R.string.SendingPhoto);
                         }
                         type = 2;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageGamePlayAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsSendingGame", R.string.IsSendingGame, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsSendingGame", R.string.IsSendingGame, peerName);
                         } else {
                             text = LocaleController.getString(R.string.SendingGame);
                         }
                         type = 3;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageGeoLocationAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsSelectingLocation", R.string.IsSelectingLocation, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsSelectingLocation", R.string.IsSelectingLocation, peerName);
                         } else {
                             text = LocaleController.getString(R.string.SelectingLocation);
                         }
                         type = 0;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageChooseContactAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsSelectingContact", R.string.IsSelectingContact, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsSelectingContact", R.string.IsSelectingContact, peerName);
                         } else {
                             text = LocaleController.getString(R.string.SelectingContact);
                         }
                         type = 0;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageEmojiInteractionSeen) {
                         final String emoji = ((TLRPC.TL_sendMessageEmojiInteractionSeen) pu.action).emoticon;
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsEnjoyngAnimations", R.string.IsEnjoyngAnimations, getUserNameForTyping(user), emoji);
+                        if (showName) {
+                            text = LocaleController.formatString("IsEnjoyngAnimations", R.string.IsEnjoyngAnimations, peerName, emoji);
                         } else {
                             text = LocaleController.formatString("EnjoyngAnimations", R.string.EnjoyngAnimations, emoji);
                         }
                         type = 5;
                     } else if (pu.action instanceof TLRPC.TL_sendMessageChooseStickerAction) {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsChoosingSticker", R.string.IsChoosingSticker, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsChoosingSticker", R.string.IsChoosingSticker, peerName);
                         } else {
                             text = LocaleController.getString(R.string.ChoosingSticker);
                         }
                         type = 5;
                     } else {
-                        if (isGroup) {
-                            text = LocaleController.formatString("IsTypingGroup", R.string.IsTypingGroup, getUserNameForTyping(user));
+                        if (showName) {
+                            text = LocaleController.formatString("IsTypingGroup", R.string.IsTypingGroup, peerName);
                         } else {
                             text = LocaleController.getString(R.string.Typing);
                         }
@@ -9913,35 +9919,32 @@ public class MessagesController extends BaseController implements NotificationCe
                     int count = 0;
                     StringBuilder label = new StringBuilder();
                     for (PrintingUser pu : arr) {
-                        TLRPC.User user = getUser(pu.userId);
-                        if (user != null) {
+                        String peerName = getPeerNameForTyping(pu.userId);
+                        if (!TextUtils.isEmpty(peerName)) {
                             if (label.length() != 0) {
                                 label.append(", ");
                             }
-                            label.append(getUserNameForTyping(user));
+                            label.append(peerName);
                             count++;
                         }
                         if (count == 2) {
                             break;
                         }
                     }
-                    if (label.length() != 0) {
-                        if (count == 1) {
-                            text = LocaleController.formatString("IsTypingGroup", R.string.IsTypingGroup, label.toString());
-                        } else {
-                            if (arr.size() > 2) {
-                                String plural = LocaleController.getPluralString("AndMoreTypingGroup", arr.size() - 2);
-                                try {
-                                    text = String.format(plural, label.toString(), arr.size() - 2);
-                                } catch (Exception e) {
-                                    text = "LOC_ERR: AndMoreTypingGroup";
-                                }
-                            } else {
-                                text = LocaleController.formatString("AreTypingGroup", R.string.AreTypingGroup, label.toString());
-                            }
+                    if (count == 0) {
+                        text = LocaleController.getString(R.string.Typing);
+                    } else if (arr.size() > count) {
+                        int remainingCount = arr.size() - count;
+                        String plural = LocaleController.getPluralString("AndMoreTypingGroup", remainingCount);
+                        try {
+                            text = String.format(plural, label.toString(), remainingCount);
+                        } catch (Exception e) {
+                            text = "LOC_ERR: AndMoreTypingGroup";
                         }
-                        type = 0;
+                    } else {
+                        text = LocaleController.formatString("AreTypingGroup", R.string.AreTypingGroup, label.toString());
                     }
+                    type = 0;
                 }
                 if (text != null) {
                     Paint paint = Theme.dialogs_messageNamePaint;
@@ -10352,7 +10355,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                     dialogs.users = res.users;
                                     dialogs.dialogs = res.dialogs;
                                     dialogs.messages = res.messages;
-                                    getMessagesStorage().putDialogs(dialogs, 2);
+                                    getMessagesStorage().putDialogs(dialogs, 2, NekoConfig.unlimitedPinnedDialogs.Bool());
                                 }
 
                                 loadMessagesInternal(dialogId, mergeDialogId, loadInfo, count, max_id, offset_date, false, minDate, classGuid, load_type, dialog.top_message, 0, threadMessageId, loadIndex, first_unread, dialog.unread_count, last_date, queryFromServer, dialog.unread_mentions_count, false, processMessages, isTopic, null, 0L);
@@ -12035,6 +12038,22 @@ public class MessagesController extends BaseController implements NotificationCe
     private int DIALOGS_LOAD_TYPE_UNKNOWN = 3;
     public static final int DIALOGS_LOAD_TYPE_FILTER_CACHE = 4;
 
+    private void postLoadedDialogs(boolean keepLocalPins, Runnable apply) {
+        if (keepLocalPins) {
+            // Storage restores pin ranks on the incoming objects before the UI can publish them.
+            getMessagesStorage().getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(apply));
+        } else {
+            AndroidUtilities.runOnUIThread(apply);
+        }
+    }
+
+    static void restoreLocalPin(TLRPC.Dialog dialog, int folderId, int pinnedNum) {
+        if (dialog instanceof TLRPC.TL_dialog && dialog.folder_id == folderId && (DialogObject.isUserDialog(dialog.id) || DialogObject.isChatDialog(dialog.id))) {
+            dialog.pinned = pinnedNum != 0;
+            dialog.pinnedNum = pinnedNum;
+        }
+    }
+
     public void processLoadedDialogs(final TLRPC.messages_Dialogs dialogsRes, ArrayList<TLRPC.EncryptedChat> encChats, ArrayList<TLRPC.UserFull> fullUsers, int folderId, int offset, int count, int loadType, boolean resetEnd, boolean migrate, boolean fromCache) {
         Utilities.stageQueue.postRunnable(() -> {
             if (!firstGettingTask) {
@@ -12272,6 +12291,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 dialogs_read_outbox_max.put(d.id, Math.max(value, d.read_outbox_max_id));
             }
 
+            boolean keepLocalPins = !isCacheLoad && !fromCache && !dialogsRes.dialogs.isEmpty() && NekoConfig.unlimitedPinnedDialogs.Bool();
             if (!isCacheLoad) {
                 ImageLoader.saveMessagesThumbs(dialogsRes.messages);
 
@@ -12298,7 +12318,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         message.unread = value < message.id;
                     }
                 }
-                getMessagesStorage().putDialogs(dialogsRes, loadType == DIALOGS_LOAD_TYPE_UNKNOWN ? 3 : 0);
+                getMessagesStorage().putDialogs(dialogsRes, loadType == DIALOGS_LOAD_TYPE_UNKNOWN ? 3 : 0, keepLocalPins);
             }
             if (loadType == DIALOGS_LOAD_TYPE_CHANNEL) {
                 TLRPC.Chat chat = dialogsRes.chats.get(0);
@@ -12307,7 +12327,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
 
             TLRPC.Message lastMessageFinal = lastMessage;
-            AndroidUtilities.runOnUIThread(() -> {
+            postLoadedDialogs(keepLocalPins, () -> {
                 if (loadType == DIALOGS_LOAD_TYPE_FILTER_CACHE) {
                     filterCachePreloaded = true;
                 } else if (lastMessageFinal != null) {
@@ -12354,6 +12374,9 @@ public class MessagesController extends BaseController implements NotificationCe
                     long key = new_dialogs_dict.keyAt(a);
                     TLRPC.Dialog value = new_dialogs_dict.valueAt(a);
                     TLRPC.Dialog currentDialog = dialogs_dict.get(key);
+                    if (keepLocalPins && currentDialog != null) {
+                        restoreLocalPin(value, currentDialog.folder_id, currentDialog.pinnedNum);
+                    }
                     if (migrate && currentDialog != null) {
                         currentDialog.folder_id = value.folder_id;
                     }
@@ -12918,6 +12941,9 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     TLRPC.Dialog value = new_dialogs_dict.valueAt(a);
                     TLRPC.Dialog currentDialog = dialogs_dict.get(key);
+                    if (!fromCache && currentDialog != null && NekoConfig.unlimitedPinnedDialogs.Bool()) {
+                        restoreLocalPin(value, currentDialog.folder_id, currentDialog.pinnedNum);
+                    }
                     ArrayList<MessageObject> newMsgs = new_dialogMessage.get(value.id);
                     if (currentDialog == null) {
                         if (BuildVars.LOGS_ENABLED) {
@@ -16097,10 +16123,34 @@ public class MessagesController extends BaseController implements NotificationCe
         }));
     }
 
+    private boolean skipPinSync(int folderId) {
+        if (!NekoConfig.unlimitedPinnedDialogs.Bool()) {
+            return false;
+        }
+        UserConfig config = getUserConfig();
+        if (config.isPinnedDialogsLoaded(folderId)) {
+            // A subsequent successful load passes through the same queue before marking this folder loaded.
+            MessagesStorage storage = getMessagesStorage();
+            long session = storage.getStorageSession();
+            storage.getStorageQueue().postRunnable(() -> {
+                if (session == storage.getStorageSession() && config.isPinnedDialogsLoaded(folderId)) {
+                    config.setPinnedDialogsLoaded(folderId, false);
+                }
+            });
+        }
+        return true;
+    }
+
     public void reorderPinnedDialogs(int folderId, ArrayList<TLRPC.InputDialogPeer> order, long taskId) {
-        TLRPC.TL_messages_reorderPinnedDialogs req = new TLRPC.TL_messages_reorderPinnedDialogs();
-        req.folder_id = folderId;
-        req.force = true;
+        TLRPC.TL_messages_reorderPinnedDialogs req = null;
+        if (!skipPinSync(folderId)) {
+            req = new TLRPC.TL_messages_reorderPinnedDialogs();
+            req.folder_id = folderId;
+            req.force = true;
+        } else if (taskId != 0) {
+            getMessagesStorage().removePendingTask(taskId);
+            return;
+        }
 
         long newTaskId;
         if (taskId == 0) {
@@ -16125,7 +16175,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 dids.add(dialog.id);
                 pinned.add(dialog.pinnedNum);
-                if (!DialogObject.isEncryptedDialog(dialog.id)) {
+                if (req != null && !DialogObject.isEncryptedDialog(dialog.id)) {
                     TLRPC.InputPeer inputPeer = getInputPeer(dialog.id);
                     TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
                     if (ChatObject.isCommunity(chat)) {
@@ -16142,6 +16192,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
             getMessagesStorage().setDialogsPinned(dids, pinned);
+            if (req == null) {
+                return;
+            }
 
             NativeByteBuffer data = null;
             try {
@@ -16169,6 +16222,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean pinDialog(long dialogId, boolean pin, TLRPC.InputPeer peer, long taskId) {
+        boolean localOnly = NekoConfig.unlimitedPinnedDialogs.Bool();
+        if (localOnly && taskId > 0) {
+            getMessagesStorage().removePendingTask(taskId);
+            return false;
+        }
         TLRPC.Dialog dialog = dialogs_dict.get(dialogId);
         if (dialog == null || dialog.pinned == pin) {
             return dialog != null;
@@ -16201,7 +16259,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
         if (!DialogObject.isEncryptedDialog(dialogId)) {
-            if (taskId != -1) {
+            if (!localOnly && taskId != -1) {
                 TLRPC.TL_messages_toggleDialogPin req = new TLRPC.TL_messages_toggleDialogPin();
                 req.pinned = pin;
                 if (peer == null) {
@@ -16231,7 +16289,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     newTaskId = taskId;
                 }
 
-                if (!NekoConfig.unlimitedPinnedDialogs.Bool()) getConnectionsManager().sendRequest(req, (response, error) -> {
+                getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (newTaskId != 0) {
                         getMessagesStorage().removePendingTask(newTaskId);
                     }
@@ -16253,6 +16311,10 @@ public class MessagesController extends BaseController implements NotificationCe
         TLRPC.TL_messages_getPinnedDialogs req = new TLRPC.TL_messages_getPinnedDialogs();
         req.folder_id = folderId;
         getConnectionsManager().sendRequest(req, (response, error) -> {
+            if (NekoConfig.unlimitedPinnedDialogs.Bool()) {
+                AndroidUtilities.runOnUIThread(() -> loadingPinnedDialogs.delete(folderId));
+                return;
+            }
             if (response != null) {
                 TLRPC.TL_messages_peerDialogs res = (TLRPC.TL_messages_peerDialogs) response;
                 ArrayList<TLRPC.Dialog> newPinnedDialogs = new ArrayList<>(res.dialogs);
@@ -16349,6 +16411,9 @@ public class MessagesController extends BaseController implements NotificationCe
 
                 getMessagesStorage().getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
                     loadingPinnedDialogs.delete(folderId);
+                    if (NekoConfig.unlimitedPinnedDialogs.Bool()) {
+                        return;
+                    }
                     applyDialogsNotificationsSettings(newPinnedDialogs);
                     boolean changed = false;
                     boolean added = false;
@@ -17429,7 +17494,6 @@ public class MessagesController extends BaseController implements NotificationCe
         HashMap<MessagesStorage.TopicKey, Integer> topicsReadOutbox = null;
         HashMap<MessagesStorage.TopicKey, Integer> topicsReadInbox = null;
         HashMap<MessagesStorage.TopicKey, Integer> savedReadOutbox = null;
-        HashMap<MessagesStorage.TopicKey, Integer> savedReadInbox = null;
 
         ConcurrentHashMap<Long, TLRPC.User> usersDict;
         ConcurrentHashMap<Long, TLRPC.Chat> chatsDict;
@@ -17740,11 +17804,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 updatesOnMainThread.add(baseUpdate);
             } else if (baseUpdate instanceof TL_update.TL_updateReadMonoForumInbox) {
                 TL_update.TL_updateReadMonoForumInbox update = (TL_update.TL_updateReadMonoForumInbox) baseUpdate;
-                if (savedReadInbox == null) {
-                    savedReadInbox = new HashMap<>();
+                if (topicsReadInbox == null) {
+                    topicsReadInbox = new HashMap<>();
                 }
                 MessagesStorage.TopicKey topicKey = MessagesStorage.TopicKey.of(-update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id));
-                savedReadInbox.put(MessagesStorage.TopicKey.of(-update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id)), Math.max(Utilities.getOrDefault(savedReadInbox, topicKey, 0), update.read_max_id));
+                topicsReadInbox.put(topicKey, Math.max(Utilities.getOrDefault(topicsReadInbox, topicKey, 0), update.read_max_id));
                 if (updatesOnMainThread == null) {
                     updatesOnMainThread = new ArrayList<>();
                 }
@@ -17762,22 +17826,29 @@ public class MessagesController extends BaseController implements NotificationCe
                 updatesOnMainThread.add(baseUpdate);
             } else if (baseUpdate instanceof TL_update.TL_updateReadHistoryInbox) {
                 TL_update.TL_updateReadHistoryInbox update = (TL_update.TL_updateReadHistoryInbox) baseUpdate;
-                long dialogId;
-                if (markAsReadMessagesInbox == null) {
-                    markAsReadMessagesInbox = new LongSparseIntArray();
-                }
-                if (update.peer.chat_id != 0) {
-                    markAsReadMessagesInbox.put(-update.peer.chat_id, update.max_id);
-                    dialogId = -update.peer.chat_id;
+                final long dialogId = DialogObject.getPeerDialogId(update.peer);
+                if (BitwiseUtils.hasFlag(update.flags, TLObject.FLAG_1) && update.top_msg_id != 0) {
+                    // A topic read must not advance the dialog-wide cursor or clear sibling notifications.
+                    if (topicsReadInbox == null) {
+                        topicsReadInbox = new HashMap<>();
+                    }
+                    MessagesStorage.TopicKey topicKey = MessagesStorage.TopicKey.of(dialogId, update.top_msg_id);
+                    topicsReadInbox.put(topicKey, Math.max(Utilities.getOrDefault(topicsReadInbox, topicKey, 0), update.max_id));
+                    if (updatesOnMainThread == null) {
+                        updatesOnMainThread = new ArrayList<>();
+                    }
+                    updatesOnMainThread.add(baseUpdate);
                 } else {
-                    markAsReadMessagesInbox.put(update.peer.user_id, update.max_id);
-                    dialogId = update.peer.user_id;
+                    if (markAsReadMessagesInbox == null) {
+                        markAsReadMessagesInbox = new LongSparseIntArray();
+                    }
+                    markAsReadMessagesInbox.put(dialogId, update.max_id);
+                    Integer value = dialogs_read_inbox_max.get(dialogId);
+                    if (value == null) {
+                        value = getMessagesStorage().getDialogReadMax(false, dialogId);
+                    }
+                    dialogs_read_inbox_max.put(dialogId, Math.max(value, update.max_id));
                 }
-                Integer value = dialogs_read_inbox_max.get(dialogId);
-                if (value == null) {
-                    value = getMessagesStorage().getDialogReadMax(false, dialogId);
-                }
-                dialogs_read_inbox_max.put(dialogId, Math.max(value, update.max_id));
             } else if (baseUpdate instanceof TL_update.TL_updateReadHistoryOutbox) {
                 TL_update.TL_updateReadHistoryOutbox update = (TL_update.TL_updateReadHistoryOutbox) baseUpdate;
                 long dialogId;
@@ -18659,9 +18730,6 @@ public class MessagesController extends BaseController implements NotificationCe
                 getLocationController().setNewLocationEndWatchTime();
             } else if (baseUpdate instanceof TL_update.TL_updateReadChannelDiscussionInbox) {
                 TL_update.TL_updateReadChannelDiscussionInbox update = (TL_update.TL_updateReadChannelDiscussionInbox) baseUpdate;
-                if (updatesOnMainThread == null) {
-                    updatesOnMainThread = new ArrayList<>();
-                }
                 if (topicsReadInbox == null) {
                     topicsReadInbox = new HashMap<>();
                 }
@@ -19068,6 +19136,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         dbUsers.add(toDbUser);
                     } else if (baseUpdate instanceof TL_update.TL_updateDialogPinned) {
                         TL_update.TL_updateDialogPinned update = (TL_update.TL_updateDialogPinned) baseUpdate;
+                        if (skipPinSync(update.folder_id)) {
+                            continue;
+                        }
                         long did;
                         if (update.peer instanceof TLRPC.TL_dialogPeer) {
                             TLRPC.TL_dialogPeer dialogPeer = (TLRPC.TL_dialogPeer) update.peer;
@@ -19082,6 +19153,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     } else if (baseUpdate instanceof TL_update.TL_updatePinnedDialogs) {
                         TL_update.TL_updatePinnedDialogs update = (TL_update.TL_updatePinnedDialogs) baseUpdate;
+                        if (skipPinSync(update.folder_id)) {
+                            continue;
+                        }
                         getUserConfig().setPinnedDialogsLoaded(update.folder_id, false);
                         getUserConfig().saveConfig(false);
                         ArrayList<Long> order;
@@ -19727,11 +19801,12 @@ public class MessagesController extends BaseController implements NotificationCe
                     } else if (baseUpdate instanceof TL_update.TL_updateReadChannelDiscussionOutbox) {
                         TL_update.TL_updateReadChannelDiscussionOutbox update = (TL_update.TL_updateReadChannelDiscussionOutbox) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.threadMessagesRead, -update.channel_id, update.top_msg_id, 0, update.read_max_id);
-                    }  else if (baseUpdate instanceof TL_update.TL_updateReadMonoForumInbox) {
+                    } else if (baseUpdate instanceof TL_update.TL_updateReadHistoryInbox) {
+                        TL_update.TL_updateReadHistoryInbox update = (TL_update.TL_updateReadHistoryInbox) baseUpdate;
+                        getNotificationCenter().postNotificationName(NotificationCenter.threadMessagesRead, DialogObject.getPeerDialogId(update.peer), update.top_msg_id, update.max_id, 0);
+                    } else if (baseUpdate instanceof TL_update.TL_updateReadMonoForumInbox) {
                         TL_update.TL_updateReadMonoForumInbox update = (TL_update.TL_updateReadMonoForumInbox) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.monoForumMessagesRead, -update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id), update.read_max_id, 0);
-                        getMessagesStorage().updateRepliesMaxReadId(update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id), update.read_max_id, 0,true);
-                        // getNotificationCenter().postNotificationName(NotificationCenter.commentsRead, update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id), update.read_max_id);
                     } else if (baseUpdate instanceof TL_update.TL_updateReadMonoForumOutbox) {
                         TL_update.TL_updateReadMonoForumOutbox update = (TL_update.TL_updateReadMonoForumOutbox) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.monoForumMessagesRead, -update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id), 0, update.read_max_id);
@@ -20279,7 +20354,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         if (topicsReadInbox != null) {
             for (MessagesStorage.TopicKey topicKey : topicsReadInbox.keySet()) {
-                getMessagesStorage().updateRepliesMaxReadId(-topicKey.dialogId, (int) topicKey.topicId, topicsReadInbox.get(topicKey), -1, true);
+                getMessagesStorage().updateRepliesMaxReadId(-topicKey.dialogId, topicKey.topicId, topicsReadInbox.get(topicKey), -1, true);
             }
         }
         if (topicsReadOutbox != null) {
@@ -20287,11 +20362,6 @@ public class MessagesController extends BaseController implements NotificationCe
             getTopicsController().updateReadOutbox(topicsReadOutbox);
         }
 
-        if (savedReadInbox != null) {
-            for (MessagesStorage.TopicKey topicKey : savedReadInbox.keySet()) {
-                getMessagesStorage().updateRepliesMaxReadId(-topicKey.dialogId, (int) topicKey.topicId, savedReadInbox.get(topicKey), -1, true);
-            }
-        }
         if (savedReadOutbox != null) {
             getMessagesStorage().updateTopicsWithReadMessages(savedReadOutbox);
             getTopicsController().updateReadOutbox(savedReadOutbox);

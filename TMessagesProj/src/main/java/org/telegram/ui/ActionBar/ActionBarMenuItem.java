@@ -3070,6 +3070,7 @@ public class ActionBarMenuItem extends FrameLayout {
     private static final class MenuGapView extends ActionBarPopupWindow.GapView implements Theme.Colorable {
         private final Theme.ResourcesProvider resourcesProvider;
         private boolean colorsApplied;
+        private boolean colorOverridden;
         private boolean lastOnGlass;
         private int lastColor, lastShadowColor;
 
@@ -3094,16 +3095,22 @@ public class ActionBarMenuItem extends FrameLayout {
         }
 
         @Override
+        public void setColor(int color) {
+            colorOverridden = true;
+            super.setColor(color);
+        }
+
+        @Override
         public void updateColors() {
             final boolean onGlass = isOnGlass();
             final int color = onGlass
                     ? Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider), 0.06f)
                     : Theme.getColor(Theme.key_actionBarDefaultSubmenuSeparator, resourcesProvider);
             final int shadowColor = Theme.getColor(Theme.key_windowBackgroundGrayShadow, resourcesProvider);
-            if (!colorsApplied || lastOnGlass != onGlass || lastColor != color) {
+            if (!colorOverridden && (!colorsApplied || lastOnGlass != onGlass || lastColor != color)) {
                 lastOnGlass = onGlass;
                 lastColor = color;
-                setColor(color);
+                super.setColor(color);
             }
             if (!colorsApplied || lastShadowColor != shadowColor) {
                 lastShadowColor = shadowColor;

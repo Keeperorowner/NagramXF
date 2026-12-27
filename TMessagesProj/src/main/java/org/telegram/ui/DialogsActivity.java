@@ -292,6 +292,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 import me.vkryl.android.animator.BoolAnimator;
@@ -534,6 +535,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private float contactsAlpha = 1f;
     private ValueAnimator contactsAlphaAnimator;
     private ViewPage[] viewPages;
+    private final FolderPositions folderPositions = new FolderPositions();
     private ActionBarMenuItem passcodeItem;
     private ActionBarMenuItem downloadsItem;
     private DownloadProgressIcon downloadProgressIcon;
@@ -7043,6 +7045,51 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return filterTabsView != null ? filterTabsView.getCurrentTabId() : -1;
     }
 
+    /** Pages are recycled between folders. Remember a visible dialog, not a page or tab index. */
+    static final class FolderPositions {
+        private record Anchor(long dialogId, int offset, boolean unreadOnly) {}
+
+        private final WeakHashMap<MessagesController.DialogFilter, Anchor> anchors = new WeakHashMap<>();
+
+        void save(MessagesController.DialogFilter filter, boolean unreadOnly, RecyclerView list, int firstRow, int headerOffset) {
+            if (filter == null || !(list.getAdapter() instanceof DialogsAdapter adapter) || list.getChildCount() == 0) {
+                return;
+            }
+            int top = list.getPaddingTop() + headerOffset;
+            for (int i = 0; i < list.getChildCount(); i++) {
+                View child = list.getChildAt(i);
+                int position = list.getChildAdapterPosition(child);
+                if (position < firstRow || child.getBottom() <= top) continue;
+                if (position == firstRow && child.getTop() >= top) {
+                    // At the top, new messages should still appear above the old first dialog.
+                    anchors.remove(filter);
+                    return;
+                }
+                if (adapter.getItem(position) instanceof TLRPC.Dialog dialog && dialog.id != 0 && !(dialog instanceof TLRPC.TL_dialogFolder)) {
+                    anchors.put(filter, new Anchor(dialog.id, child.getTop() - top, unreadOnly));
+                    return;
+                }
+            }
+        }
+
+        boolean restore(MessagesController.DialogFilter filter, boolean unreadOnly, DialogsAdapter adapter,
+                        LinearLayoutManager layout, int firstRow, int headerOffset) {
+            Anchor anchor = anchors.get(filter);
+            if (anchor != null && anchor.unreadOnly == unreadOnly && !filter.locked) {
+                int position = adapter.findDialogPosition(anchor.dialogId);
+                if (position >= firstRow) {
+                    layout.scrollToPositionWithOffset(position, headerOffset + anchor.offset);
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private int firstFolderRow(ViewPage page) {
+        return page.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && page.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0;
+    }
+
     public void switchToCurrentSelectedMode(boolean animated) {
         for (int a = 0; a < viewPages.length; a++) {
             viewPages[a].listView.stopScroll();
@@ -7052,6 +7099,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         MessagesController.DialogFilter filter = getMessagesController().getDialogFilters().get(viewPages[a].selectedType);
+        final boolean switchingFolders = a == 1 && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect;
+        if (switchingFolders) {
+            ViewPage current = viewPages[0];
+            MessagesController.DialogFilter from = current.dialogsType == DIALOGS_TYPE_DEFAULT ? findDefaultDialogFilter() : getPageFilter(current);
+            folderPositions.save(from, isPageUnreadOnly(current), current.listView, firstFolderRow(current), (int) scrollYOffset);
+        }
         if (filter.isDefault()) {
             viewPages[a].dialogsType = initialDialogsType;
             viewPages[a].listView.updatePullState();
@@ -7069,9 +7122,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             viewPages[1].isLocked = filter.locked;
         }
 
-        viewPages[a].dialogsAdapter.setDialogsType(viewPages[a].dialogsType);
-        viewPages[a].layoutManager.scrollToPositionWithOffset(viewPages[a].dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && viewPages[a].archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0, (int) scrollYOffset);
-        checkListLoad(viewPages[a]);
+        ViewPage page = viewPages[a];
+        page.dialogsAdapter.setDialogsType(page.dialogsType);
+        int firstRow = firstFolderRow(page);
+        if (switchingFolders && folderPositions.restore(filter, isPageUnreadOnly(page), page.dialogsAdapter, page.layoutManager, firstRow, (int) scrollYOffset)) {
+            // The initial hidden-archive adjustment must not replace an explicit position.
+            page.listView.firstLayout = false;
+        } else {
+            page.layoutManager.scrollToPositionWithOffset(firstRow, (int) scrollYOffset);
+        }
+        checkListLoad(page);
     }
 
     private boolean scrollBarVisible = true;
@@ -9005,66 +9065,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             previewMenu[0].addView(markAsUnreadItem);
         }
 
-        final boolean[] hasPinAction = new boolean[1];
-        hasPinAction[0] = true;
         TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(dialogId);
-        boolean containsFilter;
-        final MessagesController.DialogFilter filter = (
-                (containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null))) ?
-                        getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0] : null
-        );
-        if (!isDialogPinned(dialog)) {
-            int pinnedCount = 0;
-            int pinnedSecretCount = 0;
-            int newPinnedCount = 0;
-            int newPinnedSecretCount = 0;
-            ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getDialogs(folderId);
-            for (int a = 0, N = dialogs.size(); a < N; a++) {
-                TLRPC.Dialog dialog1 = dialogs.get(a);
-                if (dialog1 instanceof TLRPC.TL_dialogFolder) {
-                    continue;
-                }
-                if (isDialogPinned(dialog1)) {
-                    if (DialogObject.isEncryptedDialog(dialog1.id)) {
-                        pinnedSecretCount++;
-                    } else {
-                        pinnedCount++;
-                    }
-                } else if (!getMessagesController().isPromoDialog(dialog1.id, false)) {
-                    break;
-                }
-            }
-            int alreadyAdded = 0;
-            if (dialog != null && !isDialogPinned(dialog)) {
-                if (DialogObject.isEncryptedDialog(dialogId)) {
-                    newPinnedSecretCount++;
-                } else {
-                    newPinnedCount++;
-                }
-                if (filter != null && filter.alwaysShow.contains(dialogId)) {
-                    alreadyAdded++;
-                }
-            }
-            int maxPinnedCount;
-            if (containsFilter && filter != null) {
-                maxPinnedCount = 100 - filter.alwaysShow.size();
-            } else if (folderId != 0 || filter != null) {
-                if (getUserConfig().isPremium()) {
-                    maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountPremium;
-                } else {
-                    maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountDefault;
-                }
-            } else {
-                if (getUserConfig().isPremium()) {
-                    maxPinnedCount = getMessagesController().config.maxPinnedDialogsCountPremium.get();
-                } else {
-                    maxPinnedCount = getMessagesController().config.maxPinnedDialogsCountDefault.get();
-                }
-            }
-            hasPinAction[0] = !(newPinnedSecretCount + pinnedSecretCount > maxPinnedCount || newPinnedCount + pinnedCount - alreadyAdded > maxPinnedCount);
-        }
-
-        if (hasPinAction[0]) {
+        final MessagesController.DialogFilter filter = getPinFilter();
+        if (dialog != null && (isDialogPinned(dialog) || exceededPinLimit(filter, Collections.singletonList(dialogId)) < 0)) {
             ActionBarMenuSubItem unpinItem = new ActionBarMenuSubItem(getParentActivity(), !hasFolders && isCommunityCell, false);
             if (isDialogPinned(dialog)) {
                 unpinItem.setTextAndIcon(LocaleController.getString(R.string.UnpinMessage), R.drawable.msg_unpin);
@@ -9076,11 +9079,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 finishPreviewFragment();
                 AndroidUtilities.runOnUIThread(() -> {
                     int minPinnedNum = Integer.MAX_VALUE;
-                    if (filter != null && isDialogPinned(dialog)) {
+                    if (filter != null && !isDialogPinned(dialog)) {
                         for (int c = 0, N = filter.pinnedDialogs.size(); c < N; c++) {
                             minPinnedNum = Math.min(minPinnedNum, filter.pinnedDialogs.valueAt(c));
                         }
-                        minPinnedNum -= canPinCount;
+                        minPinnedNum--;
                     }
                     TLRPC.EncryptedChat encryptedChat = null;
                     if (DialogObject.isEncryptedDialog(dialogId)) {
@@ -9110,8 +9113,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                     if (filter != null) {
                         FilterCreateActivity.saveFilterToServer(filter, filter.flags, filter.emoticon, filter.name, filter.entities, filter.title_noanimate, filter.color, filter.alwaysShow, filter.neverShow, filter.pinnedDialogs, false, false, true, true, false, DialogsActivity.this, null);
+                    } else {
+                        getMessagesController().reorderPinnedDialogs(folderId, null, 0);
                     }
-                    getMessagesController().reorderPinnedDialogs(folderId, null, 0);
                     updateCounters(true);
                     if (viewPages != null) {
                         for (int a = 0; a < viewPages.length; a++) {
@@ -9662,21 +9666,60 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return pinnedCount;
     }
 
+    private MessagesController.DialogFilter getPinFilter() {
+        return !actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null) ? getPageFilter(viewPages[0]) : null;
+    }
+
     private boolean isDialogPinned(TLRPC.Dialog dialog) {
-        if (dialog == null) {
-            return false;
+        if (dialog == null) return false;
+        MessagesController.DialogFilter filter = getPinFilter();
+        return filter != null ? filter.pinnedDialogs.indexOfKey(dialog.id) >= 0 : dialog.pinned;
+    }
+
+    static int pinCapacity(MessagesController.DialogFilter filter, boolean localPins, int dialogLimit) {
+        // Synced filters still store pins in their explicit inclusion list.
+        if (localPins && (filter == null || filter.local)) return Integer.MAX_VALUE;
+        return filter == null ? dialogLimit : Math.max(0, 100 - filter.alwaysShow.size());
+    }
+
+    /** Returns the exceeded limit, or -1 when the preview, swipe or selection can pin this batch. */
+    private int exceededPinLimit(MessagesController.DialogFilter filter, List<Long> selected) {
+        MessagesController controller = getMessagesController();
+        boolean premium = getUserConfig().isPremium();
+        int dialogLimit = folderId != 0
+                ? (premium ? controller.maxFolderPinnedDialogsCountPremium : controller.maxFolderPinnedDialogsCountDefault)
+                : (premium ? controller.config.dialogFiltersPinnedLimitPremium.get() : controller.config.dialogFiltersPinnedLimitDefault.get());
+        int limit = pinCapacity(filter, NekoConfig.unlimitedPinnedDialogs.Bool(), dialogLimit);
+        if (limit == Integer.MAX_VALUE) return -1;
+
+        int regular = 0, secret = 0;
+        if (filter == null) {
+            for (TLRPC.Dialog dialog : controller.getDialogs(folderId)) {
+                if (dialog instanceof TLRPC.TL_dialogFolder) continue;
+                if (!dialog.pinned) {
+                    if (controller.isPromoDialog(dialog.id, false)) continue;
+                    break;
+                }
+                if (DialogObject.isEncryptedDialog(dialog.id)) secret++;
+                else regular++;
+            }
         }
-        MessagesController.DialogFilter filter;
-        boolean containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null));
-        if (containsFilter) {
-            filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
-        } else {
-            filter = null;
+        for (long id : selected) {
+            TLRPC.Dialog dialog = controller.dialogs_dict.get(id);
+            if (dialog == null || isDialogPinned(dialog)) continue;
+            if (filter != null) {
+                if (DialogObject.isEncryptedDialog(id)) {
+                    TLRPC.EncryptedChat chat = controller.getEncryptedChat(DialogObject.getEncryptedChatId(id));
+                    if (chat != null) id = chat.user_id;
+                }
+                if (!filter.alwaysShow.contains(id)) regular++;
+            } else if (DialogObject.isEncryptedDialog(id)) {
+                secret++;
+            } else {
+                regular++;
+            }
         }
-        if (filter != null) {
-            return filter.pinnedDialogs.indexOfKey(dialog.id) >= 0;
-        }
-        return dialog.pinned;
+        return regular > limit || secret > limit ? limit : -1;
     }
 
     private void performSelectedDialogsAction(ArrayList<Long> selectedDialogs, int action, boolean alert, boolean longPress) {
@@ -9687,13 +9730,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (getParentActivity() == null) {
             return;
         }
-        MessagesController.DialogFilter filter;
-        boolean containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null));
-        if (containsFilter) {
-            filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
-        } else {
-            filter = null;
-        }
+        MessagesController.DialogFilter filter = getPinFilter();
         int count = selectedDialogs.size();
         int pinnedActionCount = 0;
         if (action == archive || action == archive2) {
@@ -9726,55 +9763,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             hideActionMode(false);
             return;
         } else if ((action == pin || action == pin2) && canPinCount != 0) {
-            int pinnedCount = 0;
-            int pinnedSecretCount = 0;
-            int newPinnedCount = 0;
-            int newPinnedSecretCount = 0;
-            ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getDialogs(folderId);
-            for (int a = 0, N = dialogs.size(); a < N; a++) {
-                TLRPC.Dialog dialog = dialogs.get(a);
-                if (dialog instanceof TLRPC.TL_dialogFolder) {
-                    continue;
-                }
-                if (isDialogPinned(dialog)) {
-                    if (DialogObject.isEncryptedDialog(dialog.id)) {
-                        pinnedSecretCount++;
-                    } else {
-                        pinnedCount++;
-                    }
-                } else if (!getMessagesController().isPromoDialog(dialog.id, false)) {
-                    break;
-                }
-            }
-            int alreadyAdded = 0;
-            for (int a = 0; a < count; a++) {
-                long selectedDialog = selectedDialogs.get(a);
-                TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(selectedDialog);
-                if (dialog == null || isDialogPinned(dialog)) {
-                    continue;
-                }
-                if (DialogObject.isEncryptedDialog(selectedDialog)) {
-                    newPinnedSecretCount++;
-                } else {
-                    newPinnedCount++;
-                }
-                if (filter != null && filter.alwaysShow.contains(selectedDialog)) {
-                    alreadyAdded++;
-                }
-            }
-            int maxPinnedCount;
-            if (containsFilter) {
-                maxPinnedCount = 100 - filter.alwaysShow.size();
-            } else if (NekoConfig.unlimitedPinnedDialogs.Bool() || folderId != 0 || filter != null) {
-                if (UserConfig.getInstance(currentAccount).isPremium()) {
-                    maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountPremium;
-                } else {
-                    maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountDefault;
-                }
-            } else {
-                maxPinnedCount = getUserConfig().isPremium() ? getMessagesController().config.dialogFiltersPinnedLimitPremium.get() : getMessagesController().config.dialogFiltersPinnedLimitDefault.get();
-            }
-            if (newPinnedSecretCount + pinnedSecretCount > maxPinnedCount || newPinnedCount + pinnedCount - alreadyAdded > maxPinnedCount) {
+            int maxPinnedCount = exceededPinLimit(filter, selectedDialogs);
+            if (maxPinnedCount >= 0) {
                 if (folderId != 0 || filter != null) {
                     AlertsCreator.showSimpleAlert(DialogsActivity.this, LocaleController.formatString("PinFolderLimitReached", R.string.PinFolderLimitReached, LocaleController.formatPluralString("Chats", maxPinnedCount)));
                 } else {
@@ -11025,7 +11015,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         int oldItemCount = viewPage.dialogsAdapter.getCurrentCount();
 
-        if (viewPage.dialogsType == 0 && hasHiddenArchive() && viewPage.listView.getChildCount() == 0 && viewPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN) {
+        if (viewPage.dialogsType == 0 && hasHiddenArchive() && viewPage.listView.getChildCount() == 0 && !viewPage.layoutManager.hasPendingScrollPosition() && viewPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN) {
             LinearLayoutManager layoutManager = (LinearLayoutManager) viewPage.listView.getLayoutManager();
             layoutManager.scrollToPositionWithOffset(1, (int) scrollYOffset);
         }

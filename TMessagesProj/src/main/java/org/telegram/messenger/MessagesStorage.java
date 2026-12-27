@@ -11020,6 +11020,10 @@ public class MessagesStorage extends BaseController {
                     if ((load_type == 4 || load_type == 3) && res.messages.size() == 1) {
                         res.messages.clear();
                     }
+                    // A discarded anchor window is a cache miss; count-only queries still need the raw row count.
+                    if (processMessages && load_type == LOAD_AROUND_MESSAGE && res.messages.isEmpty()) {
+                        messagesCount = 0;
+                    }
                 }
                 if (mentions_unread != 0) {
                     if (threadMessageId == 0) {
@@ -18896,7 +18900,32 @@ public class MessagesStorage extends BaseController {
         });
     }
 
+    public static void restoreLocalDialogPins(SQLiteDatabase db, List<TLRPC.Dialog> dialogs) throws SQLiteException {
+        HashMap<Long, TLRPC.Dialog> byId = new HashMap<>();
+        for (TLRPC.Dialog dialog : dialogs) {
+            if (dialog instanceof TLRPC.TL_dialog) {
+                DialogObject.initDialog(dialog);
+                byId.put(dialog.id, dialog);
+            }
+        }
+        if (byId.isEmpty()) {
+            return;
+        }
+        SQLiteCursor rows = db.queryFinalized("SELECT did, folder_id, pinned FROM dialogs WHERE did IN (" + TextUtils.join(",", byId.keySet()) + ")");
+        try {
+            while (rows.next()) {
+                MessagesController.restoreLocalPin(byId.get(rows.longValue(0)), rows.intValue(1), rows.intValue(2));
+            }
+        } finally {
+            rows.dispose();
+        }
+    }
+
     private boolean putDialogsInternal(TLRPC.messages_Dialogs dialogs, int check) {
+        return putDialogsInternal(dialogs, check, false);
+    }
+
+    private boolean putDialogsInternal(TLRPC.messages_Dialogs dialogs, int check, boolean keepLocalPins) {
         SQLitePreparedStatement state_messages = null;
         SQLitePreparedStatement state_dialogs = null;
         SQLitePreparedStatement state_media = null;
@@ -18918,6 +18947,9 @@ public class MessagesStorage extends BaseController {
             }
 
             if (!dialogs.dialogs.isEmpty()) {
+                if (keepLocalPins && check == 0) {
+                    restoreLocalDialogPins(database, dialogs.dialogs);
+                }
                 state_messages = database.executeFast("REPLACE INTO messages_v2 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)");
                 state_dialogs = database.executeFast("REPLACE INTO dialogs VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 state_media = database.executeFast("REPLACE INTO media_v4 VALUES(?, ?, ?, ?, ?)");
@@ -18943,10 +18975,12 @@ public class MessagesStorage extends BaseController {
                             continue;
                         }
                     } else if (check == 2) {
-                        cursor = database.queryFinalized("SELECT pinned FROM dialogs WHERE did = " + dialog.id);
+                        cursor = database.queryFinalized("SELECT pinned, folder_id FROM dialogs WHERE did = " + dialog.id);
                         if (cursor.next()) {
                             exists = true;
-                            if (dialog.pinned) {
+                            if (keepLocalPins) {
+                                MessagesController.restoreLocalPin(dialog, cursor.intValue(1), cursor.intValue(0));
+                            } else if (dialog.pinned) {
                                 dialog.pinnedNum = cursor.intValue(0);
                             }
                         }
@@ -18954,9 +18988,12 @@ public class MessagesStorage extends BaseController {
                         cursor = null;
                     } else if (check == 3) {
                         int mid = 0;
-                        cursor = database.queryFinalized("SELECT last_mid FROM dialogs WHERE did = " + dialog.id);
+                        cursor = database.queryFinalized("SELECT last_mid, folder_id, pinned FROM dialogs WHERE did = " + dialog.id);
                         if (cursor.next()) {
                             mid = cursor.intValue(0);
+                            if (keepLocalPins) {
+                                MessagesController.restoreLocalPin(dialog, cursor.intValue(1), cursor.intValue(2));
+                            }
                         }
                         cursor.dispose();
                         cursor = null;
@@ -19251,7 +19288,10 @@ public class MessagesStorage extends BaseController {
             SQLitePreparedStatement state = null;
             try {
                 database.beginTransaction();
-                state = database.executeFast("UPDATE dialogs SET folder_id = ?, pinned = ? WHERE did = ?");
+                boolean keepLocalPins = peers != null && NekoConfig.unlimitedPinnedDialogs.Bool();
+                state = database.executeFast(keepLocalPins
+                        ? "UPDATE dialogs SET folder_id = ?1, pinned = ?2 WHERE did = ?3 AND folder_id IS NOT ?1"
+                        : "UPDATE dialogs SET folder_id = ?, pinned = ? WHERE did = ?");
                 boolean hasFolderId1 = false;
                 if (peers != null) {
                     for (int a = 0, N = peers.size(); a < N; a++) {
@@ -19536,11 +19576,15 @@ public class MessagesStorage extends BaseController {
     }
 
     public void putDialogs(TLRPC.messages_Dialogs dialogs, int check) {
+        putDialogs(dialogs, check, false);
+    }
+
+    void putDialogs(TLRPC.messages_Dialogs dialogs, int check, boolean keepLocalPins) {
         if (dialogs.dialogs.isEmpty()) {
             return;
         }
         storageQueue.postRunnable(() -> {
-            putDialogsInternal(dialogs, check);
+            putDialogsInternal(dialogs, check, keepLocalPins);
             try {
                 loadUnreadMessages();
             } catch (Exception e) {

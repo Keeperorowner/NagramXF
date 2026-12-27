@@ -744,7 +744,8 @@ public class ContactsAdapter extends RecyclerListView.SectionsAdapter {
 
     @Override
     public void getPositionForScrollProgress(RecyclerListView listView, float progress, int[] position) {
-        position[0] = (int) (getItemCount() * progress);
+        int count = getItemCount();
+        position[0] = count == 0 ? 0 : Math.min((int) (count * progress), count - 1);
         position[1] = 0;
     }
 }

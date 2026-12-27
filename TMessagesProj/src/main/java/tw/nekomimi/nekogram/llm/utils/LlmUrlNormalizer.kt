@@ -23,18 +23,20 @@ object LlmUrlNormalizer {
             normalized = HTTPS_PREFIX + normalized
         }
 
-        while (normalized.endsWith("/")) {
-            normalized = normalized.dropLast(1)
-        }
+        // Only trim the path. Preserve the raw query and fragment in saved gateway URLs.
+        val start = normalized.indexOf('/', normalized.indexOf("://") + 3)
+        val end = normalized.indexOfAny(charArrayOf('?', '#')).takeIf { it >= 0 } ?: normalized.length
+        if (start !in 0 until end) return normalized
 
-        if (normalized.endsWith(COMPLETIONS_SUFFIX, ignoreCase = true)) {
-            normalized = normalized.dropLast(COMPLETIONS_SUFFIX.length)
-            while (normalized.endsWith("/")) {
-                normalized = normalized.dropLast(1)
+        var path = normalized.substring(start, end).trimEnd('/')
+        if (path.endsWith(COMPLETIONS_SUFFIX, ignoreCase = true)) {
+            val parent = path.dropLast(COMPLETIONS_SUFFIX.length).trimEnd('/')
+            // An explicit chat endpoint under an agent or responses prefix still uses chat JSON.
+            if (!parent.endsWith("/agent", ignoreCase = true) && !parent.endsWith("/responses", ignoreCase = true)) {
+                path = parent
             }
         }
-
-        return normalized
+        return normalized.replaceRange(start, end, path)
     }
 
     @JvmStatic

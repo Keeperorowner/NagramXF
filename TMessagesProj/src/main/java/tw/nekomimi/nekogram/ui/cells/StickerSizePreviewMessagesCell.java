@@ -5,7 +5,10 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.PorterDuff;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
@@ -138,8 +141,21 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
         messageObjects[1].skipAyuFiltering = true;
         messageObjects[1].replyMessageObject = messageObjects[0];
 
+        // Give the sample opaque corners so the same clipping as in chat is visible in the preview.
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inScaled = false;
+        options.inMutable = true;
+        Bitmap sample = BitmapFactory.decodeResource(getResources(), R.drawable.sticker, options);
+        if (sample != null) {
+            new Canvas(sample).drawColor(Theme.getColor(Theme.key_chat_outBubble, resourcesProvider) | 0xff000000, PorterDuff.Mode.DST_OVER);
+        }
+        BitmapDrawable sticker = sample == null ? null : new BitmapDrawable(getResources(), sample);
         for (int a = 0; a < cells.length; a++) {
-            cells[a] = new ChatMessageCell(context, UserConfig.selectedAccount, false, null, resourcesProvider);
+            cells[a] = new ChatMessageCell(context, UserConfig.selectedAccount, false, null, resourcesProvider) {
+                @Override protected Drawable getStickerPreviewDrawable() {
+                    return sticker != null ? sticker : super.getStickerPreviewDrawable();
+                }
+            };
             cells[a].setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {
 
                 @Override

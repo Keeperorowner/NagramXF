@@ -2560,6 +2560,16 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
     @Override
     public boolean onFragmentCreate() {
+        // Text cells mutate their blocks in place. Keep unsaved changes out of the displayed message.
+        if (editingMessageObject != null && initialRichMessage != null) {
+            try {
+                initialRichMessage = TLObject.deepCopy(initialRichMessage,
+                        (stream, constructor, ignored) -> TL_iv.RichMessage.TLdeserialize(stream, constructor, true));
+            } catch (RuntimeException e) {
+                FileLog.e(e);
+                return false;
+            }
+        }
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         return super.onFragmentCreate();
     }

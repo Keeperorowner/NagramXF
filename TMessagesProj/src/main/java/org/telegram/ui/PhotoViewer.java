@@ -95,6 +95,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.OrientationEventListener;
+import android.view.PixelCopy;
 import android.view.Surface;
 import android.view.SurfaceView;
 import android.view.TextureView;
@@ -343,6 +344,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
@@ -5930,18 +5936,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     if (videoPlayer == null || currentMessageObject == null) {
                         return;
                     }
-                    final long currentPosition = videoPlayer.getCurrentPosition();
+                    final VideoPlayer player = videoPlayer;
+                    final View source = usedSurfaceView ? videoSurfaceView : videoTextureView;
+                    final long currentPosition = player.getCurrentPosition();
                     final MessageObject messageObject = currentMessageObject;
-                    final String videoPath = messageObject != null ? MessageHelper.getPathToMessage(messageObject) : null;
+                    final String videoPath = MessageHelper.getPathToMessage(messageObject);
                     final File videoFile = !TextUtils.isEmpty(videoPath) ? new File(videoPath) : null;
-                    MessageHelper.copyVideoFrameToClipboard(videoFile, currentPosition, containerView, resourcesProvider, () -> {
-                        if (captureCurrentVideoFrameToClipboard()) {
-                            return;
-                        }
-                        if (messageObject != null && currentMessageObject == messageObject) {
-                            showDownloadAlert();
-                        }
-                    });
+                    MessageHelper.copyVideoFrameToClipboard(videoFile, currentPosition, containerView, resourcesProvider,
+                            () -> captureCurrentVideoFrameToClipboard(messageObject, player, source));
                 } else if (id == gallery_menu_set_photo) {
                     File f = null;
                     if (currentMessageObject != null) {
@@ -19542,7 +19544,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private int getVideoFitHeight() {
-        int height = getContainerViewHeight();
+        return limitToMeasuredHeight(getContainerViewHeight());
+    }
+
+    private int limitToMeasuredHeight(int height) {
         if (containerView != null) {
             int measured = containerView.getMeasuredHeight();
             if (measured > 0) {
@@ -19619,7 +19624,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private int getContainerViewHeight() {
-        return getContainerViewHeight(currentEditMode);
+        int height = getContainerViewHeight(currentEditMode);
+        // During rotation the display metrics can still include bars outside the photo's actual frame.
+        if (currentEditMode == EDIT_MODE_NONE && !isCurrentVideo && (currentMessageObject != null || sendPhotoType == SELECT_TYPE_NO_SELECT)) {
+            return limitToMeasuredHeight(height);
+        }
+        return height;
     }
 
     private int getContainerViewHeight(int mode) {
@@ -24703,19 +24713,75 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         compressPhotoHint.show();
     }
 
-    private boolean captureCurrentVideoFrameToClipboard() {
-        if (usedSurfaceView && videoSurfaceView != null && videoSurfaceView.getWidth() > 0 && videoSurfaceView.getHeight() > 0) {
-            Bitmap bitmap = Bitmaps.createBitmap(videoSurfaceView.getWidth(), videoSurfaceView.getHeight(), Bitmap.Config.ARGB_8888);
-            AndroidUtilities.getBitmapFromSurface(videoSurfaceView, bitmap, () -> MessageHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider));
-            return true;
-        } else if (videoTextureView != null && videoTextureView.getWidth() > 0 && videoTextureView.getHeight() > 0) {
-            Bitmap bitmap = videoTextureView.getBitmap();
-            if (bitmap != null) {
-                MessageHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider);
-                return true;
-            }
+    private void captureCurrentVideoFrameToClipboard(MessageObject message, VideoPlayer player, View source) {
+        FrameCopy copy = new FrameCopy(
+                () -> isVisible() && animationInProgress == 0 && parentActivity != null && !parentActivity.isFinishing() && !parentActivity.isDestroyed()
+                        && currentMessageObject == message && videoPlayer == player && source == (usedSurfaceView ? videoSurfaceView : videoTextureView),
+                bitmap -> MessageHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider),
+                error -> {
+                    if (error != null) FileLog.e(error);
+                    showDownloadAlert();
+                });
+        if (source instanceof SurfaceView surface && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            copy.capture(() -> {
+                if (!textureUploaded || surface.getWidth() <= 0 || surface.getHeight() <= 0
+                        || ApplicationLoader.applicationHandler == null || !surface.getHolder().getSurface().isValid()) {
+                    return null;
+                }
+                return Bitmaps.createBitmap(surface.getWidth(), surface.getHeight(), Bitmap.Config.ARGB_8888);
+            }, (bitmap, done) -> PixelCopy.request(surface, bitmap, done::accept, ApplicationLoader.applicationHandler));
+        } else {
+            copy.capture(() -> source instanceof TextureView texture && textureUploaded && texture.isAvailable()
+                    && texture.getWidth() > 0 && texture.getHeight() > 0 ? texture.getBitmap() : null, null);
         }
-        return false;
+    }
+
+    // A single UI-thread fallback owns its bitmap until a successful handoff to the encoder.
+    static final class FrameCopy {
+        private final BooleanSupplier current;
+        private final Consumer<Bitmap> save;
+        private final Consumer<Throwable> failure;
+        private Bitmap pending;
+        private boolean finished;
+
+        FrameCopy(BooleanSupplier current, Consumer<Bitmap> save, Consumer<Throwable> failure) {
+            this.current = current;
+            this.save = save;
+            this.failure = failure;
+        }
+
+        void capture(Supplier<Bitmap> acquire, @Nullable BiConsumer<Bitmap, IntConsumer> request) {
+            if (finished || pending != null || !current.getAsBoolean()) return;
+            try {
+                pending = acquire.get();
+                if (pending != null && request != null) {
+                    request.accept(pending, result -> finish(result == PixelCopy.SUCCESS, null));
+                    return;
+                }
+            } catch (RuntimeException | OutOfMemoryError e) {
+                finish(false, e);
+                return;
+            }
+            finish(pending != null, null);
+        }
+
+        private void finish(boolean success, @Nullable Throwable error) {
+            if (finished) return;
+            finished = true;
+            final Bitmap bitmap = pending;
+            pending = null;
+            final boolean active = current.getAsBoolean();
+            if (active && success) {
+                try {
+                    save.accept(bitmap);
+                    return;
+                } catch (RuntimeException | OutOfMemoryError e) {
+                    error = e;
+                }
+            }
+            if (bitmap != null) bitmap.recycle();
+            if (active) failure.accept(error);
+        }
     }
 
     private void setWindowHdrColorMode(boolean enabled) {

@@ -5,21 +5,22 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.text.TextUtils;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import okhttp3.Call;
 import okhttp3.Callback;
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
@@ -31,6 +32,7 @@ import tw.nekomimi.nekogram.utils.HttpClient;
 
 public final class OpenAICompatClient {
 
+    private static final String CHAT_PATH = "/chat/completions";
     private static final OkHttpClient httpClient = HttpClient.INSTANCE.getLlmInstance();
     private static final OkHttpClient testHttpClient = httpClient.newBuilder()
             .readTimeout(15, TimeUnit.SECONDS)
@@ -39,6 +41,40 @@ public final class OpenAICompatClient {
             .build();
 
     private OpenAICompatClient() {
+    }
+
+    public static boolean usesResponsesEndpoint(String baseUrl) {
+        HttpUrl url = baseUrl == null ? null : HttpUrl.parse(baseUrl.trim());
+        return url != null && isResponsesPath(endpointPath(url));
+    }
+
+    private static String endpointPath(HttpUrl url) {
+        String path = url.encodedPath();
+        int end = path.length();
+        while (end > 0 && path.charAt(end - 1) == '/') end--;
+        return path.substring(0, end);
+    }
+
+    private static boolean isResponsesPath(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        return lower.endsWith("/responses") || lower.endsWith("/agent");
+    }
+
+    // Change only the path: a gateway's authority, prefix and query belong to the configured service.
+    private static HttpUrl endpointUrl(String baseUrl, boolean models) {
+        HttpUrl url = HttpUrl.parse(baseUrl.trim());
+        if (url == null) throw new IllegalArgumentException("Invalid base URL");
+        String path = endpointPath(url);
+        boolean responses = isResponsesPath(path);
+        boolean chat = path.toLowerCase(Locale.ROOT).endsWith(CHAT_PATH);
+        if (models) {
+            if (responses) path = path.substring(0, path.lastIndexOf('/'));
+            if (chat) path = path.substring(0, path.length() - CHAT_PATH.length());
+            path += "/models";
+        } else if (!responses && !chat) {
+            path += CHAT_PATH;
+        }
+        return url.newBuilder().encodedPath(path).build();
     }
 
     public record LlmResponse<T>(T data, String error, long durationMs, int httpCode) {
@@ -84,7 +120,7 @@ public final class OpenAICompatClient {
         long start = System.currentTimeMillis();
 
         try (Response response = httpClient.newCall(new Request.Builder()
-                .url(requestBaseUrl + "/models")
+                .url(endpointUrl(requestBaseUrl, true))
                 .header("Authorization", "Bearer " + key)
                 .get()
                 .build()).execute()) {
@@ -100,7 +136,7 @@ public final class OpenAICompatClient {
             } catch (Exception e) {
                 return new LlmResponse<>(null, "Parse error: " + e + " ; raw=" + truncate(body), duration, code);
             }
-            if (isGeminiModelsEndpoint(requestBaseUrl)) {
+            if ("generativelanguage.googleapis.com".equals(response.request().url().host())) {
                 models = LlmModelUtil.stripModelsPrefix(models);
             }
             if (models.isEmpty()) {
@@ -154,20 +190,32 @@ public final class OpenAICompatClient {
         if (validationError != null) {
             return new LlmResponse<>(null, validationError, 0, 0);
         }
-        return executeChatCompletions(newChatCompletionsCall(client, baseUrl, apiKey, requestJson));
+        Call call = newChatCompletionsCall(client, baseUrl, apiKey, requestJson);
+        return call == null ? new LlmResponse<>(null, "Invalid request", 0, 0) : executeChatCompletions(call);
     }
 
     public static Call newChatCompletionsCall(OkHttpClient client, String baseUrl, String apiKey, String requestJson) {
         if (validateRequest(baseUrl, apiKey) != null) {
             return null;
         }
-        RequestBody requestBody = RequestBody.create(requestJson, HttpClient.MEDIA_TYPE_JSON);
-        Request request = new Request.Builder()
-                .url(baseUrl.trim() + "/chat/completions")
-                .header("Authorization", "Bearer " + apiKey.trim())
-                .post(requestBody)
-                .build();
-        return client.newCall(request);
+        try {
+            HttpUrl url = endpointUrl(baseUrl, false);
+            RequestBody requestBody = RequestBody.create(requestPayload(url, requestJson), HttpClient.MEDIA_TYPE_JSON);
+            Request request = new Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer " + apiKey.trim())
+                    .post(requestBody)
+                    .build();
+            return client.newCall(request);
+        } catch (IllegalArgumentException | JSONException e) {
+            return null;
+        }
+    }
+
+    private static String requestPayload(HttpUrl url, String requestJson) throws JSONException {
+        String path = endpointPath(url);
+        if (!isResponsesPath(path)) return requestJson;
+        return ResponsesApi.request(requestJson, path.toLowerCase(Locale.ROOT).endsWith("/agent"));
     }
 
     public static LlmResponse<String> executeChatCompletions(Call call) {
@@ -180,11 +228,12 @@ public final class OpenAICompatClient {
             if (!response.isSuccessful()) {
                 return new LlmResponse<>(null, formatHttpError(code, body), duration, code);
             }
-            String content = parseFirstMessageContent(body);
-            if (content == null || content.trim().isEmpty()) {
-                return new LlmResponse<>(null, "Empty content: " + truncate(body), duration, code);
+            try {
+                String content = parseResponse(body, isResponsesPath(endpointPath(call.request().url())));
+                return new LlmResponse<>(content, null, duration, code);
+            } catch (JSONException | IOException e) {
+                return new LlmResponse<>(null, responseError(e), duration, code);
             }
-            return new LlmResponse<>(content.trim(), null, duration, code);
         } catch (Exception e) {
             long duration = System.currentTimeMillis() - start;
             return new LlmResponse<>(null, e.toString(), duration, 0);
@@ -203,107 +252,133 @@ public final class OpenAICompatClient {
 
             @Override
             public void onResponse(Call call, Response response) {
-                try (Response ignored = response) {
-                    if (!response.isSuccessful()) {
-                        ResponseBody errorBody = response.body();
-                        callback.onError(response.code(), formatHttpError(response.code(), errorBody != null ? errorBody.string() : ""));
-                        return;
-                    }
+                try (response) {
+                    if (call.isCanceled()) return;
                     ResponseBody body = response.body();
-                    if (body == null) {
-                        callback.onError(response.code(), "Empty response body");
+                    if (body != null && response.isSuccessful()) {
+                        readStream(new BufferedReader(body.charStream()), isResponsesPath(endpointPath(call.request().url())),
+                                call::isCanceled, chunkLimit, callback);
                         return;
                     }
-                    readStream(call, body, chunkLimit, callback);
-                } catch (Exception e) {
-                    if (!call.isCanceled()) {
-                        callback.onError(0, e.toString());
+                    String error;
+                    try {
+                        error = body == null ? "Empty response body" : formatHttpError(response.code(), body.string());
+                    } catch (IOException e) {
+                        error = responseError(e);
                     }
+                    if (!call.isCanceled()) callback.onError(response.code(), error);
                 }
             }
         });
     }
 
-    private static void readStream(Call call, ResponseBody body, int chunkLimit, StreamCallback callback) {
+    private static void readStream(BufferedReader reader, boolean responses, BooleanSupplier canceled,
+                                   int chunkLimit, StreamCallback callback) {
+        ResponsesApi events = responses ? new ResponsesApi() : null;
         StringBuilder fullResponse = new StringBuilder();
         ReasoningContentFilter reasoningFilter = new ReasoningContentFilter();
         boolean reasoningNotified = false;
-        Exception streamError = null;
-
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(body.byteStream()))) {
+        String finalResponse;
+        try (reader) {
             int chunkSize = 0;
+            String event = "";
             String line;
-            while ((line = reader.readLine()) != null) {
-                if (call.isCanceled()) return;
-                if (line.isEmpty() || !line.startsWith("data:")) continue;
-
-                String data = line.substring(5).trim();
-                if (data.equals("[DONE]")) {
-                    break;
+            while (!canceled.getAsBoolean() && (line = reader.readLine()) != null) {
+                if (canceled.getAsBoolean()) return;
+                if (line.isEmpty() || line.startsWith("event:")) {
+                    if (isFailure(event)) throw new IOException(event);
+                    event = line.isEmpty() ? "" : line.substring(6).trim();
+                    continue;
                 }
+                if (!line.startsWith("data:")) continue;
+                String data = line.substring(5).trim();
+                if (data.isEmpty()) continue;
+                if (data.equals("[DONE]")) break;
 
-                StreamResponsePart part = parseStreamResponsePart(data);
-                if (part.hasReasoning && !reasoningNotified) {
+                JSONObject json = new JSONObject(data);
+                JSONObject snapshot = json.optJSONObject("response");
+                if (snapshot != null) checkError(snapshot);
+                checkError(json);
+                if (isFailure(event)) throw new IOException(event);
+                StreamResponsePart part = events == null ? parseStreamResponsePart(json) : events.accept(json, event);
+                event = "";
+                if (events != null && events.completed) break;
+                String filtered = reasoningFilter.filter(part.content);
+                if (!reasoningNotified && (part.hasReasoning || reasoningFilter.consumeReasoningSignal())) {
                     reasoningNotified = true;
                     callback.onThinking();
+                    if (canceled.getAsBoolean()) return;
                 }
-
-                String content = part.content;
-                if (!TextUtils.isEmpty(content)) {
-                    String filtered = reasoningFilter.filter(content);
-                    if (reasoningFilter.consumeReasoningSignal() && !reasoningNotified) {
-                        reasoningNotified = true;
-                        callback.onThinking();
-                    }
-                    if (!TextUtils.isEmpty(filtered)) {
-                        fullResponse.append(filtered);
-                        chunkSize += filtered.length();
-                        if (chunkSize >= chunkLimit) {
-                            callback.onChunk(fullResponse.toString());
-                            chunkSize = 0;
-                        }
+                if (!TextUtils.isEmpty(filtered)) {
+                    fullResponse.append(filtered);
+                    chunkSize += filtered.length();
+                    if (chunkSize >= chunkLimit) {
+                        callback.onChunk(fullResponse.toString());
+                        chunkSize = 0;
                     }
                 }
             }
-            if (call.isCanceled()) return;
+            if (canceled.getAsBoolean()) return;
+            if (isFailure(event)) throw new IOException(event);
+            // A plain chat stream may end at EOF; Responses has an explicit request-level terminal event.
+            if (events != null && !events.completed) throw new IOException("Incomplete response stream");
             String remaining = reasoningFilter.flush();
-            if (!TextUtils.isEmpty(remaining)) {
-                fullResponse.append(remaining);
-                chunkSize += remaining.length();
-            }
-            if (chunkSize > 0) {
-                callback.onChunk(fullResponse.toString());
+            fullResponse.append(remaining);
+            String text = events != null && events.finalText != null
+                    ? ReasoningContentFilter.stripReasoningMarkup(events.finalText) : fullResponse.toString();
+            finalResponse = text.trim();
+            if (finalResponse.isEmpty()) throw new IOException("Empty content");
+            if (chunkSize > 0 || !remaining.isEmpty() || !text.contentEquals(fullResponse)) {
+                callback.onChunk(text);
             }
         } catch (Exception e) {
-            FileLog.e(e);
-            streamError = e;
+            if (!canceled.getAsBoolean()) callback.onError(0, responseError(e));
+            return;
         }
+        if (!canceled.getAsBoolean()) callback.onComplete(finalResponse);
+    }
 
-        if (call.isCanceled()) return;
-        String finalResponse = fullResponse.toString().trim();
-        if (!finalResponse.isEmpty()) {
-            callback.onComplete(finalResponse);
-        } else if (streamError != null) {
-            callback.onError(0, streamError.toString());
-        } else {
-            callback.onComplete("");
+    private static String responseError(Exception e) {
+        return e instanceof JSONException ? "Invalid response JSON" : truncate(e.toString());
+    }
+
+    private static boolean isFailure(String type) {
+        return switch (type) {
+            case "error", "failed", "incomplete", "cancelled", "canceled", "response.error", "response.failed",
+                    "response.incomplete", "response.cancelled", "response.canceled" -> true;
+            default -> false;
+        };
+    }
+
+    static void checkError(JSONObject json) throws IOException {
+        if (!json.isNull("error") || !json.isNull("incomplete_details")
+                || isFailure(json.optString("type")) || isFailure(json.optString("status"))) {
+            JSONObject error = json.optJSONObject("error");
+            String message = error == null ? json.optString("message", "") : error.optString("message", "");
+            if (json.opt("error") instanceof String detail) message = detail;
+            JSONObject incomplete = json.optJSONObject("incomplete_details");
+            if (incomplete != null) message = incomplete.optString("reason", message);
+            throw new IOException(message.isEmpty() ? "Failed or incomplete response" : truncate(message));
         }
     }
 
-    private static StreamResponsePart parseStreamResponsePart(String data) {
-        try {
-            JSONObject json = new JSONObject(data);
-            JSONArray choices = json.optJSONArray("choices");
-            if (choices != null && choices.length() > 0) {
-                JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
-                if (delta == null) return new StreamResponsePart("", false);
-                Object content = delta.opt("content");
-                String text = extractContentText(content);
-                return new StreamResponsePart(text != null ? text : "", hasReasoning(delta));
-            }
-        } catch (Exception ignored) {
+    private static JSONObject firstChoice(JSONObject json) throws IOException, JSONException {
+        JSONArray choices = json.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) return null;
+        JSONObject choice = choices.getJSONObject(0);
+        checkError(choice);
+        String finish = choice.optString("finish_reason");
+        if (isFailure(finish) || "length".equals(finish) || "content_filter".equals(finish) || "max_tokens".equals(finish)) {
+            throw new IOException("Incomplete response: " + finish);
         }
-        return new StreamResponsePart("", false);
+        return choice;
+    }
+
+    private static StreamResponsePart parseStreamResponsePart(JSONObject json) throws JSONException, IOException {
+        JSONObject first = firstChoice(json);
+        JSONObject delta = first == null ? null : first.optJSONObject("delta");
+        return delta == null ? new StreamResponsePart(null, false)
+                : new StreamResponsePart(extractContentText(delta.opt("content")), hasReasoning(delta));
     }
 
     private static boolean hasReasoning(JSONObject delta) {
@@ -318,14 +393,7 @@ public final class OpenAICompatClient {
         return val != null && val != JSONObject.NULL;
     }
 
-    private static class StreamResponsePart {
-        final String content;
-        final boolean hasReasoning;
-
-        StreamResponsePart(String content, boolean hasReasoning) {
-            this.content = content;
-            this.hasReasoning = hasReasoning;
-        }
+    record StreamResponsePart(String content, boolean hasReasoning) {
     }
 
     private static String formatHttpError(int code, String body) {
@@ -343,25 +411,23 @@ public final class OpenAICompatClient {
         return s.substring(0, limit) + "\n…(truncated)";
     }
 
-    private static String parseFirstMessageContent(String body) {
-        try {
-            JSONObject json = new JSONObject(body);
-            JSONArray choices = json.optJSONArray("choices");
-            if (choices == null || choices.length() == 0) {
-                return null;
-            }
-            JSONObject first = choices.getJSONObject(0);
-            JSONObject message = first.optJSONObject("message");
-            if (message == null) {
-                return null;
-            }
-            return extractContentText(message.opt("content"));
-        } catch (Exception ignore) {
-            return null;
+    private static String parseResponse(String body, boolean responses) throws IOException, JSONException {
+        JSONObject json = new JSONObject(body);
+        checkError(json);
+        String content;
+        if (responses) {
+            content = ResponsesApi.responseText(json);
+        } else {
+            JSONObject first = firstChoice(json);
+            JSONObject message = first == null ? null : first.optJSONObject("message");
+            content = message == null ? null : extractContentText(message.opt("content"));
         }
+        String visible = ReasoningContentFilter.stripReasoningMarkup(content);
+        if (visible == null || visible.trim().isEmpty()) throw new IOException("Empty content");
+        return visible.trim();
     }
 
-    private static String extractContentText(Object content) {
+    static String extractContentText(Object content) {
         if (content == null || content == JSONObject.NULL) {
             return null;
         }
@@ -373,8 +439,9 @@ public final class OpenAICompatClient {
             for (int i = 0; i < array.length(); i++) {
                 Object part = array.opt(i);
                 if (part instanceof JSONObject obj) {
-                    String text = obj.optString("text", null);
-                    if (text != null) {
+                    String type = obj.optString("type", "");
+                    if ((type.isEmpty() || type.equals("text") || type.equals("output_text"))
+                            && obj.opt("text") instanceof String text) {
                         sb.append(text);
                     }
                 } else if (part instanceof String s) {
@@ -383,7 +450,7 @@ public final class OpenAICompatClient {
             }
             return sb.toString();
         }
-        return content.toString();
+        return null;
     }
 
     private static List<String> parseModelIds(String body) throws Exception {
@@ -429,9 +496,5 @@ public final class OpenAICompatClient {
                 }
             }
         }
-    }
-
-    private static boolean isGeminiModelsEndpoint(String baseUrl) {
-        return baseUrl != null && baseUrl.toLowerCase(Locale.ROOT).contains("generativelanguage.googleapis.com");
     }
 }

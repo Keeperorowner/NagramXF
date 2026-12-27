@@ -117,6 +117,7 @@ import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ButtonBounce;
+import org.telegram.ui.Components.CheckBoxBase;
 import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.CommunityAvatarDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -311,6 +312,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     private int TAG;
 
     private URLSpan pressedLink;
+    private CheckBoxBase pinCheckBox;
     private SpoilerEffect spoilerPressed;
     private boolean textPressed;
     private boolean actionPressed;
@@ -656,6 +658,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
     public void setMessageObject(MessageObject messageObject, boolean force) {
         if (messageObject == null) return;
+        if (currentMessageObject != messageObject) {
+            setPinSelection(false, false);
+            cancelCheckLongPress();
+            pressedLink = null;
+        }
         if (currentMessageObject != messageObject && walletSlidingOffset != 0) setWalletSlidingOffset(0);
         // a recycled cell doesn't carry the previous message's loading border over to this one
         if (currentMessageObject != messageObject) loadingDrawable = null;
@@ -1248,6 +1255,20 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         invalidate();
     }
 
+    public void setPinSelection(boolean visible, boolean checked) {
+        if (visible != (pinCheckBox != null)) {
+            cancelCheckLongPress();
+            pressedLink = null;
+            pinCheckBox = visible ? new CheckBoxBase(this, 21, themeDelegate) : null;
+            previousWidth = 0;
+            requestLayout();
+            invalidate();
+        }
+        if (pinCheckBox != null) {
+            pinCheckBox.setChecked(checked, false);
+        }
+    }
+
     @Override
     protected boolean onLongPress() {
         if (delegate != null) {
@@ -1266,6 +1287,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        cancelCheckLongPress();
+        pressedLink = null;
         attachedToWindow = false;
         DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
         imageReceiver.onDetachedFromWindow();
@@ -1358,6 +1381,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         MessageObject messageObject = currentMessageObject;
+        // In selection mode the list owns the whole pin notice, including the sender link.
+        if (pinCheckBox != null) return false;
+        if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) pressedLink = null;
 
         float x = lastTouchX = event.getX() - sideMenuWidth / 2f;
         float y = lastTouchY = event.getY() + getPaddingTop();
@@ -1681,6 +1707,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                             if (link.length != 0) {
                                 if (event.getAction() == MotionEvent.ACTION_DOWN) {
                                     pressedLink = link[0];
+                                    if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage) {
+                                        startCheckLongPress();
+                                    }
                                     result = true;
                                 } else {
                                     if (link[0] == pressedLink) {
@@ -1868,7 +1897,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     }
 
     private void createLayout(CharSequence text, int width) {
-        int maxWidth = width - dp(30);
+        int maxWidth = width - dp(pinCheckBox == null ? 30 : 96);
         if (isSideMenued) {
             maxWidth -= dp(64);
         }
@@ -3144,6 +3173,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (pinCheckBox != null) {
+            int size = dp(21);
+            pinCheckBox.setBounds(sideMenuWidth + dp(8), (getHeight() + getPaddingTop() - size) / 2, size, size);
+            pinCheckBox.draw(canvas);
+        }
         canvas.save();
         canvas.translate(sideMenuWidth / 2f, getPaddingTop());
 
@@ -4396,6 +4430,10 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
+        if (pinCheckBox != null) {
+            info.setCheckable(true);
+            info.setChecked(pinCheckBox.isChecked());
+        }
         MessageObject messageObject = currentMessageObject;
         if (TextUtils.isEmpty(customText) && messageObject == null) {
             return;
@@ -4424,7 +4462,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
             info.setContentDescription(accessibilityText.toString());
         } else {
-            info.setText(accessibilityText);
+            info.setText(pinCheckBox == null ? accessibilityText : accessibilityText.toString());
         }
         info.setEnabled(true);
     }

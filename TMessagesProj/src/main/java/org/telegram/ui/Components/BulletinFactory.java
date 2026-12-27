@@ -45,6 +45,7 @@ import org.telegram.messenger.SavedMessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.support.SparseLongArray;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -1394,10 +1395,14 @@ public final class BulletinFactory {
     }
 
     public boolean showForwardedBulletinWithTag(long did, int messagesCount) {
+        return showForwardedBulletinWithTag(did, messagesCount, null);
+    }
+
+    public boolean showForwardedBulletinWithTag(long did, int messagesCount, SparseLongArray confirmedIds) {
         if (!UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || fragment == null) {
             return false;
         }
-        final Bulletin.LottieLayoutWithReactions layout = new Bulletin.LottieLayoutWithReactions(fragment, messagesCount);
+        final Bulletin.LottieLayoutWithReactions layout = new Bulletin.LottieLayoutWithReactions(fragment, messagesCount, confirmedIds);
         CharSequence text;
         if (did == UserConfig.getInstance(UserConfig.selectedAccount).clientUserId) {
             if (messagesCount <= 1) {

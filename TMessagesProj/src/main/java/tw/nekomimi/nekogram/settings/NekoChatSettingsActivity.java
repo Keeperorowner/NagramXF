@@ -314,13 +314,6 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
                 add(new ConfigCellTextCheckIcon(NaConfig.INSTANCE.getMediaViewerMenuItemSetProfilePhoto(), getString(R.string.SetProfilePhoto), R.drawable.msg_openprofile));
                 add(new ConfigCellTextCheckIcon(NaConfig.INSTANCE.getMediaViewerMenuItemScanQRCode(), getString(R.string.ScanQRCode), R.drawable.msg_qrcode));
             }}));
-    private final AbstractConfigCell actionBarButtonRow = cellGroup.appendCell(createConfigMenuCell("ActionBarButtons", R.string.ActionBarButtons, R.drawable.msg_media, new ArrayList<>() {{
-                add(new ConfigCellTextCheckIcon(NaConfig.INSTANCE.getActionBarButtonReply(), R.drawable.menu_reply));
-                add(new ConfigCellTextCheckIcon(NaConfig.INSTANCE.getActionBarButtonEdit(), R.drawable.msg_edit));
-                add(new ConfigCellTextCheckIcon(NaConfig.INSTANCE.getActionBarButtonSelectBetween(), R.drawable.ic_select_between));
-                add(new ConfigCellTextCheckIcon(NaConfig.INSTANCE.getActionBarButtonCopy(), R.drawable.msg_copy));
-                add(new ConfigCellTextCheckIcon(NaConfig.INSTANCE.getActionBarButtonForward(), R.drawable.msg_forward_noquote));
-            }}));
     private final AbstractConfigCell defaultDeleteMenuRow = cellGroup.appendCell(new ConfigCellTextCheckIcon(null, "DefaultDeleteMenu", null, R.drawable.msg_admins, false, () -> {
         if (getParentActivity() == null) return;
         showDialog(showConfigMenuAlert(getParentActivity(), NaConfig.INSTANCE.getDefaultDeleteMenu().getKey(), new ArrayList<>() {{
@@ -964,8 +957,10 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             titleRow.setOrientation(LinearLayout.HORIZONTAL);
             titleRow.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
 
+            // Match the other sliders' minimum label sizes without shrinking enlarged system text.
+            int labelUnit = getResources().getConfiguration().fontScale < 1f ? TypedValue.COMPLEX_UNIT_DIP : TypedValue.COMPLEX_UNIT_SP;
             TextView titleView = new TextView(context);
-            titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            titleView.setTextSize(labelUnit, 15);
             titleView.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
             titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
             titleView.setText(LocaleController.getString(R.string.StickerSize));
@@ -997,14 +992,14 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
 
             FrameLayout labelsRow = new FrameLayout(context);
             leftTextView = new TextView(context);
-            leftTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            leftTextView.setTextSize(labelUnit, 13);
             leftTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
             leftTextView.setGravity(Gravity.LEFT);
             leftTextView.setText(LocaleController.getString(R.string.StickerSizeLeft));
             labelsRow.addView(leftTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
 
             rightTextView = new TextView(context);
-            rightTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            rightTextView.setTextSize(labelUnit, 13);
             rightTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
             rightTextView.setGravity(Gravity.RIGHT);
             rightTextView.setText(LocaleController.getString(R.string.StickerSizeRight));

@@ -216,6 +216,7 @@ public class RichMessageLayout {
     private float density;
     private boolean translated;
     private String translatedLanguage;
+    private boolean manualTranslation;
 
     public boolean isRtl() { return richMessage != null && richMessage.rtl; }
     public boolean isOut() { return messageObject != null && messageObject.isOutOwner(); }
@@ -302,6 +303,7 @@ public class RichMessageLayout {
             Math.abs(density - AndroidUtilities.density) > 0.1f ||
             maxWidth != this.maxWidth ||
             translated != newTranslated ||
+            manualTranslation != RichMessageTransHelper.isManualTranslation(messageObject) ||
             !TextUtils.equals(translatedLanguage, newTranslatedLanguage)
         );
     }
@@ -405,6 +407,7 @@ public class RichMessageLayout {
         density = AndroidUtilities.density;
         translated = RichMessageTransHelper.isTranslated(messageObject);
         translatedLanguage = RichMessageTransHelper.getTranslatedLanguage(messageObject);
+        manualTranslation = RichMessageTransHelper.isManualTranslation(messageObject);
         textPaint.setTextSize(dp(SharedConfig.fontSize));
         numTextPaint.setTextSize(dp(SharedConfig.fontSize));
         isPart = false;
@@ -494,7 +497,7 @@ public class RichMessageLayout {
     }
 
     private <T extends RichBlock> T findPrevBlock(TL_iv.PageBlock pageBlock, Class<T> clazz) {
-        if (prev == null) return null;
+        if (prev == null || prev.manualTranslation != manualTranslation || !TextUtils.equals(prev.translatedLanguage, translatedLanguage)) return null;
         for (final RichBlock block : prev.blocks) {
             if (!clazz.isInstance(block)) continue;
             if (block instanceof RichPreformattedBlock) {
@@ -2111,6 +2114,9 @@ public class RichMessageLayout {
 
     /** Formats text the same way formatText(text, flags) does, recording the [start, end) range produced by every node. */
     public CharSequence formatTextRecording(TL_iv.RichText text, int flags, IdentityHashMap<TL_iv.RichText, int[]> recorder) {
+        if ((flags & TEXT_FLAG_BLOCKS) == TEXT_FLAG_BLOCK_CODE) {
+            return formatPreformatted(text, flags, recorder);
+        }
         final IdentityHashMap<TL_iv.RichText, int[]> prev = quoteRecorder;
         quoteRecorder = recorder;
         try {
@@ -2370,22 +2376,40 @@ public class RichMessageLayout {
         return sb.toString();
     }
     public static void getString(TL_iv.RichText text, StringBuilder out) {
+        getString(text, out, null, null);
+    }
+
+    // The code card and quote selection must use the same flattened text and node offsets.
+    private String formatPreformatted(TL_iv.RichText text, int flags, IdentityHashMap<TL_iv.RichText, int[]> recorder) {
+        final StringBuilder out = new StringBuilder();
+        final boolean translate = manualTranslation && (flags & TEXT_FLAG_NO_TRANSLATE) == 0;
+        getString(text, out, translate ? messageObject : null, recorder);
+        return out.toString();
+    }
+
+    private static void getString(TL_iv.RichText text, StringBuilder out, MessageObject translation, IdentityHashMap<TL_iv.RichText, int[]> recorder) {
+        if (text == null) return;
+        final int start = out.length();
+        if (translation != null && !RichMessageTransHelper.isPreformattedTextNode(text)) translation = null;
         if (text instanceof TL_iv.textPlain) {
-            out.append(((TL_iv.textPlain) text).text);
+            final String original = ((TL_iv.textPlain) text).text;
+            final String translated = translation == null ? null : RichMessageTransHelper.getPreformattedTranslation(translation, original);
+            out.append(translated != null ? translated : original);
         } else if (text instanceof TL_iv.textDiff) {
             final TL_iv.textDiff textDiff = (TL_iv.textDiff) text;
             if (!RichTextStyle.isEmpty(textDiff.text)) {
-                getString(textDiff.text, out);
+                getString(textDiff.text, out, translation, recorder);
             } else if (!RichTextStyle.isEmpty(textDiff.old_text)) {
-                getString(textDiff.old_text, out);
+                getString(textDiff.old_text, out, translation, recorder);
             }
         } else if (text instanceof TL_iv.textConcat) {
             for (int i = 0; i < text.texts.size(); ++i) {
-                getString(text.texts.get(i), out);
+                getString(text.texts.get(i), out, translation, recorder);
             }
         } else if (text.text != null) {
-            getString(text.text, out);
+            getString(text.text, out, translation, recorder);
         }
+        if (recorder != null) recorder.put(text, new int[] { start, out.length() });
     }
 
     public static class AnchorSpan extends CharacterStyle {
@@ -6067,14 +6091,15 @@ public class RichMessageLayout {
             this.viewportWidth = this.maxWidth;
             this.language = block.language;
 
-            plain = root.getString(block.text);
-            if (plain == null) plain = "";
+            final boolean translate = root.manualTranslation && RichMessageTransHelper.canTranslatePreformatted(block);
+            final int flags = TEXT_FLAG_BLOCK_CODE | (translate ? 0 : TEXT_FLAG_NO_TRANSLATE);
+            plain = root.formatPreformatted(block.text, flags, null);
             content = new SpannableString(plain);
             codeSizeDecrement = getCodeSizeDecrement(plain.length());
             if (content.length() > 0) {
                 content.setSpan(codeSpan(), 0, content.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                content.setSpan(new QuoteRootSpan(block.text, 0), 0, content.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                if (prevBlock != null) {
+                content.setSpan(new QuoteRootSpan(block.text, flags), 0, content.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if (prevBlock != null && !translate && TextUtils.equals(language, prevBlock.language)) {
                     final SpannableString oldContent = prevBlock.content;
                     final boolean prevIsLocked = oldContent instanceof CodeHighlighting.LockedWithFallbackSpannableString;
                     final boolean prevReady = !prevIsLocked || ((CodeHighlighting.LockedWithFallbackSpannableString) oldContent).ready;

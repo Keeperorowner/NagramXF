@@ -8521,6 +8521,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 return user != null ? org.telegram.messenger.ContactsController.formatName(user.first_name, user.last_name) : "";
             }
             if (position == galleryButton) return getString(R.string.ChatGallery);
+            if (position == cameraButton) return getString(R.string.VoipCamera);
             if (position == moneyButton) return getString(R.string.WalletAttachMoney);
             if (position == documentButton) return getString(R.string.ChatDocument);
             if (position == locationButton) return getString(R.string.ChatLocation);
@@ -8607,7 +8608,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         attachButton.setTag(1);
                         err = !checkPhotoAndCameraPermission(mContext);
                     } else if (position == cameraButton) {
-                        attachButton.setTextAndIcon(1390, LocaleController.getString(R.string.VoipCamera), R.drawable.msg_camera);
+                        attachButton.setTextAndIcon(1390, getTabLabel(position), R.drawable.msg_camera);
                         attachButton.setTag(1390);
                         err = !checkPhotoAndCameraPermission(mContext);
                     } else if (position == moneyButton) {

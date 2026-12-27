@@ -2266,6 +2266,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return chunks;
     }
 
+    /** Receipts for this save only. A zero return from sendMessage is not a receipt. */
+    public interface SavedMessagesCallback extends Utilities.Callback2<Integer, String> {
+        void onSaved(long dialogId, int messageId, long randomId);
+    }
+
     private void notifyForwardChunkFailure(Utilities.Callback2<Integer, String> onAsyncFailure, int sendError, String failureReason) {
         if (!TextUtils.isEmpty(failureReason)) {
             FileLog.w("AyuForward: " + failureReason);
@@ -2276,6 +2281,15 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         AndroidUtilities.runOnUIThread(() -> onAsyncFailure.run(sendError, failureReason));
     }
 
+    private void reportForwardChunkResult(AyuForward handler, boolean shouldContinue, Utilities.Callback2<Integer, String> onAsyncFailure) {
+        if (shouldContinue && !(onAsyncFailure instanceof SavedMessagesCallback)) return;
+        String reason = handler.consumeLastFailureReason();
+        // A skipped item can have an error even when the next chunk should still run.
+        if (!shouldContinue || !TextUtils.isEmpty(reason)) {
+            notifyForwardChunkFailure(onAsyncFailure, 0, reason);
+        }
+    }
+
     private int sendMessageSmartChunks(ArrayList<ArrayList<MessageObject>> chunks, ArrayList<Boolean> ayuForwardModes, int index, boolean asyncContinuation, final long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject replyToTopMsg, int video_timestamp, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, Utilities.Callback2<Integer, String> onAsyncFailure) {
         if (index >= chunks.size()) {
             return 0;
@@ -2284,15 +2298,15 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (ayuForwardModes.get(index)) {
             AyuForward handler = new AyuForward(currentAccount, replyToTopMsg, 0, null, 0, monoForumPeerId, suggestionParams);
             handler.forwardMessages(chunk, peer, false, hideCaption, notify, scheduleDate, payStars, index, chunks.size(), shouldContinue -> {
+                reportForwardChunkResult(handler, shouldContinue, onAsyncFailure);
                 if (!shouldContinue) {
-                    notifyForwardChunkFailure(onAsyncFailure, 0, handler.consumeLastFailureReason());
                     return;
                 }
                 sendMessageSmartChunks(chunks, ayuForwardModes, index + 1, true, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams, onAsyncFailure);
             });
             return 0;
         }
-        int result = sendMessageInternal(chunk, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+        int result = sendMessageInternal(chunk, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams, onAsyncFailure);
         if (result != 0) {
             if (asyncContinuation) {
                 notifyForwardChunkFailure(onAsyncFailure, result, null);
@@ -2312,21 +2326,22 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         if (currentPayStars != payStars) {
             AlertsCreator.ensurePaidMessageConfirmation(currentAccount, peer, Math.max(1, messages.size()), newPayStars -> {
-                sendMessageSmart(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, newPayStars, monoForumPeerId, suggestionParams, onAsyncFailure);
+                int result = sendMessageSmart(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, newPayStars, monoForumPeerId, suggestionParams, onAsyncFailure);
+                if (result != 0 && onAsyncFailure instanceof SavedMessagesCallback) {
+                    notifyForwardChunkFailure(onAsyncFailure, result, null);
+                }
             });
             return 0;
         }
         if (hasFullAyuForwardMessages(messages)) {
             AyuForward handler = new AyuForward(currentAccount, replyToTopMsg, 0, null, 0, monoForumPeerId, suggestionParams);
             handler.forwardMessages(messages, peer, false, hideCaption, notify, scheduleDate, payStars, shouldContinue -> {
-                if (!shouldContinue) {
-                    notifyForwardChunkFailure(onAsyncFailure, 0, handler.consumeLastFailureReason());
-                }
+                reportForwardChunkResult(handler, shouldContinue, onAsyncFailure);
             });
             return 0;
         }
         if (!hasAyuForwardMessages(messages)) {
-            return sendMessageInternal(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+            return sendMessageInternal(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams, onAsyncFailure);
         }
         ArrayList<Boolean> ayuForwardModes = new ArrayList<>();
         ArrayList<ArrayList<MessageObject>> chunks = splitForwardChunks(messages, ayuForwardModes);
@@ -2368,12 +2383,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return sendMessageSmart(messages, peer, forwardFromMyName, hideCaption, notify, effectiveScheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams, onAsyncFailure);
     }
 
-    private int sendMessageInternal(ArrayList<MessageObject> messages, final long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject replyToTopMsg, int video_timestamp, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
+    private int sendMessageInternal(ArrayList<MessageObject> messages, final long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject replyToTopMsg, int video_timestamp, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, Utilities.Callback2<Integer, String> onAsyncFailure) {
         if (messages == null || messages.isEmpty()) {
             return 0;
         }
         int sendResult = 0;
         long myId = getUserConfig().getClientUserId();
+        final SavedMessagesCallback save = peer > 0 && peer == myId && onAsyncFailure instanceof SavedMessagesCallback callback ? callback : null;
         boolean isChannel = false;
         if (!DialogObject.isEncryptedDialog(peer)) {
             final TLRPC.Peer peer_id = getMessagesController().getPeer(peer);
@@ -2393,6 +2409,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (DialogObject.isUserDialog(peer)) {
                 TLRPC.User sendToUser = getMessagesController().getUser(peer);
                 if (sendToUser == null) {
+                    if (save != null) {
+                        notifyForwardChunkFailure(save, 0, null);
+                    }
                     return 0;
                 }
                 chat = null;
@@ -3018,6 +3037,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                                     });
                                                 });
                                             } else {
+                                                final int savedId = save != null && !scheduled && update instanceof TL_update.TL_updateNewMessage
+                                                        && message.peer_id != null && message.peer_id.user_id == peer ? message.id : 0;
                                                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                                                     int mode = scheduleDate != 0 ? ChatActivity.MODE_SCHEDULED : 0;
                                                     if (MessageObject.isWelcomeMessage(message)) {
@@ -3043,6 +3064,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                                         getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, message.id, message, peer, 0L, existFlags, scheduleDate != 0);
                                                         processSentMessage(oldId);
                                                         removeFromSendingMessages(oldId, scheduleDate != 0);
+                                                        if (save != null && savedId > 0) {
+                                                            save.onSaved(peer, savedId, random_id);
+                                                        }
                                                     });
                                                 });
                                             }
@@ -3058,6 +3082,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 getStatsController().incrementSentItemsCount(ApplicationLoader.getCurrentNetworkType(), StatsController.TYPE_MESSAGES, sentCount);
                             } else {
                                 AndroidUtilities.runOnUIThread(() -> AlertsCreator.processError(currentAccount, error, null, req));
+                            }
+                            if (save != null && (error != null || !newMsgObjArr.isEmpty())) {
+                                notifyForwardChunkFailure(save, 0, null);
                             }
                             for (int a1 = 0; a1 < newMsgObjArr.size(); a1++) {
                                 final TLRPC.Message newMsgObj1 = newMsgObjArr.get(a1);

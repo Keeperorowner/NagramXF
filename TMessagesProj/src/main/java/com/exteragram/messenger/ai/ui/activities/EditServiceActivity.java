@@ -795,9 +795,10 @@ public class EditServiceActivity extends BasePreferencesActivity {
         AlertDialog progress = new AlertDialog(activity, 3);
         progress.show();
 
+        Service service = new Service(url, getFieldText(modelCell), key, selectedProtocol);
         new Thread(() -> {
             try {
-                List<String> models = fetchModelList(url, key, selectedProtocol);
+                List<String> models = fetchModelList(service);
                 AndroidUtilities.runOnUIThread(() -> {
                     try {
                         progress.dismiss();
@@ -833,16 +834,14 @@ public class EditServiceActivity extends BasePreferencesActivity {
         }).start();
     }
 
-    private static List<String> fetchModelList(String baseUrl, String apiKey, int protocol) throws Exception {
-        String normalized = trimTrailingSlashes(baseUrl);
+    private static List<String> fetchModelList(Service service) throws Exception {
+        String normalized = Client.resolveBaseUrl(service);
+        int protocol = service.getProtocol();
         OpenAICompatClient.LlmResponse<List<String>> resp;
         if (protocol == Service.PROTOCOL_CLAUDE || protocol == Service.PROTOCOL_GEMINI) {
-            if (protocol == Service.PROTOCOL_GEMINI && normalized.endsWith("/openai")) {
-                normalized = normalized.substring(0, normalized.length() - "/openai".length());
-            }
-            resp = NativeChatClient.fetchModels(protocol, normalized, apiKey);
+            resp = NativeChatClient.fetchModels(protocol, normalized, service.getKey());
         } else {
-            resp = OpenAICompatClient.fetchModels(normalized, apiKey);
+            resp = OpenAICompatClient.fetchModels(normalized, service.getKey());
         }
         if (resp.data() == null || resp.data().isEmpty()) {
             throw new Exception(resp.error() != null ? resp.error() : "No models found");

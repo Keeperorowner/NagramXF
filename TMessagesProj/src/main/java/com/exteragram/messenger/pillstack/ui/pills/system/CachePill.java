@@ -21,6 +21,7 @@ import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.CacheControlActivity;
@@ -39,6 +40,12 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
     private static final AtomicLong lastKnownCacheSize = new AtomicLong(-1L);
     private static float lastKnownProgress = -1f;
 
+    private static final class Calculation {
+        long size = -1L;
+        float progress = lastKnownProgress;
+    }
+
+    private Calculation calculation;
     private final ImageView iconView;
     private final LinearLayout layout;
     private final StorageProgressDrawable progressDrawable;
@@ -75,7 +82,7 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
         updateColors();
         ScaleStateListAnimator.apply(layout);
 
-        if (lastKnownCacheSize.get() != -1L && !isRefreshDue()) {
+        if (lastKnownCacheSize.get() != -1L) {
             setData(lastKnownCacheSize.get(), lastKnownProgress, false);
         } else {
             iconView.setVisibility(GONE);
@@ -89,24 +96,41 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
     }
 
     @Override
+    protected boolean shouldForceRefresh() {
+        return PillStackConfig.checkAndClearPendingUpdate(getPillId());
+    }
+
+    @Override
     public void onUpdateData(boolean force) {
         boolean unknown = lastKnownCacheSize.get() == -1L;
-        if (!force && !unknown && !isRefreshDue()) {
+        if (calculation != null || (!force && !unknown && !isRefreshDue())) {
             return;
         }
+        Calculation current = calculation = new Calculation();
         if (force || unknown) {
             CacheControlActivity.resetCalculatedTotalSIze();
         }
         startLoading();
-        ImageLoader.getInstance().checkMediaPaths(() ->
-            CacheControlActivity.calculateTotalSize(size -> {
-                lastKnownCacheSize.set(size);
-                CacheControlActivity.getDeviceTotalSize((total, free) -> {
-                    float progress = total > 0 ? (total - free) / (float) total : 0f;
-                    lastKnownProgress = progress;
-                    setData(size, progress, true);
-                });
+        ImageLoader.getInstance().checkMediaPaths(() -> {
+            if (calculation != current) return;
+            CacheControlActivity.calculateTotalSize(size -> current.size = size);
+            CacheControlActivity.getDeviceTotalSize((total, free) ->
+                    current.progress = total > 0 ? (total - free) / (float) total : 0f);
+            // Both helpers post to the UI from this queue. Wait for the final value,
+            // including when a cached value arrived synchronously or a scan was cancelled.
+            Utilities.cacheClearQueue.postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
+                if (calculation != current) return;
+                calculation = null;
+                if (current.size < 0) {
+                    stopLoading();
+                    return;
+                }
+                lastKnownCacheSize.set(current.size);
+                lastKnownProgress = current.progress;
+                setData(current.size, current.progress, true);
+                markDataUpdated();
             }));
+        });
     }
 
     private void setData(long size, float progress, boolean animate) {
@@ -121,19 +145,19 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
         progressDrawable.setProgress(progress, animate);
         iconView.setVisibility(VISIBLE);
         textView.setVisibility(VISIBLE);
-        markDataUpdated();
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        onUpdateData(PillStackConfig.checkAndClearPendingUpdate(getPillId()));
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        calculation = null;
+        stopLoading();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pillStackSettingsChanged);
     }
 
