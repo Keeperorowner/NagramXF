@@ -88,10 +88,21 @@ jobs:
         env:
           COMMIT_ID: ${{ github.sha }}
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+          DEVICE_TESTS: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[emulator]') }}
+          CHECK_RELEASE_SDK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[sdk-release]') }}
         run: |
           export BUILD_TIMESTAMP=$(date +%s)
           echo "::add-matcher::.github/android-errors.json"
-          ./gradlew :TMessagesProj:assembleStaging -PcanaryBranding=true --build-cache
+          extra=()
+          if [[ "$DEVICE_TESTS" == true ]]; then
+            install -Dm644 TMessagesProj_Modules/media/libraries/test_data/src/test/assets/media/mp4/sample_with_increasing_timestamps.mp4 TMessagesProj/src/androidTest/assets/viewer-1080p.mp4
+            install -Dm644 TMessagesProj_Modules/media/libraries/test_data/src/test/assets/media/mp4/sample.mp4 TMessagesProj/src/androidTest/assets/viewer-720p.mp4
+            extra+=(-PcanaryDeviceTests=true :TMessagesProj:assembleNormalStagingAndroidTest)
+          fi
+          if [[ "$CHECK_RELEASE_SDK" == true ]]; then
+            extra+=(:TMessagesProj:assembleRelease)
+          fi
+          ./gradlew :TMessagesProj:assembleStaging -PcanaryBranding=true --build-cache "${extra[@]}"
       - name: Upload Normal APKs
         uses: actions/upload-artifact@v4
         with:
@@ -104,6 +115,17 @@ jobs:
           name: plugin-canary
           path: TMessagesProj/build/outputs/apk/plugin/staging/
           if-no-files-found: error
+      - name: Run account-free regressions on a fresh Android 14 emulator
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[emulator]')
+        timeout-minutes: 25
+        run: bash Tools/scripts/canary-device-tests.sh
+      - name: Upload emulator test results
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[emulator]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-results
+          path: ${{ runner.temp }}/nagram-device-tests/*.txt
+          if-no-files-found: ignore
 
   telegram:
     name: Push to Telegram
