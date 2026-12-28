@@ -1149,6 +1149,7 @@ public class AyuMessagesController {
      */
     public static int reconcileAttachmentReferences() {
         List<String> missingPaths = new ArrayList<>();
+        int[] cleared = {0};
         try {
             Set<String> paths = new HashSet<>();
             List<String> deletedPaths = deletedMessageDao().getAllMediaPaths();
@@ -1173,14 +1174,17 @@ public class AyuMessagesController {
                 }
                 missingPaths.add(path);
             }
-            AyuAttachmentTrimmer.reportMissing(missingPaths, AyuMessagesController::clearAttachmentPathReferences);
+            AyuAttachmentTrimmer.reportMissing(missingPaths, batch -> {
+                clearAttachmentPathReferences(batch);
+                cleared[0] += batch.size();
+            });
         } catch (Exception e) {
             FileLog.e("reconcileAttachmentReferences", e);
         }
-        if (!missingPaths.isEmpty()) {
-            FileLog.d("reconcileAttachmentReferences: cleared " + missingPaths.size() + " stale media references");
+        if (cleared[0] > 0) {
+            FileLog.d("reconcileAttachmentReferences: cleared " + cleared[0] + " stale media references");
         }
-        return missingPaths.size();
+        return cleared[0];
     }
 
     /**
