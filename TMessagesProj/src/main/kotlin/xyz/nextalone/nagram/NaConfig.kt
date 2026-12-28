@@ -1193,6 +1193,18 @@ object NaConfig {
             ConfigItem.configTypeString,
             ""
         )
+    val llmProviderTrustedRouterKey =
+        addConfig(
+            "LlmProviderTrustedRouterKey",
+            ConfigItem.configTypeString,
+            ""
+        )
+    val llmProviderTrustedRouterModel =
+        addConfig(
+            "LlmProviderTrustedRouterModel",
+            ConfigItem.configTypeString,
+            ""
+        )
     val llmTemperature =
         addConfig(
             "LlmTemperature",

@@ -25,12 +25,14 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import tw.nekomimi.nekogram.llm.preset.LlmPresetRegistry;
 import tw.nekomimi.nekogram.llm.utils.LlmModelUtil;
 import tw.nekomimi.nekogram.llm.utils.ReasoningContentFilter;
 import tw.nekomimi.nekogram.utils.HttpClient;
 
 public final class OpenAICompatClient {
 
+    private static final String APP_TITLE = "Nagram XF";
     private static final OkHttpClient httpClient = HttpClient.INSTANCE.getLlmInstance();
     private static final OkHttpClient testHttpClient = httpClient.newBuilder()
             .readTimeout(15, TimeUnit.SECONDS)
@@ -83,11 +85,7 @@ public final class OpenAICompatClient {
 
         long start = System.currentTimeMillis();
 
-        try (Response response = httpClient.newCall(new Request.Builder()
-                .url(requestBaseUrl + "/models")
-                .header("Authorization", "Bearer " + key)
-                .get()
-                .build()).execute()) {
+        try (Response response = httpClient.newCall(newModelsRequest(requestBaseUrl, key)).execute()) {
             String body = response.body().string();
             long duration = System.currentTimeMillis() - start;
             int code = response.code();
@@ -111,6 +109,22 @@ public final class OpenAICompatClient {
             long duration = System.currentTimeMillis() - start;
             return new LlmResponse<>(null, e.toString(), duration, 0);
         }
+    }
+
+    static Request newModelsRequest(String baseUrl, String apiKey) {
+        if (LlmPresetRegistry.isTrustedRouter(baseUrl)) {
+            // The list is public, so the key stays out of it. Text models only, in the short form.
+            return new Request.Builder()
+                    .url(baseUrl + "/models?output_modalities=text&view=compact")
+                    .header("X-Title", APP_TITLE)
+                    .get()
+                    .build();
+        }
+        return new Request.Builder()
+                .url(baseUrl + "/models")
+                .header("Authorization", "Bearer " + apiKey)
+                .get()
+                .build();
     }
 
     public static LlmResponse<String> testChatCompletions(String baseUrl, String apiKey, String model) {
@@ -162,12 +176,14 @@ public final class OpenAICompatClient {
             return null;
         }
         RequestBody requestBody = RequestBody.create(requestJson, HttpClient.MEDIA_TYPE_JSON);
-        Request request = new Request.Builder()
+        Request.Builder request = new Request.Builder()
                 .url(baseUrl.trim() + "/chat/completions")
                 .header("Authorization", "Bearer " + apiKey.trim())
-                .post(requestBody)
-                .build();
-        return client.newCall(request);
+                .post(requestBody);
+        if (LlmPresetRegistry.isTrustedRouter(baseUrl)) {
+            request.header("X-Title", APP_TITLE);
+        }
+        return client.newCall(request.build());
     }
 
     public static LlmResponse<String> executeChatCompletions(Call call) {
