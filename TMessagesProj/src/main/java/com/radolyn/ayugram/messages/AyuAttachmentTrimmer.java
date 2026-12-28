@@ -18,7 +18,9 @@ final class AyuAttachmentTrimmer {
     }
 
     /**
-     * @param limit read before every deletion, so raising the limit stops a trim that is already running
+     * @param limit    read before every deletion, so raising the limit stops a trim that is already running
+     * @param keepFile the save this trim belongs to, or null. Only older files are deleted: a trim may run late,
+     *                 and files saved in the meantime are left to their own trims
      * @return total size of the deleted files
      */
     static long trim(File[] files, LongSupplier limit, File keepFile, Predicate<File> delete, Consumer<List<String>> onDeleted) {
@@ -30,6 +32,7 @@ final class AyuAttachmentTrimmer {
         }
 
         String keepPath = keepFile == null ? null : keepFile.getAbsolutePath();
+        long keepModified = keepFile == null ? Long.MAX_VALUE : keepFile.lastModified();
         long deletedSize = 0L;
         List<String> deletedPaths = new ArrayList<>();
         try {
@@ -38,7 +41,7 @@ final class AyuAttachmentTrimmer {
                     break;
                 }
                 String path = file.getAbsolutePath();
-                if (path.equals(keepPath)) {
+                if (path.equals(keepPath) || file.lastModified() >= keepModified) {
                     continue;
                 }
                 long fileLength = Math.max(0L, file.length());

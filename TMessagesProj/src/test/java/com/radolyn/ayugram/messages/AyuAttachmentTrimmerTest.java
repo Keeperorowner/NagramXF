@@ -83,14 +83,46 @@ public class AyuAttachmentTrimmerTest {
     @Test
     public void keptAndUndeletableFilesAreNotReported() throws IOException {
         File[] files = createFiles(3);
-        File keep = files[0];
-        File locked = files[1];
+        File keep = files[2];
+        File locked = files[0];
 
         AyuAttachmentTrimmer.trim(files.clone(), () -> 0, keep, file -> !file.equals(locked) && file.delete(), batches::add);
 
         assertTrue(keep.exists());
         assertTrue(locked.exists());
-        assertEquals(Collections.singletonList(Collections.singletonList(files[2].getAbsolutePath())), batches);
+        assertEquals(Collections.singletonList(Collections.singletonList(files[1].getAbsolutePath())), batches);
+    }
+
+    @Test
+    public void aLateTrimLeavesNewerSavesAlone() throws IOException {
+        File[] files = createFiles(4);
+        File older = files[0];
+        File first = files[1];
+        File second = files[2];
+        File sameTime = files[3];
+        assertTrue(sameTime.setLastModified(first.lastModified()));
+
+        // Both trims were queued after both saves; either file alone exceeds the limit.
+        AyuAttachmentTrimmer.trim(files.clone(), () -> 5, first, File::delete, batches::add);
+        assertFalse(older.exists());
+        assertTrue(first.exists());
+        assertTrue(second.exists());
+        assertTrue(sameTime.exists());
+
+        AyuAttachmentTrimmer.trim(new File[]{first, second, sameTime}, () -> 5, second, File::delete, batches::add);
+        assertFalse(first.exists());
+        assertFalse(sameTime.exists());
+        assertTrue(second.exists());
+    }
+
+    @Test
+    public void aTrimWhoseFileIsGoneDeletesNothing() throws IOException {
+        File[] files = createFiles(2);
+
+        assertEquals(0, AyuAttachmentTrimmer.trim(files.clone(), () -> 0, new File(folder.getRoot(), "gone"), File::delete, batches::add));
+
+        assertTrue(files[0].exists());
+        assertTrue(files[1].exists());
     }
 
     @Test

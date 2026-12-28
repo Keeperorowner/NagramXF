@@ -273,11 +273,8 @@ public class AyuMessagesController {
     }
 
     public static long getConfiguredAttachmentSizeLimit() {
-        int preset = clampAttachmentSizeLimitPreset(NaConfig.INSTANCE.getAttachmentFolderSizeLimitPreset().Int());
-        if (preset != NaConfig.INSTANCE.getAttachmentFolderSizeLimitPreset().Int()) {
-            NaConfig.INSTANCE.getAttachmentFolderSizeLimitPreset().setConfigInt(preset);
-        }
-        return ATTACHMENT_SIZE_LIMIT_PRESETS[preset];
+        // Read-only: a running trim calls this repeatedly and must not overwrite a preset the user has just picked.
+        return ATTACHMENT_SIZE_LIMIT_PRESETS[clampAttachmentSizeLimitPreset(NaConfig.INSTANCE.getAttachmentFolderSizeLimitPreset().Int())];
     }
 
     public static void refreshAfterDatabaseChange() {
@@ -1124,19 +1121,22 @@ public class AyuMessagesController {
         refreshAfterDatabaseChange();
     }
 
-    public static synchronized void clearAttachments() {
-        syncAttachmentsPathWithConfig();
-        FileUtil.deleteDirectory(attachmentsPath);
-        initializeAttachmentsFolder();
-        // 文件都没了，库里的 mediaPath 必须一起清掉，
-        // 否则这些记录会渲染成点不开的空附件气泡
-        try {
-            deletedMessageDao().clearAllMediaPaths();
-            editedMessageDao().clearAllMediaPaths();
-        } catch (Exception e) {
-            FileLog.e("clearAttachments#clearMediaPaths", e);
+    public static void clearAttachments() {
+        // A running trim would otherwise delete files saved again after the reset. Taken before the class monitor, as in the trim.
+        synchronized (TRIM_LOCK) {
+            syncAttachmentsPathWithConfig();
+            FileUtil.deleteDirectory(attachmentsPath);
+            initializeAttachmentsFolder();
+            // 文件都没了，库里的 mediaPath 必须一起清掉，
+            // 否则这些记录会渲染成点不开的空附件气泡
+            try {
+                deletedMessageDao().clearAllMediaPaths();
+                editedMessageDao().clearAllMediaPaths();
+            } catch (Exception e) {
+                FileLog.e("clearAttachments#clearMediaPaths", e);
+            }
+            AyuData.loadSizes(null);
         }
-        AyuData.loadSizes(null);
     }
 
     /**
