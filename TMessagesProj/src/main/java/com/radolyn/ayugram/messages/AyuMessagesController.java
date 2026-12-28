@@ -289,6 +289,10 @@ public class AyuMessagesController {
     }
 
     public static long trimAttachmentsFolderToLimit(File keepFile) {
+        return trimAttachmentsFolderToLimit(resolveConfiguredAttachmentsPath(), keepFile);
+    }
+
+    private static long trimAttachmentsFolderToLimit(File folder, File keepFile) {
         // Not the class monitor: the UI thread takes it in getInstance() and must not wait for file deletion.
         synchronized (TRIM_LOCK) {
             try {
@@ -297,7 +301,7 @@ public class AyuMessagesController {
                     return 0L;
                 }
 
-                File[] attachmentFiles = attachmentsPath.listFiles(file ->
+                File[] attachmentFiles = folder.listFiles(file ->
                         file != null && file.isFile() && !".nomedia".equals(file.getName()));
                 if (attachmentFiles == null || attachmentFiles.length == 0) {
                     return 0L;
@@ -329,8 +333,10 @@ public class AyuMessagesController {
 
     /** For callers on the UI thread. {@code onDone} runs on the background thread. */
     public static void trimAttachmentsFolderToLimitAsync(File keepFile, Runnable onDone) {
+        // Resolved now: a queued trim must not delete files from a folder selected after it was requested.
+        File folder = resolveConfiguredAttachmentsPath();
         trimExecutor.execute(() -> {
-            trimAttachmentsFolderToLimit(keepFile);
+            trimAttachmentsFolderToLimit(folder, keepFile);
             if (onDone != null) {
                 onDone.run();
             }
