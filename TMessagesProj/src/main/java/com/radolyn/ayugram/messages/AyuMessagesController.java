@@ -43,7 +43,6 @@ import org.telegram.tlgen.TLGen_RichMessage;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -69,6 +68,10 @@ public class AyuMessagesController {
             16L * 1024L * 1024L * 1024L,
             Long.MAX_VALUE
     };
+    private static final Object TRIM_LOCK = new Object();
+    /** Separate from {@link #executor}, so queued trims do not hold up the archiving of messages. */
+    private static final ExecutorService trimExecutor = Executors.newSingleThreadExecutor(
+            runnable -> new Thread(runnable, "AyuAttachmentTrimmer"));
     private static AyuMessagesController instance;
     private static final String ATTACHMENTS_MAINTENANCE_KEY = "ayuLastAttachmentsMaintenance";
     private static final long MAINTENANCE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
@@ -133,13 +136,10 @@ public class AyuMessagesController {
         }
     }
 
-    private static void clearAttachmentPathReferences(String mediaPath) {
-        if (TextUtils.isEmpty(mediaPath)) {
-            return;
-        }
+    private static void clearAttachmentPathReferences(List<String> mediaPaths) {
         try {
-            deletedMessageDao().clearMediaPath(mediaPath);
-            editedMessageDao().clearMediaPath(mediaPath);
+            deletedMessageDao().clearMediaPaths(mediaPaths);
+            editedMessageDao().clearMediaPaths(mediaPaths);
         } catch (Exception e) {
             FileLog.e("clearAttachmentPathReferences", e);
         }
@@ -291,59 +291,53 @@ public class AyuMessagesController {
         return trimAttachmentsFolderToLimit(null);
     }
 
-    public static synchronized long trimAttachmentsFolderToLimit(File keepFile) {
-        try {
-            initializeAttachmentsFolder();
-            long limit = getConfiguredAttachmentSizeLimit();
-            if (limit == Long.MAX_VALUE) {
+    public static long trimAttachmentsFolderToLimit(File keepFile) {
+        // Not the class monitor: the UI thread takes it in getInstance() and must not wait for file deletion.
+        synchronized (TRIM_LOCK) {
+            try {
+                initializeAttachmentsFolder();
+                if (getConfiguredAttachmentSizeLimit() == Long.MAX_VALUE) {
+                    return 0L;
+                }
+
+                File[] attachmentFiles = attachmentsPath.listFiles(file ->
+                        file != null && file.isFile() && !".nomedia".equals(file.getName()));
+                if (attachmentFiles == null || attachmentFiles.length == 0) {
+                    return 0L;
+                }
+
+                long deletedSize = AyuAttachmentTrimmer.trim(
+                        attachmentFiles,
+                        AyuMessagesController::getConfiguredAttachmentSizeLimit,
+                        keepFile,
+                        file -> {
+                            if (file.delete()) {
+                                return true;
+                            }
+                            FileLog.e("Failed to delete old attachment " + file.getAbsolutePath());
+                            return false;
+                        },
+                        AyuMessagesController::clearAttachmentPathReferences
+                );
+                if (deletedSize > 0L) {
+                    AyuData.loadSizes(null);
+                }
+                return deletedSize;
+            } catch (Exception e) {
+                FileLog.e("trimAttachmentsFolderToLimit", e);
                 return 0L;
             }
-
-            File[] attachmentFiles = attachmentsPath.listFiles(file ->
-                    file != null && file.isFile() && !".nomedia".equals(file.getName()));
-            if (attachmentFiles == null || attachmentFiles.length == 0) {
-                return 0L;
-            }
-
-            Arrays.sort(attachmentFiles, Comparator.comparingLong(File::lastModified));
-
-            long currentSize = 0L;
-            for (File file : attachmentFiles) {
-                currentSize += Math.max(0L, file.length());
-            }
-
-            String keepPath = keepFile == null ? null : keepFile.getAbsolutePath();
-            long deletedSize = 0L;
-            for (File file : attachmentFiles) {
-                if (currentSize <= limit) {
-                    break;
-                }
-                if (keepPath != null && keepPath.equals(file.getAbsolutePath())) {
-                    continue;
-                }
-
-                long fileLength = Math.max(0L, file.length());
-                if (!file.exists()) {
-                    currentSize -= fileLength;
-                    continue;
-                }
-                if (file.delete()) {
-                    currentSize -= fileLength;
-                    deletedSize += fileLength;
-                    clearAttachmentPathReferences(file.getAbsolutePath());
-                } else {
-                    FileLog.e("Failed to delete old attachment " + file.getAbsolutePath());
-                }
-            }
-
-            if (deletedSize > 0L) {
-                AyuData.loadSizes(null);
-            }
-            return deletedSize;
-        } catch (Exception e) {
-            FileLog.e("trimAttachmentsFolderToLimit", e);
-            return 0L;
         }
+    }
+
+    /** For callers on the UI thread. {@code onDone} runs on the background thread. */
+    public static void trimAttachmentsFolderToLimitAsync(File keepFile, Runnable onDone) {
+        trimExecutor.execute(() -> {
+            trimAttachmentsFolderToLimit(keepFile);
+            if (onDone != null) {
+                onDone.run();
+            }
+        });
     }
 
     public void onMessageEdited(AyuSavePreferences prefs, TLRPC.Message newMessage) {
@@ -1154,7 +1148,7 @@ public class AyuMessagesController {
      * @return 清理掉的记录数
      */
     public static int reconcileAttachmentReferences() {
-        int cleared = 0;
+        List<String> missingPaths = new ArrayList<>();
         try {
             Set<String> paths = new HashSet<>();
             List<String> deletedPaths = deletedMessageDao().getAllMediaPaths();
@@ -1177,16 +1171,16 @@ public class AyuMessagesController {
                 } catch (Throwable ignored) {
                     // 路径不合法，同样按缺失处理
                 }
-                clearAttachmentPathReferences(path);
-                cleared++;
+                missingPaths.add(path);
             }
+            AyuAttachmentTrimmer.reportMissing(missingPaths, AyuMessagesController::clearAttachmentPathReferences);
         } catch (Exception e) {
             FileLog.e("reconcileAttachmentReferences", e);
         }
-        if (cleared > 0) {
-            FileLog.d("reconcileAttachmentReferences: cleared " + cleared + " stale media references");
+        if (!missingPaths.isEmpty()) {
+            FileLog.d("reconcileAttachmentReferences: cleared " + missingPaths.size() + " stale media references");
         }
-        return cleared;
+        return missingPaths.size();
     }
 
     /**

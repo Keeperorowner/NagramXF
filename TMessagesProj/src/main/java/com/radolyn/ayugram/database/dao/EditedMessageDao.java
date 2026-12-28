@@ -42,8 +42,8 @@ public interface EditedMessageDao {
     @Query("SELECT mediaPath FROM editedmessage WHERE fakeId = :fakeId LIMIT 1")
     String getMediaPathByFakeId(long fakeId);
 
-    @Query("UPDATE editedmessage SET mediaPath = NULL WHERE mediaPath = :mediaPath")
-    void clearMediaPath(String mediaPath);
+    @Query("UPDATE editedmessage SET mediaPath = NULL WHERE mediaPath IN (:mediaPaths)")
+    void clearMediaPaths(List<String> mediaPaths);
 
     @Query("UPDATE editedmessage SET mediaPath = NULL, documentType = 0 WHERE mediaPath IS NOT NULL")
     void clearAllMediaPaths();
