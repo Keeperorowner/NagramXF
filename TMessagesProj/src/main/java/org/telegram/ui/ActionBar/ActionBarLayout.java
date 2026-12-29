@@ -2240,7 +2240,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     @Override
     public boolean presentFragment(NavigationParams params) {
         BaseFragment fragment = params.fragment;
-        boolean removeLast = params.removeLast;
         boolean forceWithoutAnimation = params.noAnimation;
         boolean check = params.checkPresentFromDelegate;
         boolean preview = params.preview;
@@ -2272,13 +2271,19 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (bottomSheetTabs != null && !bottomSheetTabs.doNotDismiss) {
             LaunchActivity.dismissAllWeb();
         }
-        if (inPreviewMode && transitionAnimationPreviewMode) {
+        boolean previewClosed = false;
+        if (inPreviewMode || transitionAnimationPreviewMode) {
             if (delayedOpenAnimationRunnable != null) {
                 AndroidUtilities.cancelRunOnUIThread(delayedOpenAnimationRunnable);
                 delayedOpenAnimationRunnable = null;
             }
-            closeLastFragment(false, true);
+            onAnimationEndCheck(true);
+            if (inPreviewMode) {
+                closeLastFragment(false, true);
+            }
+            previewClosed = !inPreviewMode;
         }
+        final boolean removeLast = params.removeLast && !previewClosed;
         fragment.setInPreviewMode(preview);
         if (previewMenu != null) {
             if (previewMenu.getParent() != null) {
@@ -3045,6 +3050,16 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 }
                 onFragmentStackChanged("closeLastFragment");
             } else {
+                if (inPreviewMode || transitionAnimationPreviewMode) {
+                    if (previewMenu != null && previewMenu.getParent() != null) {
+                        ((ViewGroup) previewMenu.getParent()).removeView(previewMenu);
+                    }
+                    containerViewBack.setScaleX(1.0f);
+                    containerViewBack.setScaleY(1.0f);
+                    inPreviewMode = false;
+                    previewMenu = null;
+                    transitionAnimationPreviewMode = false;
+                }
                 closeLastFragmentInternalRemoveOld(currentFragment);
                 currentFragment.onTransitionAnimationEnd(false, true);
                 previousFragment.onTransitionAnimationEnd(true, true);
@@ -3204,6 +3219,19 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     public void removeAllFragments() {
+        if (inPreviewMode || transitionAnimationPreviewMode) {
+            if (delayedOpenAnimationRunnable != null) {
+                AndroidUtilities.cancelRunOnUIThread(delayedOpenAnimationRunnable);
+                delayedOpenAnimationRunnable = null;
+            }
+            onAnimationEndCheck(true);
+            if (previewMenu != null && previewMenu.getParent() != null) {
+                ((ViewGroup) previewMenu.getParent()).removeView(previewMenu);
+            }
+            previewMenu = null;
+            inPreviewMode = false;
+            transitionAnimationPreviewMode = false;
+        }
         for (int a = 0; a < fragmentsStack.size(); a++) {
             removeFragmentFromStackInternal(fragmentsStack.get(a), false);
             a--;
