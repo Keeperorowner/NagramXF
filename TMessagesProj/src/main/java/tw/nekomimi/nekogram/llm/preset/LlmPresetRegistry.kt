@@ -1,5 +1,6 @@
 package tw.nekomimi.nekogram.llm.preset
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.telegram.messenger.R
 
 object LlmPresetRegistry {
@@ -50,7 +51,8 @@ object LlmPresetRegistry {
 
     @JvmStatic
     fun isTrustedRouter(baseUrl: String?): Boolean {
-        return baseUrl != null && baseUrl.trim().trimEnd('/') == presetBaseUrls[TRUSTEDROUTER]
+        // Parsing lowercases the host, so its letter case doesn't matter.
+        return baseUrl?.toHttpUrlOrNull()?.toString()?.trimEnd('/') == presetBaseUrls[TRUSTEDROUTER]
     }
 
     @JvmStatic

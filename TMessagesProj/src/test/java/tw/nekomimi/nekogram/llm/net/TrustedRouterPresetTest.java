@@ -20,6 +20,9 @@ public class TrustedRouterPresetTest {
     public void presetHasItsOwnBaseUrl() {
         assertEquals(BASE_URL, LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.TRUSTEDROUTER));
         assertTrue(LlmPresetRegistry.isTrustedRouter(BASE_URL + "/"));
+        assertTrue(LlmPresetRegistry.isTrustedRouter("https://API.TrustedRouter.com/v1"));
+        assertFalse(LlmPresetRegistry.isTrustedRouter("https://api.trustedrouter.com.example.com/v1"));
+        assertFalse(LlmPresetRegistry.isTrustedRouter(""));
         assertFalse(LlmPresetRegistry.isTrustedRouter(null));
         assertFalse(LlmPresetRegistry.isTrustedRouter(LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.OPENROUTER)));
     }

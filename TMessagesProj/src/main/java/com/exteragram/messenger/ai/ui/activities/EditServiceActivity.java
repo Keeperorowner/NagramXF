@@ -44,6 +44,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 import tw.nekomimi.nekogram.llm.net.OpenAICompatClient;
+import tw.nekomimi.nekogram.llm.preset.LlmPresetRegistry;
 
 /**
  * Creates or edits an AI service endpoint using provider presets, inline fields, clipboard
@@ -790,7 +791,8 @@ public class EditServiceActivity extends BasePreferencesActivity {
             showFieldError(urlCell);
             return;
         }
-        if (key.isEmpty()) {
+        boolean needsKey = selectedProtocol != Service.PROTOCOL_OPENAI || !LlmPresetRegistry.isTrustedRouter(url);
+        if (key.isEmpty() && needsKey) {
             showFieldError(keyCell);
             return;
         }

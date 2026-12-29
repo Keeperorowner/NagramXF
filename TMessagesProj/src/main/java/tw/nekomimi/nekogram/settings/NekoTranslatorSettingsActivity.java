@@ -271,7 +271,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         } else if (bind == NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey()) {
             return "https://vercel.com/ai-gateway";
         } else if (bind == NaConfig.INSTANCE.getLlmProviderTrustedRouterKey()) {
-            return "https://trustedrouter.com/console/api-keys?utm_source=nagram-xf";
+            return "https://trustedrouter.com/console/api-keys";
         } else if (bind == NekoConfig.googleCloudTranslateKey) {
             return "https://console.cloud.google.com/apis/credentials";
         } else if (bind == NaConfig.INSTANCE.getDeepLTranslateKey()) {
@@ -1042,7 +1042,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
             }
 
             if (rawError[0] != null) {
-                if (!TextUtils.isEmpty(apiKey)) {
+                if (!TextUtils.isEmpty(apiKey) || LlmPresetRegistry.isTrustedRouter(baseUrl)) {
                     items.add(new ModelDialogItem(MODEL_ITEM_TYPE_ERROR, getString(R.string.LlmModelsLoadFailed), null));
                 }
                 items.add(new ModelDialogItem(MODEL_ITEM_TYPE_ERROR_DETAIL, rawError[0], null));
@@ -1155,7 +1155,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
 
         Runnable loadModels = () -> {
             if (isLoading[0]) return;
-            if (TextUtils.isEmpty(apiKey)) {
+            if (TextUtils.isEmpty(apiKey) && !LlmPresetRegistry.isTrustedRouter(baseUrl)) {
                 allModels.clear();
                 rawError[0] = getString(R.string.ApiKeyNotSet);
                 rebuildItems.run();

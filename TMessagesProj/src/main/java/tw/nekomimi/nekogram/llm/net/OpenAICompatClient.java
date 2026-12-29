@@ -76,12 +76,13 @@ public final class OpenAICompatClient {
     }
 
     public static LlmResponse<List<String>> fetchModels(String baseUrl, String apiKey) {
-        String validationError = validateRequest(baseUrl, apiKey);
+        // TrustedRouter's model list is public, so it loads before a key is saved.
+        String validationError = LlmPresetRegistry.isTrustedRouter(baseUrl) ? null : validateRequest(baseUrl, apiKey);
         if (validationError != null) {
             return new LlmResponse<>(null, validationError, 0, 0);
         }
         String requestBaseUrl = baseUrl.trim();
-        String key = apiKey.trim();
+        String key = apiKey != null ? apiKey.trim() : "";
 
         long start = System.currentTimeMillis();
 
