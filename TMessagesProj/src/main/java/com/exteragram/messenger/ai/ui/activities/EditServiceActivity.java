@@ -44,6 +44,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 import tw.nekomimi.nekogram.llm.net.OpenAICompatClient;
+import tw.nekomimi.nekogram.llm.preset.LlmPresetRegistry;
 
 /**
  * Creates or edits an AI service endpoint using provider presets, inline fields, clipboard
@@ -65,6 +66,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
     private static final int ID_FETCH_MODELS = 9;
     private static final int ID_SAVE = 10;
     private static final int ID_DELETE = 11;
+    private static final int ID_PRESET_TRUSTEDROUTER = 12;
 
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile(".*\\s+.*");
     private static final Pattern API_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_.\\-]+");
@@ -74,6 +76,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
             new ServicePreset("OpenAI", "https://api.openai.com/v1", "gpt-4o", Service.PROTOCOL_OPENAI),
             new ServicePreset("OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o", Service.PROTOCOL_OPENAI),
             new ServicePreset("Perplexity", "https://api.perplexity.ai", "sonar", Service.PROTOCOL_OPENAI),
+            new ServicePreset("TrustedRouter", "https://api.trustedrouter.com/v1", "deepseek/deepseek-v4-flash", Service.PROTOCOL_OPENAI),
             new ServicePreset(null, null, null, Service.PROTOCOL_OPENAI)
     };
 
@@ -82,6 +85,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
             ID_PRESET_OPENAI,
             ID_PRESET_OPENROUTER,
             ID_PRESET_PERPLEXITY,
+            ID_PRESET_TRUSTEDROUTER,
             ID_PRESET_CUSTOM
     };
 
@@ -390,8 +394,11 @@ public class EditServiceActivity extends BasePreferencesActivity {
             case ID_PRESET_PERPLEXITY:
                 applyPreset(3);
                 break;
-            case ID_PRESET_CUSTOM:
+            case ID_PRESET_TRUSTEDROUTER:
                 applyPreset(4);
+                break;
+            case ID_PRESET_CUSTOM:
+                applyPreset(5);
                 break;
             case ID_PROTOCOL:
                 showProtocolPicker();
@@ -784,7 +791,8 @@ public class EditServiceActivity extends BasePreferencesActivity {
             showFieldError(urlCell);
             return;
         }
-        if (key.isEmpty()) {
+        boolean needsKey = selectedProtocol != Service.PROTOCOL_OPENAI || !LlmPresetRegistry.isTrustedRouter(url);
+        if (key.isEmpty() && needsKey) {
             showFieldError(keyCell);
             return;
         }

@@ -84,6 +84,10 @@ object LlmModelUtil {
         if (!isReasoning(model)) {
             return
         }
+        // TrustedRouter rejects effort values a model does not list, and they differ per model: keep the model's default.
+        if (LlmPresetRegistry.isTrustedRouter(url)) {
+            return
+        }
         val providerPreset = when (url) {
             LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.GEMINI) -> LlmPresetRegistry.GEMINI
             LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.OPENROUTER) -> LlmPresetRegistry.OPENROUTER
