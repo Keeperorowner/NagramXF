@@ -1,0 +1,24 @@
+# The instrumentation APK accesses these staging members by reflection or subclassing.
+-keep class com.exteragram.messenger.ai.AiConfig { *; }
+-keep class com.exteragram.messenger.ai.ui.activities.EditServiceActivity { *; }
+-keep interface com.exteragram.messenger.ai.network.GenerationCallback { *; }
+-keep class tw.nekomimi.nekogram.menu.ayugram.AyuGramMenuPopupWrapper { *; }
+-keep class tw.nekomimi.nekogram.ErrorDatabase { *; }
+-keep class com.radolyn.ayugram.ui.DummyView { *; }
+-keep class com.exteragram.messenger.ai.AiConfig$HistorySnapshot { *; }
+-keep class com.exteragram.messenger.ai.AiConfig$PendingTurn { *; }
+-keep class com.exteragram.messenger.ai.data.Message { *; }
+-keep class com.exteragram.messenger.ai.data.Service { *; }
+-keep class com.exteragram.messenger.ai.network.Client { *; }
+-keep class com.exteragram.messenger.ai.network.NativeChatClient { *; }
+-keep class tw.nekomimi.nekogram.llm.net.OpenAICompatClient { *; }
+-keep class tw.nekomimi.nekogram.parts.RichMessageTransHelper { *; }
+-keep class tw.nekomimi.nekogram.parts.PollTransUpdatesKt { *; }
+-keep interface tw.nekomimi.nekogram.llm.net.OpenAICompatClient$StreamCallback { *; }
+-keep class com.exteragram.messenger.pillstack.ui.pills.BasePill { *; }
+-keep class com.exteragram.messenger.pillstack.ui.PillStackView { *; }
+-keep class com.exteragram.messenger.feed.FeedStore { *; }
+-keep class com.exteragram.messenger.feed.FeedTimelineLoader { *; }
+-keep class com.exteragram.messenger.feed.FeedTimelineLoader$Cursor { *; }
+-keep class com.exteragram.messenger.feed.FeedUnreadTracker { *; }
+-keep interface com.exteragram.messenger.feed.FeedUnreadTracker$ReadSink { *; }
