@@ -3,9 +3,9 @@ package xyz.nextalone.nagram.helper
 import androidx.core.content.edit
 import com.google.gson.Gson
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
 import tw.nekomimi.nekogram.NekoConfig
 import xyz.nextalone.nagram.NaConfig
+import org.telegram.tlgen.*
 
 data class LocalQuoteColorData(
     var colorId: Int?, var emojiId: Long?, var profileColorId: Int?, var profileEmojiId: Long?
@@ -18,7 +18,7 @@ object LocalPeerColorHelper {
     private val loadedUsers = mutableSetOf<Long>()
 
     @JvmStatic
-    fun getColorId(user: TLRPC.User): Int? {
+    fun getColorId(user: TLGen_User): Int? {
         if (!NekoConfig.localPremium.Bool()) return null
         if (!isLocalUser(user.id)) return null
         val data = getDataForUser(user.id) ?: return null
@@ -26,7 +26,7 @@ object LocalPeerColorHelper {
     }
 
     @JvmStatic
-    fun getEmojiId(user: TLRPC.User?): Long? {
+    fun getEmojiId(user: TLGen_User?): Long? {
         if (!NekoConfig.localPremium.Bool()) return null
         if (user == null || !isLocalUser(user.id)) return null
         val data = getDataForUser(user.id) ?: return null
@@ -34,7 +34,7 @@ object LocalPeerColorHelper {
     }
 
     @JvmStatic
-    fun getProfileColorId(user: TLRPC.User): Int? {
+    fun getProfileColorId(user: TLGen_User): Int? {
         if (!NekoConfig.localPremium.Bool()) return null
         if (!isLocalUser(user.id)) return null
         val data = getDataForUser(user.id) ?: return null
@@ -42,7 +42,7 @@ object LocalPeerColorHelper {
     }
 
     @JvmStatic
-    fun getProfileEmojiId(user: TLRPC.User?): Long? {
+    fun getProfileEmojiId(user: TLGen_User?): Long? {
         if (!NekoConfig.localPremium.Bool()) return null
         if (user == null || !isLocalUser(user.id)) return null
         val data = getDataForUser(user.id) ?: return null

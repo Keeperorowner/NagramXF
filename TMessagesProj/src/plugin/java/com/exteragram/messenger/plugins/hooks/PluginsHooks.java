@@ -3,15 +3,17 @@ package com.exteragram.messenger.plugins.hooks;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_Update;
+import org.telegram.tlgen.TLGen_Updates;
 
 public interface PluginsHooks {
     TLObject executePreRequestHook(String eventName, int account, TLObject request);
 
     PostRequestResult executePostRequestHook(String eventName, int account, TLObject response, TLRPC.TL_error error);
 
-    TLRPC.Update executeUpdateHook(String eventName, int account, TLRPC.Update update);
+    TLGen_Update executeUpdateHook(String eventName, int account, TLGen_Update update);
 
-    TLRPC.Updates executeUpdatesHook(String eventName, int account, TLRPC.Updates updates);
+    TLGen_Updates executeUpdatesHook(String eventName, int account, TLGen_Updates updates);
 
     SendMessagesHelper.SendMessageParams executeSendMessageHook(int account, SendMessagesHelper.SendMessageParams params);
 

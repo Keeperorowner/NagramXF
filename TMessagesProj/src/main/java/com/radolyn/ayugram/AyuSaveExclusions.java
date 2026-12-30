@@ -8,13 +8,13 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
-import org.telegram.tgnet.TLRPC;
 
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
 import tw.nekomimi.nekogram.NekoConfig;
+import org.telegram.tlgen.*;
 
 /**
  * Per-chat rules for keeping deleted messages and edit history.
@@ -126,7 +126,7 @@ public final class AyuSaveExclusions {
         final int neverFlags = getFlags(false);
         final int union = alwaysFlags | neverFlags;
         if ((union & FLAG_BOT_CHAT) != 0 && DialogObject.isChatDialog(dialogId) && botUserId > 0) {
-            TLRPC.User user = getUser(accountId, botUserId);
+            TLGen_User user = getUser(accountId, botUserId);
             if (user != null && user.bot) {
                 return (neverFlags & FLAG_BOT_CHAT) == 0;
             }
@@ -193,10 +193,10 @@ public final class AyuSaveExclusions {
             return FLAG_SECRET;
         }
         if (DialogObject.isUserDialog(dialogId)) {
-            TLRPC.User user = getUser(accountId, dialogId);
+            TLGen_User user = getUser(accountId, dialogId);
             return user != null && user.bot ? FLAG_BOT_USER : FLAG_USER;
         }
-        TLRPC.Chat chat = getChat(accountId, -dialogId);
+        TLGen_Chat chat = getChat(accountId, -dialogId);
         if (chat == null) {
             return 0;
         }
@@ -207,9 +207,9 @@ public final class AyuSaveExclusions {
         return isPublic ? FLAG_PUBLIC_GROUP : FLAG_PRIVATE_GROUP;
     }
 
-    private static TLRPC.User getUser(int accountId, long userId) {
+    private static TLGen_User getUser(int accountId, long userId) {
         MessagesController messagesController = MessagesController.getInstance(accountId);
-        TLRPC.User user = messagesController.getUser(userId);
+        TLGen_User user = messagesController.getUser(userId);
         if (user != null) {
             return user;
         }
@@ -220,9 +220,9 @@ public final class AyuSaveExclusions {
         return user;
     }
 
-    private static TLRPC.Chat getChat(int accountId, long chatId) {
+    private static TLGen_Chat getChat(int accountId, long chatId) {
         MessagesController messagesController = MessagesController.getInstance(accountId);
-        TLRPC.Chat chat = messagesController.getChat(chatId);
+        TLGen_Chat chat = messagesController.getChat(chatId);
         if (chat != null) {
             return chat;
         }

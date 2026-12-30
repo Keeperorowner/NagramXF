@@ -6,9 +6,9 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
-import org.telegram.tgnet.TLRPC;
 
 import java.util.HashSet;
+import org.telegram.tlgen.*;
 
 /**
  * Keeps the set of channel dialogs currently present in the dialogs list and
@@ -87,10 +87,10 @@ public class FeedChannelRegistry implements NotificationCenter.NotificationCente
 
     private void rebuild(boolean notify) {
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
-        LongSparseArray<TLRPC.Dialog> dialogs = messagesController.dialogs_dict;
+        LongSparseArray<TLGen_Dialog> dialogs = messagesController.dialogs_dict;
         HashSet<Long> current = new HashSet<>();
         for (int i = 0; i < dialogs.size(); i++) {
-            TLRPC.Dialog dialog = dialogs.valueAt(i);
+            TLGen_Dialog dialog = dialogs.valueAt(i);
             if (dialog != null && DialogObject.isChatDialog(dialog.id) && FeedController.isEligibleChannel(messagesController.getChat(Long.valueOf(-dialog.id)))) {
                 current.add(dialog.id);
             }

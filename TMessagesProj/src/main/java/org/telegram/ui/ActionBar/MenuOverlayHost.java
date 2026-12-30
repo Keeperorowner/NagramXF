@@ -40,12 +40,32 @@ public interface MenuOverlayHost {
      */
     boolean getMenuItemGlassRect(ActionBarMenuItem item, RectF out);
 
-    /** The menu's ordinary button strip. */
+    /** The menu's ordinary button strip; null when it stays in its place. */
+    @Nullable
     View getMenuView();
 
     /** The foreground of the pill from which this item opens its menu. */
+    @Nullable
     default View getMenuPillContent(ActionBarMenuItem item) {
         return getMenuView();
+    }
+
+    /** A view that stays in its place under the menu and is not dimmed with the screen: the cell of a long press menu. */
+    @Nullable
+    default View getMenuLiftedView() {
+        return null;
+    }
+
+    /** The card of {@link #getMenuLiftedView()} in its coordinates: the dim leaves it out. Returns the radius of its corners. */
+    default float getMenuLiftedShape(RectF out) {
+        final View view = getMenuLiftedView();
+        out.set(0, 0, view.getWidth(), view.getHeight());
+        return 0;
+    }
+
+    /** The top part of the overlay, in px, that {@link #getMenuLiftedView()} is not lifted over (the header). */
+    default int getMenuLiftedClipTop() {
+        return 0;
     }
 
     /** The overlay draws the glass of {@code item} while its menu is shown; null when it has closed. */
@@ -114,6 +134,15 @@ public interface MenuOverlayHost {
 
     /** How far above the top of the button's glass a menu growing down out of it starts. */
     default int getMenuRise() {
+        return 0;
+    }
+
+    /** How far the open menu growing down out of the button moves from its place at the button's end edge, in px. */
+    default int getMenuShiftX() {
+        return 0;
+    }
+
+    default int getMenuShiftY() {
         return 0;
     }
 

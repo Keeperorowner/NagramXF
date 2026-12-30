@@ -22,8 +22,14 @@ public final class AyuHistoryDeletion {
         this.minId = minId;
         this.maxId = maxId;
         this.messageIds = Collections.unmodifiableList(new ArrayList<>(messageIds));
-        this.savedIds = new HashSet<>(savedIds);
-        this.savedIds.retainAll(this.messageIds);
+        this.savedIds = new HashSet<>();
+        if (!savedIds.isEmpty()) {
+            Set<Integer> saved = new HashSet<>(savedIds);
+            for (Integer id : this.messageIds) {
+                if (saved.remove(id)) this.savedIds.add(id);
+                if (saved.isEmpty()) break;
+            }
+        }
         this.captured = captured;
     }
 

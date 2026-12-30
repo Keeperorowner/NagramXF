@@ -25,6 +25,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
@@ -138,7 +139,7 @@ public class DrawerActionCell extends FrameLayout {
         info.setClassName(TextView.class.getName());
     }
 
-    public void setBot(TLRPC.TL_attachMenuBot bot) {
+    public void setBot(TLGen_AttachMenuBot bot) {
         currentId = (int) bot.bot_id;
         try {
             if (bot.side_menu_disclaimer_needed) {
@@ -146,7 +147,7 @@ public class DrawerActionCell extends FrameLayout {
             } else {
                 textView.setText(bot.short_name);
             }
-            TLRPC.TL_attachMenuBotIcon botIcon = MediaDataController.getSideAttachMenuBotIcon(bot);
+            TLGen_AttachMenuBotIcon botIcon = MediaDataController.getSideAttachMenuBotIcon(bot);
             if (botIcon != null) {
                 TLRPC.PhotoSize photoSize = FileLoader.getClosestPhotoSizeWithSize(botIcon.icon.thumbs, 24 * 3);
                 SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(botIcon.icon.thumbs,  Theme.key_emptyListPlaceholder, 0.2f);

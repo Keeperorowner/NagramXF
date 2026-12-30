@@ -58,6 +58,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.XiaomiUtilities;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.MarkdownParser;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -114,7 +115,7 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
     private final LoadingTextView loadingTextView;
     private final ButtonWithCounterView mainButton;
     private final Markwon markwon;
-    private Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress;
+    private Utilities.Callback3<String, CharSequence, TLGen_RichMessage> onInsertPress;
     private Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress;
     private String prompt;
     private final AnimatedFloat sheetTopAnimated;
@@ -125,6 +126,7 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
     private final ThinkingDotsView thinkingDotsView;
     private boolean thinkingVisible;
     private boolean turnSaved;
+    private boolean retryOnError;
     private boolean useHistory;
     private boolean allowWebSearch;
     private boolean canOfferWebSearch;
@@ -264,28 +266,31 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
         mainButton.setText(LocaleController.getString(R.string.Close), false);
         mainButton.setLoading(true);
         mainButton.setOnClickListener(v -> {
-            client.stopRequest(currentRequestId);
-            dismiss();
+            if (retryOnError) {
+                generate();
+            } else {
+                dismiss();
+            }
         });
         this.containerView.addView(mainButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48f, Gravity.BOTTOM | Gravity.LEFT, 16f, 16f, 16f, 16f));
     }
 
     public static ResponseAlert showAlert(BaseFragment fragment, Client client, String prompt, boolean useHistory, boolean noForwards,
                                           Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss,
-                                          Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress) {
+                                          Utilities.Callback3<String, CharSequence, TLGen_RichMessage> onInsertPress) {
         return showAlert(fragment, client, prompt, null, useHistory, noForwards, onLinkPress, onDismiss, onInsertPress);
     }
 
     public static ResponseAlert showAlert(BaseFragment fragment, Client client, String prompt, String imagePath, boolean useHistory, boolean noForwards,
                                           Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, final Runnable onDismiss,
-                                          Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress) {
+                                          Utilities.Callback3<String, CharSequence, TLGen_RichMessage> onInsertPress) {
         return showAlert(fragment, client, prompt, imagePath, useHistory, noForwards, false, false, onLinkPress, onDismiss, onInsertPress);
     }
 
     public static ResponseAlert showAlert(BaseFragment fragment, Client client, String prompt, String imagePath, boolean useHistory, boolean noForwards,
                                           boolean canOfferWebSearch, boolean allowWebSearch,
                                           Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, final Runnable onDismiss,
-                                          Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress) {
+                                          Utilities.Callback3<String, CharSequence, TLGen_RichMessage> onInsertPress) {
         ResponseAlert alert = new ResponseAlert(fragment.getContext(), client, prompt, imagePath, useHistory, fragment.getResourceProvider()) {
             @Override
             public void dismiss() {
@@ -319,6 +324,10 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
     }
 
     private void updateMainButton(boolean loading, boolean error) {
+        if (retryOnError != error) {
+            retryOnError = error;
+            mainButton.setText(LocaleController.getString(error ? R.string.Retry : R.string.Close), true);
+        }
         mainButton.setLoading(loading);
         AndroidUtilities.updateViewVisibilityAnimated(headerView.optionsButton, !loading && !error, 0.5f, true);
         if (onInsertPress != null) {
@@ -361,7 +370,7 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
      * Parses an answer as markdown so the composer can keep its formatting when it is inserted.
      * Returns null when the answer has no renderable blocks.
      */
-    private TL_iv.RichMessage buildRichMessage(CharSequence response) {
+    private TLGen_RichMessage buildRichMessage(CharSequence response) {
         if (TextUtils.isEmpty(response)) {
             return null;
         }
@@ -371,7 +380,7 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
             if (blocks.isEmpty()) {
                 return null;
             }
-            TL_iv.RichMessage rich = new TL_iv.RichMessage();
+            TLGen_RichMessage rich = new TLGen_RichMessage();
             rich.blocks = blocks;
             return rich;
         } catch (Exception e) {
@@ -486,6 +495,8 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
         turnSaved = false;
         stopThinking();
         loadingTextView.setText(Emoji.replaceEmoji(prompt, loadingTextView.getPaint().getFontMetricsInt(), true));
+        adapter.updateMainView(loadingTextView);
+        updateMainButton(true);
         final boolean webSearch = allowWebSearch;
         if (AiController.getInstance().getSelected().isReasoningEnabled() && AiConfig.responseStreaming) {
             showThinking();
@@ -538,6 +549,10 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
             public void onError(int code, String message) {
                 stopThinking();
                 turnSaved = false;
+                // A retry can fail before its first chunk. Never show the previous answer as this one.
+                CharSequence error = LocaleController.getString(R.string.AIErrorInfo);
+                textView.setText(TextUtils.isEmpty(currentResponse) ? error : TextUtils.concat(error, "\n\n", textView.getText()));
+                currentResponse = null;
                 if (webSearch) {
                     BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(message).show();
                 } else {
@@ -614,7 +629,7 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
         this.onLinkPress = onLinkPress;
     }
 
-    private void setOnInsertPress(Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress) {
+    private void setOnInsertPress(Utilities.Callback3<String, CharSequence, TLGen_RichMessage> onInsertPress) {
         this.onInsertPress = onInsertPress;
     }
 
@@ -944,8 +959,6 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                 if (turnSaved) {
                     client.removeLastSavedTurn(currentRequestId);
                 }
-                adapter.updateMainView(loadingTextView);
-                updateMainButton(true);
                 generate();
             } else if (id == 3) {
                 new GenerateFromMessageBottomSheet(prompt, imagePath, fragment, context, data -> {
@@ -956,8 +969,6 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                     imagePath = data.imagePath();
                     useHistory = data.useHistory();
                     allowWebSearch = data.allowWebSearch();
-                    adapter.updateMainView(loadingTextView);
-                    updateMainButton(true);
                     generate();
                 }, useHistory, canOfferWebSearch).show();
             } else if (id == 4) {
@@ -966,8 +977,6 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                     imagePath = null;
                     useHistory = data.useHistory();
                     allowWebSearch = data.allowWebSearch();
-                    adapter.updateMainView(loadingTextView);
-                    updateMainButton(true);
                     generate();
                 }, false, canOfferWebSearch).show();
             } else if (id == 5 && fragment != null && !searchSources.isEmpty()) {
@@ -1021,9 +1030,7 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                     if (popup[0] != null) popup[0].dismiss();
                     if (service.isSelected()) return;
                     modelSelector.setText(service.getShortModel());
-                    adapter.updateMainView(loadingTextView);
                     AiConfig.setSelectedServices(service);
-                    updateMainButton(true);
                     generate();
                 });
                 layout.addView(item);
@@ -1077,8 +1084,6 @@ public abstract class ResponseAlert extends BottomSheet implements NotificationC
                     if (role.isSelected()) return;
                     titleTextView.setText(role.getName());
                     AiConfig.setSelectedRole(role);
-                    adapter.updateMainView(loadingTextView);
-                    updateMainButton(true);
                     generate();
                 });
             }

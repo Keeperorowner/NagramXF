@@ -14,6 +14,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import xyz.nextalone.nagram.NaConfig;
@@ -54,12 +55,12 @@ public abstract class WidePosts {
      */
     public static final class CommentsPostAuthorLoader {
         private final int currentAccount;
-        private final TLRPC.Chat channel;
+        private final TLGen_Chat channel;
         private final ArrayList<MessageObject> messages = new ArrayList<>();
         private ChatActivity chatActivity;
         private MessageObject originalMessage;
 
-        public CommentsPostAuthorLoader(int currentAccount, TLRPC.Chat channel) {
+        public CommentsPostAuthorLoader(int currentAccount, TLGen_Chat channel) {
             this.currentAccount = currentAccount;
             this.channel = channel;
         }
@@ -84,9 +85,9 @@ public abstract class WidePosts {
         }
 
         public int load(final int messageId, final BooleanSupplier cancelled) {
-            TLRPC.TL_channels_getMessages request = new TLRPC.TL_channels_getMessages();
+            TLMethod_channels_getMessages request = new TLMethod_channels_getMessages();
             request.channel = MessagesController.getInputChannel(channel);
-            request.id.add(messageId);
+            request.id.add(MessagesController.getInputMessage(messageId));
             return ConnectionsManager.getInstance(currentAccount).sendRequest(request, (response, error) ->
                     AndroidUtilities.runOnUIThread(() -> handleResponse(cancelled, response, messageId)));
         }
@@ -95,8 +96,8 @@ public abstract class WidePosts {
             if (cancelled != null && cancelled.getAsBoolean()) {
                 return;
             }
-            if (response instanceof TLRPC.messages_Messages) {
-                TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            if (response instanceof TLGen_messages_Messages) {
+                TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                 MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                 MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                 for (int i = 0; i < res.messages.size(); i++) {
@@ -203,7 +204,7 @@ public abstract class WidePosts {
         return Math.min(GROUP_GRID, maxRow);
     }
 
-    private static TLRPC.Chat getBroadcastChannel(MessageObject message) {
+    private static TLGen_Chat getBroadcastChannel(MessageObject message) {
         long channelId = getChannelId(message);
         return channelId != 0 ? MessagesController.getInstance(message.currentAccount).getChat(channelId) : null;
     }
@@ -220,7 +221,7 @@ public abstract class WidePosts {
         if (commentsChannelId != 0) {
             return commentsChannelId;
         }
-        TLRPC.Peer peer = message.messageOwner.peer_id;
+        TLGen_Peer peer = message.messageOwner.peer_id;
         if (peer != null) {
             return peer.channel_id;
         }
@@ -259,7 +260,7 @@ public abstract class WidePosts {
 
     public static long getEmbeddedProfileDialogId(MessageObject message) {
         if (shouldEmbedFeedChannelProfileAvatar(message)) {
-            TLRPC.Chat chat = FeedMessageUtils.resolveDisplayChannel(message);
+            TLGen_Chat chat = FeedMessageUtils.resolveDisplayChannel(message);
             return chat != null ? -chat.id : 0;
         }
         if (shouldEmbedCommentsChannelProfileAvatar(message)) {
@@ -269,7 +270,7 @@ public abstract class WidePosts {
         if (!shouldEmbedAuthorProfileAvatar(message)) {
             return 0;
         }
-        TLRPC.Peer fromId = message.messageOwner.from_id;
+        TLGen_Peer fromId = message.messageOwner.from_id;
         return fromId != null ? DialogObject.getPeerDialogId(fromId) : 0;
     }
 
@@ -281,7 +282,7 @@ public abstract class WidePosts {
         if (!FeedMessageUtils.hasProfileSignature(message)) {
             return 0;
         }
-        TLRPC.Peer fromId = message.messageOwner.from_id;
+        TLGen_Peer fromId = message.messageOwner.from_id;
         if (fromId == null) {
             return 0;
         }
@@ -353,7 +354,7 @@ public abstract class WidePosts {
         if (channelId == 0) {
             return false;
         }
-        TLRPC.Chat chat = MessagesController.getInstance(message.currentAccount).getChat(channelId);
+        TLGen_Chat chat = MessagesController.getInstance(message.currentAccount).getChat(channelId);
         return chat != null ? ChatObject.isChannelAndNotMegaGroup(chat) : message.messageOwner.post;
     }
 
@@ -371,7 +372,7 @@ public abstract class WidePosts {
         if (message.isOutOwner() || message.isSponsored() || message.isExpiredStory() || !message.needDrawAvatar()) {
             return false;
         }
-        TLRPC.MessageFwdHeader fwdHeader = message.messageOwner.fwd_from;
+        TLGen_MessageFwdHeader fwdHeader = message.messageOwner.fwd_from;
         if (fwdHeader != null && fwdHeader.psa_type != null && !fwdHeader.psa_type.isEmpty()) {
             return false;
         }
@@ -479,12 +480,12 @@ public abstract class WidePosts {
         }
     }
 
-    public static void registerCommentsPostContext(MessageObject message, TLRPC.Chat chat, MessageObject originalMessage) {
+    public static void registerCommentsPostContext(MessageObject message, TLGen_Chat chat, MessageObject originalMessage) {
         if (message == null || message.messageOwner == null || !ChatObject.isChannelAndNotMegaGroup(chat)) {
             return;
         }
         TLRPC.Message owner = message.messageOwner;
-        TLRPC.MessageFwdHeader fwdHeader = owner.fwd_from;
+        TLGen_MessageFwdHeader fwdHeader = owner.fwd_from;
         long fromChannelId = owner.from_id != null ? owner.from_id.channel_id : 0;
         long peerChannelId = owner.peer_id != null ? owner.peer_id.channel_id : 0;
         long savedFromChannelId = fwdHeader != null && fwdHeader.saved_from_peer != null ? fwdHeader.saved_from_peer.channel_id : 0;
@@ -569,7 +570,7 @@ public abstract class WidePosts {
         if (!isEmbeddedProfileAvatarMessage(message) || message.searchType == 4) {
             return false;
         }
-        TLRPC.Chat channel = getBroadcastChannel(message);
+        TLGen_Chat channel = getBroadcastChannel(message);
         return channel != null && (channel.signature_profiles || message.currentEvent != null)
                 && ChatObject.isChannelAndNotMegaGroup(channel);
     }
@@ -582,7 +583,7 @@ public abstract class WidePosts {
         if (commentsChannelId == 0) {
             return false;
         }
-        TLRPC.Chat chat = MessagesController.getInstance(message.currentAccount).getChat(commentsChannelId);
+        TLGen_Chat chat = MessagesController.getInstance(message.currentAccount).getChat(commentsChannelId);
         return getCommentsPostContext(message) != null || ChatObject.isChannelAndNotMegaGroup(chat);
     }
 

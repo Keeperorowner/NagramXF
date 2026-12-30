@@ -113,13 +113,13 @@ public abstract class RatePill extends BasePill implements NotificationCenter.No
     }
 
     @Override
+    protected boolean shouldForceRefresh() {
+        return PillStackConfig.checkAndClearPendingUpdate(getPillId()) || cache.cachedPrice.get() == null;
+    }
+
+    @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (PillStackConfig.checkAndClearPendingUpdate(getPillId())
-                || cache.cachedPrice.get() == null
-                || isRefreshDue()) {
-            onUpdateData(true);
-        }
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
     }
 

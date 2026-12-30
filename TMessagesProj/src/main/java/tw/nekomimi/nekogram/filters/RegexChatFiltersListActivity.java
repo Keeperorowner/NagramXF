@@ -14,7 +14,6 @@ import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.Theme;
@@ -27,6 +26,7 @@ import tw.nekomimi.nekogram.filters.popup.RegexChatFilterPopup;
 import tw.nekomimi.nekogram.filters.popup.RegexExcludedChatFilterPopup;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
+import org.telegram.tlgen.*;
 
 public class RegexChatFiltersListActivity extends BaseNekoSettingsActivity {
 
@@ -98,12 +98,12 @@ public class RegexChatFiltersListActivity extends BaseNekoSettingsActivity {
         try {
             String title = null;
             if (dialogId > 0) {
-                TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(dialogId);
                 if (user != null) {
                     title = ContactsController.formatName(user.first_name, user.last_name);
                 }
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-dialogId);
                 if (chat != null) {
                     title = chat.title;
                 }

@@ -4,7 +4,6 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.ChatActivity;
@@ -13,17 +12,18 @@ import org.telegram.ui.Components.ItemOptions;
 
 import java.util.ArrayList;
 import java.util.function.Consumer;
+import org.telegram.tlgen.*;
 
 /**
  * Channel-level actions shown from the feed UI: open, hide (with undo) and
  * leave. Leaving a channel also removes its rows from the feed timeline.
  */
 public abstract class FeedChannelActions {
-    public static boolean canLeave(TLRPC.Chat chat) {
+    public static boolean canLeave(TLGen_Chat chat) {
         return chat != null && !chat.creator && !ChatObject.isNotInChat(chat);
     }
 
-    public static void showAvatarMenu(ChatActivity chatActivity, ChatMessageCell cell, TLRPC.Chat chat, Runnable onOpen, Runnable onLeft, Consumer<ArrayList<Integer>> onRowsDeleted) {
+    public static void showAvatarMenu(ChatActivity chatActivity, ChatMessageCell cell, TLGen_Chat chat, Runnable onOpen, Runnable onLeft, Consumer<ArrayList<Integer>> onRowsDeleted) {
         if (chatActivity == null || cell == null || chat == null) {
             return;
         }
@@ -38,7 +38,7 @@ public abstract class FeedChannelActions {
                 .show();
     }
 
-    public static void leaveChannel(BaseFragment fragment, TLRPC.Chat chat, Runnable onLeft, Consumer<ArrayList<Integer>> onRowsDeleted) {
+    public static void leaveChannel(BaseFragment fragment, TLGen_Chat chat, Runnable onLeft, Consumer<ArrayList<Integer>> onRowsDeleted) {
         if (fragment == null || chat == null || fragment.getParentActivity() == null) {
             return;
         }

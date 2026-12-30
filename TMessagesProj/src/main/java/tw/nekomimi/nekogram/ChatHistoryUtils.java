@@ -8,10 +8,10 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.Cells.UserCell;
 
 import java.util.List;
+import org.telegram.tlgen.*;
 
 public final class ChatHistoryUtils {
 
@@ -35,7 +35,7 @@ public final class ChatHistoryUtils {
      */
     public static boolean isOfficialDialog(long dialogId, int account) {
         if (dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(account).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(account).getUser(dialogId);
             if (user != null) {
                 if (UserObject.isUserSelf(user) || UserObject.isReplyUser(user)) {
                     return true;

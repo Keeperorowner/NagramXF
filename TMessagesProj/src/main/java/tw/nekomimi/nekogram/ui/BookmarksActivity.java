@@ -9,9 +9,7 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -47,6 +45,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -261,7 +260,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
         tl.date = ConnectionsManager.getInstance(accountId).getCurrentTime();
         tl.out = true;
 
-        tl.from_id = new TLRPC.TL_peerUser();
+        tl.from_id = new TLGen_Peer_peerUser();
         tl.from_id.user_id = userId;
 
         tl.peer_id = createPeerId(dialogId);
@@ -281,20 +280,20 @@ public class BookmarksActivity extends NekoDelegateFragment {
         return new MessageObject(accountId, tl, false, true);
     }
 
-    private TLRPC.Peer createPeerId(long dialogId) {
-        TLRPC.Peer peerId = null;
+    private TLGen_Peer createPeerId(long dialogId) {
+        TLGen_Peer peerId = null;
         var peer = getMessagesController().getUserOrChat(dialogId);
-        if (peer instanceof TLRPC.User user) {
-            TLRPC.TL_peerUser p = new TLRPC.TL_peerUser();
+        if (peer instanceof TLGen_User user) {
+            TLGen_Peer_peerUser p = new TLGen_Peer_peerUser();
             p.user_id = user.id;
             peerId = p;
-        } else if (peer instanceof TLRPC.Chat chat) {
+        } else if (peer instanceof TLGen_Chat chat) {
             if (ChatObject.isChannel(chat)) {
-                TLRPC.TL_peerChannel p = new TLRPC.TL_peerChannel();
+                TLGen_Peer_peerChannel p = new TLGen_Peer_peerChannel();
                 p.channel_id = chat.id;
                 peerId = p;
             } else {
-                TLRPC.TL_peerChat p = new TLRPC.TL_peerChat();
+                TLGen_Peer_peerChat p = new TLGen_Peer_peerChat();
                 p.chat_id = chat.id;
                 peerId = p;
             }
@@ -305,15 +304,15 @@ public class BookmarksActivity extends NekoDelegateFragment {
         }
 
         if (DialogObject.isEncryptedDialog(dialogId)) {
-            TLRPC.TL_peerUser p = new TLRPC.TL_peerUser();
+            TLGen_Peer_peerUser p = new TLGen_Peer_peerUser();
             p.user_id = getUserConfig().getClientUserId();
             return p;
         } else if (dialogId > 0) {
-            TLRPC.TL_peerUser p = new TLRPC.TL_peerUser();
+            TLGen_Peer_peerUser p = new TLGen_Peer_peerUser();
             p.user_id = dialogId;
             return p;
         } else {
-            TLRPC.TL_peerChat p = new TLRPC.TL_peerChat();
+            TLGen_Peer_peerChat p = new TLGen_Peer_peerChat();
             p.chat_id = -dialogId;
             return p;
         }
@@ -325,7 +324,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
         }
 
         var peer = getMessagesController().getUserOrChat(dialogId);
-        if (peer instanceof TLRPC.Chat chat) {
+        if (peer instanceof TLGen_Chat chat) {
             if (!TextUtils.isEmpty(chat.username)) {
                 return "https://t.me/" + chat.username + "/" + messageId;
             }
@@ -333,7 +332,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
                 return "https://t.me/c/" + chat.id + "/" + messageId;
             }
             return "tg://openmessage?chat_id=" + chat.id + "&message_id=" + messageId;
-        } else if (peer instanceof TLRPC.User user) {
+        } else if (peer instanceof TLGen_User user) {
             return "tg://openmessage?user_id=" + user.id + "&message_id=" + messageId;
         }
 
@@ -348,8 +347,8 @@ public class BookmarksActivity extends NekoDelegateFragment {
         var peer = getMessagesController().getUserOrChat(dialogId);
         String name = switch (peer) {
             case null -> getString(R.string.BookmarksManager);
-            case TLRPC.User user -> user.first_name;
-            case TLRPC.Chat chat -> chat.title;
+            case TLGen_User user -> user.first_name;
+            case TLGen_Chat chat -> chat.title;
             default -> getString(R.string.BookmarksManager);
         };
 
@@ -457,19 +456,8 @@ public class BookmarksActivity extends NekoDelegateFragment {
         floatingDateView.setInvalidateColors(true);
         frameLayout.addView(floatingDateView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
 
-        emptyView = new AppCompatTextView(context) {
-            @Override
-            protected void onDraw(Canvas canvas) {
-                Theme.applyServiceShaderMatrix(getMeasuredWidth(), frameLayout.getBackgroundSizeY(), getX(), getY());
-                Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackground);
-                AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(30), dp(30), backgroundPaint);
-                if (Theme.hasGradientService()) {
-                    canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(30), dp(30), Theme.getThemePaint(Theme.key_paint_chatActionBackgroundDarken, getResourceProvider()));
-                }
-                super.onDraw(canvas);
-            }
-        };
+        emptyView = new AppCompatTextView(context);
+        emptyView.setBackground(Theme.createServiceDrawable(dp(30), emptyView, frameLayout, getResourceProvider()));
         emptyView.setText(getString(R.string.NoBookmarks));
         emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         emptyView.setTypeface(AndroidUtilities.bold());
@@ -660,7 +648,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
                     } else if (DialogObject.isUserDialog(did)) {
                         args.putLong("user_id", did);
                     } else {
-                        TLRPC.Chat chat = getMessagesController().getChat(-did);
+                        TLGen_Chat chat = getMessagesController().getChat(-did);
                         if (chat != null && chat.migrated_to != null) {
                             args.putLong("migrated_to", did);
                             did = -chat.migrated_to.channel_id;

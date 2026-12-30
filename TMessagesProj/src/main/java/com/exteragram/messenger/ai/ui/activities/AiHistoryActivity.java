@@ -2,7 +2,6 @@ package com.exteragram.messenger.ai.ui.activities;
 
 import android.content.Context;
 import android.view.View;
-import android.widget.FrameLayout;
 
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -34,6 +33,7 @@ public class AiHistoryActivity extends BasePreferencesActivity {
     private static final int CLEAR_HISTORY = 2;
 
     private final ArrayList<Entry> entries = new ArrayList<>();
+    private AiConfig.HistorySnapshot history;
     private int lastEntryId = 100;
 
     private static final class Entry {
@@ -92,12 +92,17 @@ public class AiHistoryActivity extends BasePreferencesActivity {
     @Override
     public boolean onFragmentCreate() {
         final boolean result = super.onFragmentCreate();
-        final ArrayList<Message> history = AiConfig.getConversationHistory();
-        for (int i = 0; i < history.size(); i++) {
-            entries.add(new Entry(lastEntryId++, history.get(i)));
+        loadHistory();
+        return result;
+    }
+
+    private void loadHistory() {
+        history = AiConfig.getConversationSnapshot();
+        entries.clear();
+        for (Message message : history.messages) {
+            entries.add(new Entry(lastEntryId++, message));
         }
         formatContents();
-        return result;
     }
 
     private void formatContents() {
@@ -150,8 +155,8 @@ public class AiHistoryActivity extends BasePreferencesActivity {
             return;
         }
         if (item.id == CLEAR_HISTORY) {
-            AiController.clearHistory(this, getResourceProvider(), true, () -> {
-                entries.clear();
+            AiController.confirmClearHistory(this, getResourceProvider(), history, cleared -> {
+                loadHistory();
                 refreshRows();
             });
             return;
@@ -197,37 +202,21 @@ public class AiHistoryActivity extends BasePreferencesActivity {
         return null;
     }
 
-    /**
-     * Removes a whole exchange when the message belongs to a user and assistant pair, otherwise
-     * removes the single entry, then stores the remaining messages back.
-     */
     private void deleteTurn(int id) {
-        int index = -1;
         for (int i = 0; i < entries.size(); i++) {
-            if (entries.get(i).id == id) {
-                index = i;
-                break;
+            Entry entry = entries.get(i);
+            if (entry.id != id) continue;
+            AiConfig.HistorySnapshot updated = AiConfig.deleteConversationTurn(history, i);
+            if (updated == null) {
+                loadHistory();
+            } else {
+                int removed = entries.size() - updated.messages.size();
+                int start = removed == 2 && "assistant".equals(entry.message.role()) ? i - 1 : i;
+                entries.subList(start, start + removed).clear();
+                history = updated;
             }
-        }
-        if (index == -1) {
+            refreshRows();
             return;
         }
-        int from = "assistant".equals(entries.get(index).message.role()) ? index - 1 : index;
-        int to = from + 1;
-        if (from < 0 || to >= entries.size()
-                || "assistant".equals(entries.get(from).message.role())
-                || !"assistant".equals(entries.get(to).message.role())) {
-            from = index;
-            to = index;
-        }
-        for (int i = to; i >= from; i--) {
-            entries.remove(i);
-        }
-        final ArrayList<Message> remaining = new ArrayList<>(entries.size());
-        for (Entry entry : entries) {
-            remaining.add(entry.message);
-        }
-        AiConfig.saveConversationHistory(remaining);
-        refreshRows();
     }
 }

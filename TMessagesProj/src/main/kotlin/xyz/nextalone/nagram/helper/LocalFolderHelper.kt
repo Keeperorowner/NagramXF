@@ -6,6 +6,7 @@ import org.telegram.messenger.MessagesStorage
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import xyz.nextalone.nagram.NaConfig
 
 /**
@@ -229,20 +230,20 @@ object LocalFolderHelper {
      * they can be offered inside Telegram's own chat folders screen.
      */
     @JvmStatic
-    fun getSuggestions(): ArrayList<TLRPC.TL_dialogFilterSuggested> {
-        val result = ArrayList<TLRPC.TL_dialogFilterSuggested>()
+    fun getSuggestions(): ArrayList<TLGen_DialogFilterSuggested> {
+        val result = ArrayList<TLGen_DialogFilterSuggested>()
         for (state in getAllFolders()) {
             if (state.enabled) {
                 continue
             }
-            val filter = TLRPC.TL_dialogFilter()
+            val filter = TLGen_DialogFilter_dialogFilter()
             filter.id = filterId(state.type)
             filter.title = TLRPC.TL_textWithEntities()
             filter.title.text = getName(state.type)
             filter.emoticon = getEmoticon(state.type)
             filter.flags = getFlags(state.type)
 
-            val suggested = TLRPC.TL_dialogFilterSuggested()
+            val suggested = TLGen_DialogFilterSuggested()
             suggested.filter = filter
             val description = getDescription(state.type)
             suggested.description = if (description.isEmpty()) {
@@ -257,7 +258,7 @@ object LocalFolderHelper {
 
     /** Non-null when the suggestion is one of ours rather than one the server sent. */
     @JvmStatic
-    fun folderTypeOf(suggested: TLRPC.TL_dialogFilterSuggested?): FolderType? {
+    fun folderTypeOf(suggested: TLGen_DialogFilterSuggested?): FolderType? {
         val id = suggested?.filter?.id ?: return null
         if (!isLocalFilterId(id)) {
             return null

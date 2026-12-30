@@ -4,22 +4,23 @@
  * You should have received a copy of the license in this archive (see LICENSE).
  */
 
-// ConnectionsManager in engine mode: the Rust MTProto engine (jni/mtproto-engine, EngineHost.h) carries every
-// session. tgnet keeps what sits above a session: the request queue and its admission (datacenter choice,
+// ConnectionsManager's sessions: the Rust MTProto engine (jni/mtproto-engine, EngineHost.h) carries every one of
+// them. tgnet keeps what sits above a session: the request queue and its admission (datacenter choice,
 // authorization export, the per-type caps, the download byte budget), the datacenter table and its permanent keys
-// in tgnet.dat, and the error policy of processRequestResult, which both backends share. The engine owns message
-// ids, containers, acknowledgements, salts, pings, reconnection, temporary keys (PFS) and initConnection.
+// in tgnet.dat, and the error policy of processRequestResult. The engine owns message ids, containers,
+// acknowledgements, salts, pings, reconnection, temporary keys (PFS) and initConnection.
 
 #include <algorithm>
+#include <arpa/inet.h>
 #include <cinttypes>
 #include <cmath>
+#include <android/log.h>
 #include <deque>
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 #include "ConnectionsManager.h"
 #include "EngineHost.h"
 #include "Datacenter.h"
-#include "Connection.h"
 #include "Request.h"
 #include "ByteArray.h"
 #include "BuffersStorage.h"
@@ -30,10 +31,9 @@
 #include "DownloadRequestBudget.h"
 #include "Config.h"
 
-
 // The connection type of a datacenter's permanent-key maker in EngineState::sessions (no real type is all ones).
 static const uint32_t ENGINE_KEY_MAKER_TYPE = 0xffffffff;
-// Temporary keys of engine sessions live a day, as tgnet's own (Handshake, HandshakeTypeTemp).
+// Temporary keys of engine sessions live a day.
 static const int32_t ENGINE_TEMP_KEY_LIFETIME = 24 * 60 * 60;
 static const uint32_t ENGINE_UPDATES_TOO_LONG = 0xe317af7e;
 // A shared temporary key is given to a new session only with this much of its life left (seconds).
@@ -121,40 +121,31 @@ struct EngineSetupStorage {
     }
 };
 
-void ConnectionsManager::setRustEngineRequested(bool value) {
-    rustEngineRequested = value;
-}
-
-bool ConnectionsManager::isEngineMode() {
-    return engineMode;
-}
-
 void ConnectionsManager::initEngine() {
-    if (!rustEngineRequested || engineMode) {
+    if (engine != nullptr) {
         return;
     }
     if (EngineHost::getInstance() == nullptr) {
-        if (LOGS_ENABLED) DEBUG_E("account%d: mtproto-engine unavailable, tgnet sessions stay", instanceNum);
-        return;
+        // Nothing else carries a session: a report with the reason instead of an account that never connects.
+        __android_log_assert(nullptr, "tgnet", "mtproto-engine did not start (ABI %u)", mt_engine_abi_version());
     }
-    engineMode = true;
     engine = new EngineState();
     engineLoadTemporaryKeys();
-    if (LOGS_ENABLED) DEBUG_D("account%d: sessions run on the Rust MTProto engine", instanceNum);
 }
 
 void ConnectionsManager::engineCollectAddresses(Datacenter *datacenter, bool media, uint32_t connectionType, EngineSetupStorage &storage) {
     uint8_t strategy = getIpStratagy();
     std::vector<TcpAddress> *lists[2] = {nullptr, nullptr};
     // Temp addresses (applyDnsConfig's backup ones) for the Temp connection, and for the key exchange while the
-    // datacenter has no permanent key (Datacenter::getCurrentAddress).
-    if (((connectionType & 0x0000ffff) == ConnectionTypeTemp || !datacenter->hasPermanentAuthKey()) && !datacenter->addressesIpv4Temp.empty()) {
+    // datacenter has no permanent key.
+    bool skipTemp = datacenter->tempAddressesSkipped && datacenter->getDatacenterId() == currentDatacenterId;
+    if (((connectionType & 0x0000ffff) == ConnectionTypeTemp || (!skipTemp && !datacenter->hasPermanentAuthKey())) && !datacenter->addressesIpv4Temp.empty()) {
         lists[0] = &datacenter->addressesIpv4Temp;
     } else {
         std::vector<TcpAddress> *ipv4 = media ? &datacenter->addressesIpv4Download : &datacenter->addressesIpv4;
         std::vector<TcpAddress> *ipv6 = media ? &datacenter->addressesIpv6Download : &datacenter->addressesIpv6;
-        // Both families, the preferred one first: tgnet's Connection leaves a strategy that keeps failing for
-        // USE_IPV4_IPV6_RANDOM, the engine walks on to the other family.
+        // Both families, the preferred one first: the engine walks on to the other one when the first keeps
+        // failing.
         if (strategy == USE_IPV6_ONLY) {
             lists[0] = ipv6;
             lists[1] = ipv4;
@@ -163,9 +154,6 @@ void ConnectionsManager::engineCollectAddresses(Datacenter *datacenter, bool med
             lists[1] = ipv6;
         }
     }
-    // tgnet's Connection tries each address on its own port, 443 and 5222 (Datacenter::defaultPorts), and the static
-    // addresses first through a proxy (Connection::connect, TcpAddressFlagStatic). The engine walks the list in order,
-    // so it gets the same candidates.
     bool viaProxy = !proxyAddress.empty();
     auto add = [&](TcpAddress &address, int32_t port) {
         for (auto &added : storage.addresses) {
@@ -301,7 +289,7 @@ void ConnectionsManager::engineFillEnvironment(MTEnvironment &environment, std::
 
 EngineSession *ConnectionsManager::getEngineSession(Datacenter *datacenter, uint32_t connectionType) {
     uint32_t baseType = connectionType & 0x0000ffff;
-    if (baseType == ConnectionTypePush || baseType == ConnectionTypeProxy || datacenter == nullptr || !datacenter->hasPermanentAuthKey()) {
+    if (proxyPending() || baseType == ConnectionTypePush || baseType == ConnectionTypeProxy || datacenter == nullptr || !datacenter->hasPermanentAuthKey()) {
         return nullptr;
     }
     uint32_t datacenterId = datacenter->getDatacenterId();
@@ -332,7 +320,7 @@ EngineSession *ConnectionsManager::getEngineSession(Datacenter *datacenter, uint
     }
 
     bool cdn = datacenter->isCdnDatacenter;
-    bool media = Connection::isMediaConnectionType((ConnectionType) baseType) && datacenter->hasMediaAddress();
+    bool media = isMediaConnectionType(baseType) && datacenter->hasMediaAddress();
     EngineSetupStorage storage;
     engineCollectAddresses(datacenter, media, connectionType, storage);
     if (storage.addresses.empty()) {
@@ -347,7 +335,7 @@ EngineSession *ConnectionsManager::getEngineSession(Datacenter *datacenter, uint
     setup.framing = MTFramingAbridged;
     setup.addresses = storage.addresses.data();
     setup.address_count = storage.addresses.size();
-    engineFillProxy(setup.proxy, proxyAddress, proxyPort, proxyUser, proxyPassword, proxySecret, storage);
+    engineFillProxy(setup.proxy, proxyEndpoint, proxyPort, proxyUser, proxyPassword, proxySecret, storage);
     ByteArray *authKey = datacenter->authKeyPerm;
     // A permanent key made a moment ago goes in after the session is made: only then does the engine give it its
     // immunity (session_pfs.rs PFS_PERMANENT_KEY_IMMUNITY, 60 s), in which refused binds are retried, not reported as
@@ -435,12 +423,12 @@ void ConnectionsManager::engineRememberAddresses(EngineSession &session, EngineS
 void ConnectionsManager::engineMakeAuthKey(Datacenter *datacenter) {
     uint32_t datacenterId = datacenter->getDatacenterId();
     uint64_t key = engineSessionKey(datacenterId, ENGINE_KEY_MAKER_TYPE);
-    if (engine->sessions.find(key) != engine->sessions.end() || datacenter->hasPermanentAuthKey()) {
+    if (proxyPending() || engine->sessions.find(key) != engine->sessions.end() || datacenter->hasPermanentAuthKey()) {
         return;
     }
     std::string publicKey = testBackend ? ENGINE_TEST_KEY : ENGINE_PRODUCTION_KEY;
     if (datacenter->isCdnDatacenter) {
-        // A CDN's key is exchanged with its own RSA key, from help.getCdnConfig (as tgnet's Handshake does).
+        // A CDN's key is exchanged with its own RSA key, from help.getCdnConfig.
         auto cdnKey = engine->cdnKeys.find((int32_t) datacenterId);
         if (cdnKey == engine->cdnKeys.end()) {
             int64_t now = getCurrentTimeMonotonicMillis();
@@ -458,7 +446,7 @@ void ConnectionsManager::engineMakeAuthKey(Datacenter *datacenter) {
                         engine->cdnKeys[key->dc_id] = key->public_key;
                     }
                     if (LOGS_ENABLED) DEBUG_D("account%d: engine: %d CDN keys", instanceNum, (int32_t) config->public_keys.size());
-                    processRequestQueue(AllConnectionTypes, 0);
+                    processRequestQueue();
                 }, nullptr, nullptr, RequestFlagEnableUnauthorized | RequestFlagWithoutLogin, DEFAULT_DATACENTER_ID, ConnectionTypeGeneric, true);
             }
             return;
@@ -477,7 +465,7 @@ void ConnectionsManager::engineMakeAuthKey(Datacenter *datacenter) {
     setup.framing = MTFramingAbridged;
     setup.addresses = storage.addresses.data();
     setup.address_count = storage.addresses.size();
-    engineFillProxy(setup.proxy, proxyAddress, proxyPort, proxyUser, proxyPassword, proxySecret, storage);
+    engineFillProxy(setup.proxy, proxyEndpoint, proxyPort, proxyUser, proxyPassword, proxySecret, storage);
     setup.generate_key = 1;
     storage.publicKeys.push_back(storage.keep(publicKey));
     setup.public_keys_pem = storage.publicKeys.data();
@@ -624,7 +612,7 @@ void ConnectionsManager::engineDestroyMainSessions() {
     }
 }
 
-void ConnectionsManager::engineApplyAddresses(uint32_t datacenterId) {
+void ConnectionsManager::engineApplyAddresses(uint32_t datacenterId, bool applyOrder) {
     for (auto &iter : engine->sessions) {
         EngineSession &session = iter.second;
         if (datacenterId != DEFAULT_DATACENTER_ID && session.datacenterId != datacenterId) {
@@ -638,14 +626,15 @@ void ConnectionsManager::engineApplyAddresses(uint32_t datacenterId) {
         uint32_t type = session.keyMaker ? ConnectionTypeGeneric : session.connectionType;
         engineCollectAddresses(datacenter, session.media, type, storage);
         if (!storage.addresses.empty()) {
-            // The engine reconnects on any change of the list, its order included: only a changed set of addresses
-            // goes to it, not the reordering engineCollectAddresses does by the working address.
+            // Changing order reconnects the session. Only force it for a new IP strategy or proxy.
             std::vector<std::string> kept = session.addresses;
             std::vector<std::string> previous = kept;
             engineRememberAddresses(session, storage);
             std::vector<std::string> current = session.addresses;
-            std::sort(previous.begin(), previous.end());
-            std::sort(current.begin(), current.end());
+            if (!applyOrder) {
+                std::sort(previous.begin(), previous.end());
+                std::sort(current.begin(), current.end());
+            }
             if (previous == current) {
                 session.addresses = std::move(kept);
                 continue;
@@ -659,13 +648,14 @@ void ConnectionsManager::engineApplyProxy() {
     for (auto &iter : engine->sessions) {
         EngineSetupStorage storage;
         MTProxy proxy;
-        engineFillProxy(proxy, proxyAddress, proxyPort, proxyUser, proxyPassword, proxySecret, storage);
+        engineFillProxy(proxy, proxyEndpoint, proxyPort, proxyUser, proxyPassword, proxySecret, storage);
         mt_session_set_proxy(EngineHost::getInstance()->engine(), iter.second.handle, &proxy);
     }
     // Static addresses go first through a proxy (engineCollectAddresses); what worked without it says nothing now.
     engine->workingAddresses.clear();
-    engineApplyAddresses(DEFAULT_DATACENTER_ID);
+    engineApplyAddresses(DEFAULT_DATACENTER_ID, true);
     engineApplyEnvironment();
+    engineProcessProxyChecks(true);
 }
 
 void ConnectionsManager::engineApplyEnvironment() {
@@ -707,7 +697,7 @@ void ConnectionsManager::engineSetOnline(bool online) {
 // session id is the engine's own, and account.registerDevice with token_type 7 needs it). An update arriving then
 // wakes the app as an internal push does.
 bool ConnectionsManager::engineSessionSleeps(bool main) {
-    return engine->paused && !(main && pushConnectionEnabled && currentUserId != 0);
+    return proxyPending() || (engine->paused && !(main && pushConnectionEnabled && currentUserId != 0));
 }
 
 void ConnectionsManager::engineSetPaused(bool paused) {
@@ -720,14 +710,14 @@ void ConnectionsManager::engineSetPaused(bool paused) {
     if (!paused && engine->mainStateFlags >= 0) {
         engineApplyConnectionState((uint32_t) engine->mainStateFlags);
     }
-    if (paused && !engineSessionSleeps(true)) {
-        // The push connection's stand-in must exist even with nothing to send (it is made by the first request).
-        getEngineSession(getDatacenterWithId(currentDatacenterId), ConnectionTypeGeneric);
-    }
     engineApplyPause();
 }
 
 void ConnectionsManager::engineApplyPause() {
+    if (engine->paused && !engineSessionSleeps(true)) {
+        // Keep the push session alive even when proxy resolution finishes during sleep.
+        getEngineSession(getDatacenterWithId(currentDatacenterId), ConnectionTypeGeneric);
+    }
     for (auto &iter : engine->sessions) {
         EngineSession &session = iter.second;
         bool sleeps = engineSessionSleeps(session.main);
@@ -895,13 +885,52 @@ void ConnectionsManager::engineShareTemporaryKey(EngineSession &session, int64_t
     engineSaveTemporaryKeys();
 }
 
-// The longest a proxy check waits for its answer, as tgnet's own (a ping on a Proxy connection, 10 s timeout).
+// The longest a proxy check waits for its answer, in ms.
 static const int64_t ENGINE_PROXY_CHECK_TIMEOUT = 10000;
 
-void ConnectionsManager::engineCheckProxy(ProxyCheckInfo *proxyCheckInfo) {
-    std::unique_ptr<ProxyCheckInfo> info(proxyCheckInfo);
-    Datacenter *datacenter = getDatacenterWithId(DEFAULT_DATACENTER_ID);
-    if (datacenter == nullptr || !datacenter->hasPermanentAuthKey()) {
+std::string ConnectionsManager::proxyLiteralAddress(const std::string &address) {
+    in_addr ipv4{};
+    if (inet_pton(AF_INET, address.c_str(), &ipv4) == 1) {
+        return address;
+    }
+    std::string host = address.size() > 2 && address.front() == '[' && address.back() == ']' ? address.substr(1, address.size() - 2) : address;
+    in6_addr ipv6{};
+    return inet_pton(AF_INET6, host.c_str(), &ipv6) == 1 ? host : "";
+}
+
+void ConnectionsManager::onProxyHostResolved(int64_t requestId, std::string address) {
+    scheduleTask([this, requestId, address] {
+        const std::string endpoint = proxyLiteralAddress(address);
+        // Negative ids belong to the selected proxy; a setting change invalidates the previous lookup.
+        if (requestId < 0) {
+            if (requestId != proxyResolveId || proxyAddress.empty() || endpoint.empty() || proxyEndpoint == endpoint ||
+                (!proxyPending() && engine->connectingSince == 0)) {
+                return;
+            }
+            proxyEndpoint = endpoint;
+            engineApplyProxy();
+            engineApplyPause();
+            processRequestQueue();
+            return;
+        }
+        for (auto it = engine->pendingProxyChecks.begin(); it != engine->pendingProxyChecks.end(); ++it) {
+            auto &info = **it;
+            if (info.pingId == requestId && info.resolving) {
+                if (endpoint.empty()) {
+                    info.onRequestTime(-1);
+                    engine->pendingProxyChecks.erase(it);
+                } else {
+                    info.address = endpoint;
+                    info.resolving = false;
+                }
+                break;
+            }
+        }
+    });
+}
+
+void ConnectionsManager::engineCheckProxy(std::unique_ptr<ProxyCheckInfo> info, Datacenter *datacenter) {
+    if (!datacenter->hasPermanentAuthKey()) {
         info->onRequestTime(-1);
         return;
     }
@@ -919,7 +948,11 @@ void ConnectionsManager::engineCheckProxy(ProxyCheckInfo *proxyCheckInfo) {
     setup.framing = MTFramingAbridged;
     setup.addresses = storage.addresses.data();
     setup.address_count = storage.addresses.size();
-    engineFillProxy(setup.proxy, info->address, info->port, info->username, info->password, info->secret, storage);
+    if (info->isDatacenterCheck()) {
+        engineFillProxy(setup.proxy, proxyEndpoint, proxyPort, proxyUser, proxyPassword, proxySecret, storage);
+    } else {
+        engineFillProxy(setup.proxy, info->address, info->port, info->username, info->password, info->secret, storage);
+    }
     ByteArray *authKey = datacenter->authKeyPerm;
     setup.auth_key = MTBytes{authKey->bytes, authKey->length};
     storage.publicKeys.push_back(storage.keep(testBackend ? ENGINE_TEST_KEY : ENGINE_PRODUCTION_KEY));
@@ -950,32 +983,76 @@ void ConnectionsManager::engineCheckProxy(ProxyCheckInfo *proxyCheckInfo) {
     EngineProxyCheck &check = engine->proxyChecks[handle];
     check.info = std::move(info);
     check.requestId = value.id;
-    check.startTime = getCurrentTimeMonotonicMillis();
     if (LOGS_ENABLED) DEBUG_D("account%d: engine proxy check %" PRId64 " on session %" PRIu64, instanceNum, check.info->pingId, handle);
 }
 
-void ConnectionsManager::engineCheckProxyTimeouts() {
+void ConnectionsManager::engineProcessProxyChecks(bool routeChanged) {
     int64_t now = getCurrentTimeMonotonicMillis();
+    auto &pending = engine->pendingProxyChecks;
     for (auto iter = engine->proxyChecks.begin(); iter != engine->proxyChecks.end();) {
-        if (now - iter->second.startTime < ENGINE_PROXY_CHECK_TIMEOUT) {
+        auto &info = iter->second.info;
+        if (now - info->startedAt >= ENGINE_PROXY_CHECK_TIMEOUT) {
+            if (LOGS_ENABLED) DEBUG_D("account%d: engine proxy check %" PRId64 " timed out", instanceNum, info->pingId);
+            info->onRequestTime(-1);
+        } else if (routeChanged && info->isDatacenterCheck()) {
+            // A DC probe follows the account route, unlike a test of an individual proxy.
+            pending.push_front(std::move(info));
+        } else {
             iter++;
             continue;
         }
-        if (LOGS_ENABLED) DEBUG_D("account%d: engine proxy check %" PRId64 " timed out", instanceNum, iter->second.info->pingId);
-        iter->second.info->onRequestTime(-1);
         EngineHost::getInstance()->destroySession(iter->first);
         iter = engine->proxyChecks.erase(iter);
     }
+
+    // DNS and DC preparation share the same per-account slots as checks on the wire.
+    size_t waiting = 0;
+    for (auto it = pending.begin(); it != pending.end() && engine->proxyChecks.size() + waiting < PROXY_CONNECTIONS_COUNT;) {
+        auto &info = **it;
+        if (info.startedAt == 0) {
+            info.startedAt = now;
+        }
+        const bool dcCheck = info.isDatacenterCheck();
+        Datacenter *datacenter = getDatacenterWithId(dcCheck ? info.port : DEFAULT_DATACENTER_ID);
+        if (datacenter == nullptr || datacenter->isCdnDatacenter || now - info.startedAt >= ENGINE_PROXY_CHECK_TIMEOUT) {
+            info.onRequestTime(-1);
+            it = pending.erase(it);
+            continue;
+        }
+        if (dcCheck) {
+            // The DC status page passes the target id as the port, and uses the account's current route.
+            if (proxyPending() || !datacenter->hasPermanentAuthKey()) {
+                engineMakeAuthKey(datacenter);
+                ++waiting;
+                ++it;
+                continue;
+            }
+        } else {
+            const std::string endpoint = proxyLiteralAddress(info.address);
+            if (endpoint.empty()) {
+                if (!info.resolving && delegate != nullptr) {
+                    info.resolving = true;
+                    delegate->resolveProxyHost(instanceNum, info.pingId, info.address);
+                }
+                ++waiting;
+                ++it;
+                continue;
+            }
+            info.address = endpoint;
+        }
+        auto check = std::move(*it);
+        it = pending.erase(it);
+        engineCheckProxy(std::move(check), datacenter);
+    }
 }
 
-// tgnet asks Java for backup addresses (DNS-over-HTTPS, help.configSimple) when its home connection keeps failing for
-// 20 s (5 s for a blocked client) with no proxy (onConnectionClosed); the engine has no such callback, so the main
-// session's time spent connecting stands for it. The answer comes back through applyDnsConfig as tgnet's.
+// Java is asked for backup addresses (DNS-over-HTTPS, help.configSimple) when the main session has been connecting for
+// 20 s (5 s for a blocked client) with no proxy (engineCheckReachability). The answer comes back through applyDnsConfig.
 void ConnectionsManager::engineApplyConnectionState(uint32_t flags) {
     ConnectionState state;
     if ((flags & MTConnectionStateNetworkAvailable) == 0) {
         state = ConnectionStateWaitingForNetwork;
-    } else if (flags & MTConnectionStateConnected) {
+    } else if ((flags & MTConnectionStateConnected) && !proxyPending()) {
         state = ConnectionStateConnected;
     } else {
         state = proxyAddress.empty() ? ConnectionStateConnecting : ConnectionStateConnectingViaProxy;
@@ -1004,25 +1081,43 @@ void ConnectionsManager::engineHeardFromServer(EngineSession &session) {
 }
 
 void ConnectionsManager::engineCheckReachability() {
-    if (engine->connectingSince == 0 || engine->paused || !networkAvailable || !proxyAddress.empty() || delegate == nullptr) {
+    if (!networkAvailable || delegate == nullptr) {
         return;
     }
     int64_t now = getCurrentTimeMonotonicMillis();
+    if (!proxyAddress.empty()) {
+        if (engine->paused && !(pushConnectionEnabled && currentUserId != 0) && requestsQueue.empty() && engine->pendingProxyChecks.empty()) {
+            return;
+        }
+        const bool stalled = engine->connectingSince != 0 && now - engine->connectingSince >= ENGINE_PROXY_CHECK_TIMEOUT;
+        if (now >= nextProxyResolveTime && (proxyPending() || stalled) && proxyLiteralAddress(proxyAddress).empty()) {
+            nextProxyResolveTime = now + ENGINE_PROXY_CHECK_TIMEOUT;
+            delegate->resolveProxyHost(instanceNum, --proxyResolveId, proxyAddress);
+        }
+        return;
+    }
     int64_t limit = clientBlocked ? 5000 : 20000;
-    if (now - engine->connectingSince < limit) {
+    if (engine->paused || engine->connectingSince == 0 || now - engine->connectingSince < limit) {
         return;
     }
     engine->connectingSince = now;
+    Datacenter *home = getDatacenterWithId(currentDatacenterId);
+    if (home != nullptr && !home->hasPermanentAuthKey() && !home->tempAddressesSkipped && !home->addressesIpv4Temp.empty() &&
+        (!home->addressesIpv4.empty() || !home->addressesIpv6.empty())) {
+        // Retry the regular addresses before asking for another set of DNS backup addresses.
+        home->tempAddressesSkipped = true;
+        engineApplyAddresses(currentDatacenterId);
+        return;
+    }
     requestingSecondAddressByTlsHashMismatch = false;
     requestingSecondAddress = 0;
     if (LOGS_ENABLED) DEBUG_D("account%d: engine main session connecting for %d s, requesting backup addresses", instanceNum, (int32_t) (limit / 1000));
     delegate->onRequestNewServerIpAndPort(requestingSecondAddress, instanceNum);
 }
 
-void ConnectionsManager::processRequestQueueEngine() {
-    engineCheckProxyTimeouts();
+void ConnectionsManager::processRequestQueue() {
+    engineProcessProxyChecks();
     std::map<uint32_t, uint32_t> downloadRunning;
-    std::map<uint32_t, uint32_t> downloadCancelRunning;
     std::vector<uint32_t> unknownDatacenters;
     std::vector<Datacenter *> keylessDatacenters;
     std::vector<Datacenter *> unauthorized;
@@ -1061,11 +1156,7 @@ void ConnectionsManager::processRequestQueueEngine() {
     for (auto iter = runningRequests.begin(); iter != runningRequests.end();) {
         Request *request = iter->get();
         if (request->cancelled) {
-            if (request->doNotClearOnDrop && currentTime > request->clearAfter) {
-                iter = runningRequests.erase(iter);
-            } else {
-                iter++;
-            }
+            iter++;
             continue;
         }
         uint32_t datacenterId = request->datacenterId;
@@ -1083,8 +1174,7 @@ void ConnectionsManager::processRequestQueueEngine() {
                 }
                 break;
             case ConnectionTypeDownload: {
-                auto &map = request->isCancelRequest() ? downloadCancelRunning : downloadRunning;
-                map[datacenterId]++;
+                downloadRunning[datacenterId]++;
                 break;
             }
             case ConnectionTypeUpload:
@@ -1124,7 +1214,7 @@ void ConnectionsManager::processRequestQueueEngine() {
             request->retryCount++;
             if ((request->connectionType & ConnectionTypeDownload) && !request->premiumFloodWait && !request->failedByFloodWait &&
                 request->retryCount >= ((request->requestFlags & RequestFlagForceDownload) ? 10u : 6u)) {
-                // As tgnet's own loop: a download that keeps failing ends with RETRY_LIMIT.
+                // A download that keeps failing ends with RETRY_LIMIT.
                 TL_error error;
                 error.code = -123;
                 error.text = "RETRY_LIMIT";
@@ -1227,13 +1317,12 @@ void ConnectionsManager::processRequestQueueEngine() {
                     }
                     break;
                 }
-                auto &map = request->isCancelRequest() ? downloadCancelRunning : downloadRunning;
-                uint32_t max = request->isCancelRequest() ? MAX_DOWNLOAD_REQUESTS_CANCELS : (currentUserPremium ? MAX_DOWNLOAD_REQUESTS_PREMIUM : MAX_DOWNLOAD_REQUESTS);
-                if (map[datacenterId] >= max) {
+                uint32_t max = currentUserPremium ? MAX_DOWNLOAD_REQUESTS_PREMIUM : MAX_DOWNLOAD_REQUESTS;
+                if (downloadRunning[datacenterId] >= max) {
                     iter++;
                     continue;
                 }
-                map[datacenterId]++;
+                downloadRunning[datacenterId]++;
                 break;
             }
             case ConnectionTypeUpload:
@@ -1269,7 +1358,7 @@ void ConnectionsManager::processRequestQueueEngine() {
     for (auto datacenter : keylessDatacenters) {
         engineMakeAuthKey(datacenter);
     }
-    if (currentUserId) {
+    if (currentUserId && !simBindFrozen) {
         for (auto datacenter : unauthorized) {
             uint32_t id = datacenter->getDatacenterId();
             if (id != currentDatacenterId && id != movingToDatacenterId && !datacenter->isExportingAuthorization()) {
@@ -1280,9 +1369,6 @@ void ConnectionsManager::processRequestQueueEngine() {
 }
 
 void ConnectionsManager::onEngineEvent(uint64_t handle, EngineEvent &event) {
-    if (!engineMode) {
-        return;
-    }
     auto checkIter = engine->proxyChecks.find(handle);
     if (checkIter != engine->proxyChecks.end()) {
         EngineProxyCheck &check = checkIter->second;
@@ -1382,7 +1468,7 @@ void ConnectionsManager::onEngineEvent(uint64_t handle, EngineEvent &event) {
         case MTEventKindPong:
             engineHeardFromServer(session);
             if (session.main && event.value1 > 0) {
-                // Java takes it off download times for the bandwidth estimate, as tgnet's own ping (ms).
+                // Java takes it off download times for the bandwidth estimate (ms).
                 auto rtt = (int32_t) lround(event.value1 * 1000);
                 currentPingTimeLive = currentPingTimeLive == 0 ? rtt : (rtt + currentPingTimeLive) / 2;
             }
@@ -1427,7 +1513,7 @@ void ConnectionsManager::onEngineEvent(uint64_t handle, EngineEvent &event) {
             }
             saveConfig();
             if (LOGS_ENABLED) DEBUG_D("account%d: engine made the permanent key 0x%" PRIx64 " of dc%u", instanceNum, datacenter->authKeyPermId, datacenterId);
-            processRequestQueue(AllConnectionTypes, datacenterId);
+            processRequestQueue();
             break;
         }
         case MTEventKindAddressResult: {
@@ -1453,7 +1539,7 @@ void ConnectionsManager::onEngineEvent(uint64_t handle, EngineEvent &event) {
             bool madeHere = (event.flags & 1) == 0;
             if (madeHere && session.madeTemporaryKey.size() == 256 && engineKeyId(session.madeTemporaryKey.data()) == event.integer1) {
                 engineShareTemporaryKey(session, event.integer1, (int32_t) event.integer2, (int64_t) event.requestId);
-                processRequestQueue(0, 0);
+                processRequestQueue();
             }
             break;
         }
@@ -1489,13 +1575,13 @@ void ConnectionsManager::onEngineEvent(uint64_t handle, EngineEvent &event) {
             break;
         case MTEventKindAuthorizationRequired:
         case MTEventKindSoftAuthReset:
-            // tgnet's own 401 / 406 handling (processRequestResult) decides on logout.
+            // The 401 / 406 handling of processRequestResult decides on logout.
             if (LOGS_ENABLED) DEBUG_D("account%d: engine dc%u kind %d %s", instanceNum, session.datacenterId, event.kind, event.text.c_str());
             break;
         case MTEventKindPermanentKeyInvalid: {
-            // The server refuses binds to the permanent key: it does not know it any more. tgnet does what its own
-            // bind refusal (ENCRYPTED_MESSAGE_INVALID) leads to: a foreign datacenter's key and authorization go and
-            // are made again; on the home datacenter the account is logged out (before login only the key goes).
+            // The server refuses binds to the permanent key: it does not know it any more. A foreign datacenter's key
+            // and authorization go and are made again; on the home datacenter the account is logged out (before login
+            // only the key goes).
             uint32_t datacenterId = session.datacenterId;
             bool home = datacenterId == currentDatacenterId;
             auto &refused = engine->refusedPermanentKeys;
@@ -1619,7 +1705,7 @@ void ConnectionsManager::onEngineRequestEvent(EngineSession &session, EngineEven
         if (event.code == 500 && event.text == "TEMP_KEY_ROTATED") {
             // The engine dropped a temporary key with the request on it: it goes again at once under the new key.
             request->minStartTime = 0;
-            processRequestQueue(0, 0);
+            processRequestQueue();
             return;
         }
         if (isEngineTerminalError(event.text)) {
@@ -1631,7 +1717,7 @@ void ConnectionsManager::onEngineRequestEvent(EngineSession &session, EngineEven
             request->completed = true;
             removeRequestFromGuid(token);
             runningRequests.erase(iter);
-            processRequestQueue(0, 0);
+            processRequestQueue();
             return;
         }
         if (event.code == 303) {
@@ -1639,7 +1725,7 @@ void ConnectionsManager::onEngineRequestEvent(EngineSession &session, EngineEven
             if (migrateTo != DEFAULT_DATACENTER_ID && acceptsMigrateError(session.datacenterId, migrateTo)) {
                 // The request stays: it goes to the new home datacenter once the move is done.
                 moveToDatacenter(migrateTo);
-                processRequestQueue(0, 0);
+                processRequestQueue();
                 return;
             }
         }
@@ -1656,5 +1742,5 @@ void ConnectionsManager::onEngineRequestEvent(EngineSession &session, EngineEven
     }
     result.reset();
     delete data;
-    processRequestQueue(0, 0);
+    processRequestQueue();
 }

@@ -69,6 +69,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -180,7 +181,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     FrameLayout customReactionsContainer;
 
     private List<ReactionsLayoutInBubble.VisibleReaction> visibleReactionsList = new ArrayList<>(20);
-    private List<TLRPC.TL_availableReaction> premiumLockedReactions = new ArrayList<>(10);
+    private List<TLGen_AvailableReaction> premiumLockedReactions = new ArrayList<>(10);
     public List<ReactionsLayoutInBubble.VisibleReaction> allReactionsList = new ArrayList<>(20);
 
     private LinearLayoutManager linearLayoutManager;
@@ -1150,7 +1151,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         invalidate();
     }
 
-    public void setMessage(MessageObject message, TLRPC.ChatFull chatFull, boolean animated) {
+    public void setMessage(MessageObject message, TLGen_ChatFull chatFull, boolean animated) {
         this.messageObject = message;
         int chosenCount = 0;
         if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.reactions != null) {
@@ -1162,7 +1163,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         }
         hitLimit = type == TYPE_DEFAULT && messageObject != null && chosenCount >= MessagesController.getInstance(currentAccount).getChatMaxUniqReactions(messageObject.getDialogId());
         channelReactions = type == TYPE_DEFAULT && messageObject != null && ChatObject.isChannelAndNotMegaGroup(MessagesController.getInstance(currentAccount).getChat(-messageObject.getDialogId()));
-        TLRPC.ChatFull reactionsChat = chatFull;
+        TLGen_ChatFull reactionsChat = chatFull;
         List<ReactionsLayoutInBubble.VisibleReaction> visibleReactions = new ArrayList<>();
         if (message != null && message.isForwardedChannelPost()) {
             reactionsChat = MessagesController.getInstance(currentAccount).getChatFull(-message.getFromChatId());
@@ -1197,16 +1198,16 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                 hasStar = true;
                 visibleReactions.add(ReactionsLayoutInBubble.VisibleReaction.asStar());
             }
-            if (reactionsChat.available_reactions instanceof TLRPC.TL_chatReactionsAll) {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(reactionsChat.id);
+            if (reactionsChat.available_reactions instanceof TLGen_ChatReactions_chatReactionsAll) {
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(reactionsChat.id);
                 if (chat != null && !ChatObject.isChannelAndNotMegaGroup(chat)) {
                     allReactionsAvailable = true;
                 } else {
                     allReactionsAvailable = false;
                 }
                 fillRecentReactionsList(visibleReactions);
-            } else if (reactionsChat.available_reactions instanceof TLRPC.TL_chatReactionsSome) {
-                TLRPC.TL_chatReactionsSome reactionsSome = (TLRPC.TL_chatReactionsSome) reactionsChat.available_reactions;
+            } else if (reactionsChat.available_reactions instanceof TLGen_ChatReactions_chatReactionsSome) {
+                TLGen_ChatReactions_chatReactionsSome reactionsSome = (TLGen_ChatReactions_chatReactionsSome) reactionsChat.available_reactions;
 
                 ArrayList<String> emoticons = new ArrayList<>();
                 ArrayList<Long> documentIds = new ArrayList<>();
@@ -1233,7 +1234,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                 }
 
                 for (TLRPC.Reaction s : reactionsSome.reactions) {
-                    for (TLRPC.TL_availableReaction a : MediaDataController.getInstance(currentAccount).getEnabledReactionsList()) {
+                    for (TLGen_AvailableReaction a : MediaDataController.getInstance(currentAccount).getEnabledReactionsList()) {
                         if (s instanceof TLRPC.TL_reactionEmoji && a.reaction.equals(((TLRPC.TL_reactionEmoji) s).emoticon)) {
                             if (emoticons.contains(a.reaction)) {
                                 break;
@@ -1438,7 +1439,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     if (added >= 8) return;
                 }
             }
-            List<TLRPC.TL_availableReaction> enabledReactions = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
+            List<TLGen_AvailableReaction> enabledReactions = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
             for (int i = 0; i < enabledReactions.size(); i++) {
                 ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(enabledReactions.get(i));
                 if (!hashSet.contains(visibleReaction)) {
@@ -1475,7 +1476,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     }
                 }
 
-                List<TLRPC.TL_availableReaction> enabledReactions = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
+                List<TLGen_AvailableReaction> enabledReactions = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
                 for (int i = 0; i < enabledReactions.size(); i++) {
                     ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(enabledReactions.get(i));
                     if (hashSet.contains(visibleReaction)) {
@@ -1492,7 +1493,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
 
         if (type == TYPE_MESSAGE_EFFECTS) {
             MessagesController messagesController = MessagesController.getInstance(currentAccount);
-            TLRPC.messages_AvailableEffects effects = messagesController.getAvailableEffects();
+            TLGen_messages_AvailableEffects effects = messagesController.getAvailableEffects();
             if (effects != null) {
                 for (int i = 0; i < effects.effects.size(); i++) {
                     ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromTL(effects.effects.get(i));
@@ -1513,7 +1514,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             topReactions = MediaDataController.getInstance(currentAccount).getTopReactions();
         }
         if (type == TYPE_TAGS) {
-            TLRPC.TL_messages_savedReactionsTags savedTags = MessagesController.getInstance(currentAccount).getSavedReactionTags(0);
+            TLGen_messages_SavedReactionTags_savedReactionTags savedTags = MessagesController.getInstance(currentAccount).getSavedReactionTags(0);
             if (savedTags != null) {
                 for (int i = 0; i < savedTags.tags.size(); i++) {
                     ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromTL(savedTags.tags.get(i).reaction);
@@ -1567,7 +1568,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             }
 
             //fill default reactions
-            List<TLRPC.TL_availableReaction> enabledReactions = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
+            List<TLGen_AvailableReaction> enabledReactions = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
             for (int i = 0; i < enabledReactions.size(); i++) {
                 ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(enabledReactions.get(i));
                 if (!hashSet.contains(visibleReaction)) {
@@ -1578,7 +1579,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         }
     }
 
-    private void checkPremiumReactions(List<TLRPC.TL_availableReaction> reactions) {
+    private void checkPremiumReactions(List<TLGen_AvailableReaction> reactions) {
         premiumLockedReactions.clear();
         if (UserConfig.getInstance(currentAccount).isPremium()) {
             return;
@@ -2236,7 +2237,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
 //                    loopImageView.getImageReceiver().setImage(ImageLocation.getForDocument(document), ReactionsUtils.SELECT_ANIMATION_FILTER, null, null, hasEnterAnimation ? null : svgThumb, 0, "tgs", currentReaction, 0);
 //                }
             } else if (currentReaction.emojicon != null) {
-                TLRPC.TL_availableReaction defaultReaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(currentReaction.emojicon);
+                TLGen_AvailableReaction defaultReaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(currentReaction.emojicon);
                 if (defaultReaction != null) {
                     SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(defaultReaction.activate_animation, Theme.key_windowBackgroundWhiteGrayIcon, 0.2f);
                     if (!LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS) || type == TYPE_STICKER_SET_EMOJI) {
@@ -2530,8 +2531,8 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
-            if (chatFull.id == waitingLoadingChatId && getVisibility() != View.VISIBLE && !(chatFull.available_reactions instanceof TLRPC.TL_chatReactionsNone)) {
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
+            if (chatFull.id == waitingLoadingChatId && getVisibility() != View.VISIBLE && !(chatFull.available_reactions instanceof TLGen_ChatReactions_chatReactionsNone)) {
                 setMessage(messageObject, null, true);
                 setVisibility(View.VISIBLE);
                 startEnterAnimation(false);

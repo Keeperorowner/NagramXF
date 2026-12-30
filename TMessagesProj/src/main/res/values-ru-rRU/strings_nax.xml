@@ -325,6 +325,11 @@
     <string name="FixLinkPreview">Исправить предпросмотр ссылок</string>
     <string name="NoQuoteForwardShort">Без автора</string>
     <string name="ViewDeleted">Просмотреть удалённые</string>
+    <string name="HideDeletedMessages">Скрыть удалённые сообщения</string>
+    <string name="ShowDeletedMessages">Показать удалённые сообщения</string>
+    <string name="CombineDeleteOriginals">После успешной отправки удалить у всех выбранные исходные сообщения, отправленные мной</string>
+    <string name="PublishLocalTranscript">Поделиться расшифровкой в чате</string>
+    <string name="PublishLocalTranscriptConfirm">Добавить расшифровку к этому голосовому сообщению? Она будет видна всем участникам чата.</string>
     <string name="PasskeyLogin">Вход по паролю</string>
     <string name="PasskeyInfo2">Эта функция работает только с менеджерами паролей, которые позволяют пользователю управлять настройками доверия для привилегированных приложений, такими как **Bitwarden** и **KeePassDX**.</string>
     <string name="PasskeyUnsupportedTitle">Неподдерживаемый менеджер паролей</string>

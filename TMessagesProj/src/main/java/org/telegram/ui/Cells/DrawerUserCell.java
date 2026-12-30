@@ -25,7 +25,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
@@ -141,7 +141,7 @@ public class DrawerUserCell extends FrameLayout implements NotificationCenter.No
 
     public void setAccount(int account) {
         accountNumber = account;
-        final TLRPC.User user = UserConfig.getInstance(accountNumber).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(accountNumber).getCurrentUser();
         if (user == null) {
             return;
         }

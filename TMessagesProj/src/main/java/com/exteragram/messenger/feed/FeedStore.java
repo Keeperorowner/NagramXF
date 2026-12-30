@@ -404,6 +404,22 @@ public final class FeedStore {
         return identityMap.getByAnyId(dialogId, id);
     }
 
+    boolean hasVisiblePost(long dialogId, int realId) {
+        return !hiddenDialogIds.contains(dialogId) && identityMap.getByRealId(dialogId, realId) != null;
+    }
+
+    boolean isInsideWindow(FeedTimelineLoader.Cursor row) {
+        return !oldestCursor.isEmpty() && !newestCursor.isEmpty()
+                && compareTimeline(row.date, row.uid, row.mid, oldestCursor.date, oldestCursor.uid, oldestCursor.mid) >= 0
+                && compareTimeline(row.date, row.uid, row.mid, newestCursor.date, newestCursor.uid, newestCursor.mid) <= 0;
+    }
+
+    boolean windowExtendsBelow(long dialogId, int realId) {
+        MessageObject endpoint = identityMap.getByRealId(dialogId, realId);
+        return endpoint != null && !oldestCursor.isEmpty()
+                && compareTimeline(endpoint.messageOwner.date, dialogId, realId, oldestCursor.date, oldestCursor.uid, oldestCursor.mid) > 0;
+    }
+
     public int resolveRealMessageId(long dialogId, int id) {
         return identityMap.resolveRealMessageId(dialogId, id);
     }

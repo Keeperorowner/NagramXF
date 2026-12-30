@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 
 import tw.nekomimi.nekogram.llm.LlmConfig;
 import xyz.nextalone.nagram.NaConfig;
@@ -236,23 +237,9 @@ public class AiController {
     public static void clearHistory(final BaseFragment fragment, Theme.ResourcesProvider resourcesProvider, boolean showConfirm, Runnable onCleared) {
         if (fragment == null) return;
         if (showConfirm) {
-            AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), resourcesProvider);
-            builder.setMessage(AndroidUtilities.replaceTags(LocaleController.getString(R.string.ClearConversationHistoryInfo)));
-            builder.setTitle(LocaleController.getString(R.string.ClearHistory));
-            builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-            builder.setPositiveButton(LocaleController.getString(R.string.ClearButton), (dialog, which) -> {
-                AiConfig.clearConversationHistory();
-                BulletinFactory.of(fragment).createSimpleBulletin(R.raw.ic_delete, LocaleController.getString(R.string.AIChatHistoryCleared)).show();
-                if (onCleared != null) {
-                    onCleared.run();
-                }
+            confirmClearHistory(fragment, resourcesProvider, AiConfig.getConversationSnapshot(), cleared -> {
+                if (cleared && onCleared != null) onCleared.run();
             });
-            AlertDialog alertDialog = builder.create();
-            fragment.showDialog(alertDialog);
-            TextView btn = (TextView) alertDialog.getButton(-1);
-            if (btn != null) {
-                btn.setTextColor(Theme.getColor(Theme.key_text_RedBold));
-            }
         } else {
             AiConfig.clearConversationHistory();
             BulletinFactory.of(fragment).createSimpleBulletin(R.raw.ic_delete, LocaleController.getString(R.string.AIChatHistoryCleared)).show();
@@ -262,6 +249,24 @@ public class AiController {
         }
     }
 
+    /** A confirmation applies only to the conversation the user saw when opening it. */
+    public static void confirmClearHistory(BaseFragment fragment, Theme.ResourcesProvider resourcesProvider,
+                                           AiConfig.HistorySnapshot displayed, Consumer<Boolean> onConfirmed) {
+        AlertDialog dialog = new AlertDialog.Builder(fragment.getParentActivity(), resourcesProvider)
+                .setTitle(LocaleController.getString(R.string.ClearHistory))
+                .setMessage(AndroidUtilities.replaceTags(LocaleController.getString(R.string.ClearConversationHistoryInfo)))
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .setPositiveButton(LocaleController.getString(R.string.ClearButton), (d, which) -> {
+                    boolean cleared = AiConfig.clearConversationHistory(displayed);
+                    if (cleared) {
+                        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.ic_delete, LocaleController.getString(R.string.AIChatHistoryCleared)).show();
+                    }
+                    onConfirmed.accept(cleared);
+                }).create();
+        fragment.showDialog(dialog);
+        TextView button = (TextView) dialog.getButton(-1);
+        if (button != null) button.setTextColor(Theme.getColor(Theme.key_text_RedBold));
+    }
 
     public static void showErrorBulletin(ViewGroup container, Theme.ResourcesProvider resourcesProvider, int code) {
         showErrorBulletin(null, container, resourcesProvider, code);

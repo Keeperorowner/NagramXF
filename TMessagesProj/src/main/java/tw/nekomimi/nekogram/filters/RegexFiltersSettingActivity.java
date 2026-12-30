@@ -36,7 +36,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
@@ -390,12 +390,12 @@ public class RegexFiltersSettingActivity extends BaseNekoXSettingsActivity {
         for (AyuFilter.ChatFilterEntry entry : chatEntries) {
             if (entry == null) continue;
             if (entry.dialogId > 0) {
-                TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(entry.dialogId);
+                TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(entry.dialogId);
                 if (user != null) {
                     newEntries.add(entry);
                 }
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-entry.dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-entry.dialogId);
                 if (chat != null) {
                     newEntries.add(entry);
                 }

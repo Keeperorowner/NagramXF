@@ -8,7 +8,7 @@ import org.junit.Test;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -63,7 +63,7 @@ public class TranslationEntityHandlingTest {
         TLRPC.TL_message message = new TLRPC.TL_message();
         message.message = originalText;
         message.entities = entities;
-        message.translatedRichMessage = new TL_iv.RichMessage();
+        message.translatedRichMessage = new TLGen_RichMessage();
 
         MessageObject messageObject = new MessageObject(
             0,

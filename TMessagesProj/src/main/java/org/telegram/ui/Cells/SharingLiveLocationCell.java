@@ -48,7 +48,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -170,13 +170,13 @@ public class SharingLiveLocationCell extends FrameLayout implements Theme.Colora
         AndroidUtilities.runOnUIThread(invalidateRunnable);
     }
 
-    public void setDialog(long dialogId, TLRPC.TL_channelLocation chatLocation) {
+    public void setDialog(long dialogId, TLGen_ChannelLocation_channelLocation chatLocation) {
         currentAccount = UserConfig.selectedAccount;
         String address = chatLocation.address;
         String name = "";
         avatarDrawable = null;
         if (DialogObject.isUserDialog(dialogId)) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             if (user != null) {
                 avatarImageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(42.0f));
                 avatarDrawable = new AvatarDrawable(user);
@@ -184,7 +184,7 @@ public class SharingLiveLocationCell extends FrameLayout implements Theme.Colora
                 avatarImageView.setForUserOrChat(user, avatarDrawable);
             }
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             if (chat != null) {
                 avatarImageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(42.0f, ChatObject.isForum(chat) || ChatObject.isMonoForum(chat)));
                 avatarDrawable = new AvatarDrawable(chat);
@@ -299,7 +299,7 @@ public class SharingLiveLocationCell extends FrameLayout implements Theme.Colora
             name = "";
             avatarDrawable = null;
             if (fromId > 0) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(fromId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(fromId);
                 if (user != null) {
                     avatarImageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(42.0f));
                     avatarDrawable = new AvatarDrawable(user);
@@ -310,7 +310,7 @@ public class SharingLiveLocationCell extends FrameLayout implements Theme.Colora
                     name = getName(messageObject.messageOwner.media.geo.lat, messageObject.messageOwner.media.geo._long);
                 }
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-fromId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-fromId);
                 if (chat != null) {
                     avatarImageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(42.0f, ChatObject.isForum(chat) || ChatObject.isMonoForum(chat)));
                     avatarDrawable = new AvatarDrawable(chat);
@@ -372,7 +372,7 @@ public class SharingLiveLocationCell extends FrameLayout implements Theme.Colora
     public void setDialog(LocationActivity.LiveLocation info, Location userLocation) {
         liveLocation = info;
         if (DialogObject.isUserDialog(info.id)) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(info.id);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(info.id);
             if (user != null) {
                 avatarImageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(42.0f));
                 avatarDrawable.setInfo(currentAccount, user);
@@ -380,7 +380,7 @@ public class SharingLiveLocationCell extends FrameLayout implements Theme.Colora
                 avatarImageView.setForUserOrChat(user, avatarDrawable);
             }
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-info.id);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-info.id);
             if (chat != null) {
                 avatarImageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(42.0f, ChatObject.isForum(chat) || ChatObject.isMonoForum(chat)));
                 avatarDrawable.setInfo(currentAccount, chat);
@@ -406,7 +406,7 @@ public class SharingLiveLocationCell extends FrameLayout implements Theme.Colora
         currentAccount = info.account;
         avatarImageView.getImageReceiver().setCurrentAccount(currentAccount);
         if (DialogObject.isUserDialog(info.did)) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(info.did);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(info.did);
             if (user != null) {
                 avatarImageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(42.0f));
                 avatarDrawable.setInfo(currentAccount, user);
@@ -414,7 +414,7 @@ public class SharingLiveLocationCell extends FrameLayout implements Theme.Colora
                 avatarImageView.setForUserOrChat(user, avatarDrawable);
             }
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-info.did);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-info.did);
             if (chat != null) {
                 avatarImageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(42.0f, ChatObject.isForum(chat) || ChatObject.isMonoForum(chat)));
                 avatarDrawable.setInfo(currentAccount, chat);

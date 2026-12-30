@@ -964,8 +964,10 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             titleRow.setOrientation(LinearLayout.HORIZONTAL);
             titleRow.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
 
+            // Match the other sliders' minimum label sizes without shrinking enlarged system text.
+            int labelUnit = getResources().getConfiguration().fontScale < 1f ? TypedValue.COMPLEX_UNIT_DIP : TypedValue.COMPLEX_UNIT_SP;
             TextView titleView = new TextView(context);
-            titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            titleView.setTextSize(labelUnit, 15);
             titleView.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
             titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
             titleView.setText(LocaleController.getString(R.string.StickerSize));
@@ -997,14 +999,14 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
 
             FrameLayout labelsRow = new FrameLayout(context);
             leftTextView = new TextView(context);
-            leftTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            leftTextView.setTextSize(labelUnit, 13);
             leftTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
             leftTextView.setGravity(Gravity.LEFT);
             leftTextView.setText(LocaleController.getString(R.string.StickerSizeLeft));
             labelsRow.addView(leftTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
 
             rightTextView = new TextView(context);
-            rightTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            rightTextView.setTextSize(labelUnit, 13);
             rightTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
             rightTextView.setGravity(Gravity.RIGHT);
             rightTextView.setText(LocaleController.getString(R.string.StickerSizeRight));

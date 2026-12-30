@@ -13,6 +13,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -107,7 +108,7 @@ public abstract class AyuSequentialUtils {
     }
 
     private static long resolveDialogId(int currentAccount, long targetDialogId) {
-        TLRPC.InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(targetDialogId);
+        TLGen_InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(targetDialogId);
         return inputPeer != null ? DialogObject.getPeerDialogId(inputPeer) : targetDialogId;
     }
 

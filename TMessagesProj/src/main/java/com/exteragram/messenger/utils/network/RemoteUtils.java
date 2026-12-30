@@ -12,10 +12,7 @@ import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.TLRPC.TL_error;
-import org.telegram.tgnet.TLRPC.TL_inputPeerChannel;
-import org.telegram.tgnet.TLRPC.TL_messages_getHistory;
-import org.telegram.tgnet.TLRPC.TL_messages_search;
-import org.telegram.tgnet.TLRPC.messages_Messages;
+import org.telegram.tlgen.*;
 
 import com.exteragram.messenger.utils.AppUtils;
 import com.exteragram.messenger.utils.chats.ChatUtils;
@@ -35,7 +32,7 @@ public abstract class RemoteUtils {
     private static final long SDK_CHANNEL_ID = -3499386246L;
     private static final String SDK_CHANNEL_USERNAME = "nagram_fork_remote_metadata";
     private static final Object messagesRequestLock = new Object();
-    private static ArrayList<Utilities.Callback2<messages_Messages, TL_error>> pendingMessagesCallbacks;
+    private static ArrayList<Utilities.Callback2<TLGen_messages_Messages, TL_error>> pendingMessagesCallbacks;
     public static SharedPreferences sharedPreferences;
 
     private static SharedPreferences getPrefs() {
@@ -166,17 +163,17 @@ public abstract class RemoteUtils {
         }
     }
 
-    public static void getMessages(Utilities.Callback2<messages_Messages, TL_error> callback) {
+    public static void getMessages(Utilities.Callback2<TLGen_messages_Messages, TL_error> callback) {
         synchronized (messagesRequestLock) {
             if (pendingMessagesCallbacks != null) {
                 pendingMessagesCallbacks.add(callback);
                 return;
             }
-            ArrayList<Utilities.Callback2<messages_Messages, TL_error>> callbacks = new ArrayList<>();
+            ArrayList<Utilities.Callback2<TLGen_messages_Messages, TL_error>> callbacks = new ArrayList<>();
             pendingMessagesCallbacks = callbacks;
             callbacks.add(callback);
             final AccountInstance accountInstance = AccountInstance.getInstance(UserConfig.selectedAccount);
-            final TL_messages_getHistory request = new TL_messages_getHistory();
+            final TLMethod_messages_getHistory request = new TLMethod_messages_getHistory();
             request.peer = accountInstance.getMessagesController().getInputPeer(SDK_CHANNEL_ID);
             request.offset_id = 0;
             request.limit = 75;
@@ -184,7 +181,7 @@ public abstract class RemoteUtils {
                 if (error != null || res == null) {
                     deliverMessagesResult(null, error);
                 } else {
-                    deliverMessagesResult((messages_Messages) res, null);
+                    deliverMessagesResult((TLGen_messages_Messages) res, null);
                 }
             });
             if (request.peer != null && request.peer.access_hash != 0) {
@@ -192,7 +189,7 @@ public abstract class RemoteUtils {
             } else {
                 ChatUtils.getInstance().resolveChannel(SDK_CHANNEL_USERNAME, chat -> {
                     if (chat != null && chat.id == -SDK_CHANNEL_ID) {
-                        TL_inputPeerChannel peer = new TL_inputPeerChannel();
+                        TLGen_InputPeer_inputPeerChannel peer = new TLGen_InputPeer_inputPeerChannel();
                         request.peer = peer;
                         peer.channel_id = chat.id;
                         peer.access_hash = chat.access_hash;
@@ -208,8 +205,8 @@ public abstract class RemoteUtils {
         }
     }
 
-    private static void deliverMessagesResult(messages_Messages messages, TL_error error) {
-        ArrayList<Utilities.Callback2<messages_Messages, TL_error>> callbacks;
+    private static void deliverMessagesResult(TLGen_messages_Messages messages, TL_error error) {
+        ArrayList<Utilities.Callback2<TLGen_messages_Messages, TL_error>> callbacks;
         synchronized (messagesRequestLock) {
             callbacks = pendingMessagesCallbacks;
             pendingMessagesCallbacks = null;
@@ -217,18 +214,18 @@ public abstract class RemoteUtils {
         if (callbacks == null) {
             return;
         }
-        for (Utilities.Callback2<messages_Messages, TL_error> callback : callbacks) {
+        for (Utilities.Callback2<TLGen_messages_Messages, TL_error> callback : callbacks) {
             callback.run(messages, error);
         }
     }
 
-    public static void searchMessages(String query, TLRPC.MessagesFilter filter, Utilities.Callback2<messages_Messages, TL_error> callback, int timeout) {
+    public static void searchMessages(String query, TLGen_MessagesFilter filter, Utilities.Callback2<TLGen_messages_Messages, TL_error> callback, int timeout) {
         searchMessages(50, query, filter, callback, timeout);
     }
 
-    public static void searchMessages(int limit, String query, TLRPC.MessagesFilter filter, final Utilities.Callback2<messages_Messages, TL_error> callback, final int timeout) {
+    public static void searchMessages(int limit, String query, TLGen_MessagesFilter filter, final Utilities.Callback2<TLGen_messages_Messages, TL_error> callback, final int timeout) {
         final AccountInstance accountInstance = AccountInstance.getInstance(UserConfig.selectedAccount);
-        final TL_messages_search request = new TL_messages_search();
+        final TLMethod_messages_search request = new TLMethod_messages_search();
         request.peer = accountInstance.getMessagesController().getInputPeer(SDK_CHANNEL_ID);
         request.q = query;
         request.offset_id = 0;
@@ -259,7 +256,7 @@ public abstract class RemoteUtils {
                         if (error != null || response == null) {
                             callback.run(null, error);
                         } else {
-                            callback.run((messages_Messages) response, null);
+                            callback.run((TLGen_messages_Messages) response, null);
                         }
                     }
                 }
@@ -287,7 +284,7 @@ public abstract class RemoteUtils {
         } else {
             ChatUtils.getInstance().resolveChannel(SDK_CHANNEL_USERNAME, chat -> {
                 if (chat != null && chat.id == -SDK_CHANNEL_ID) {
-                    TL_inputPeerChannel peer = new TL_inputPeerChannel();
+                    TLGen_InputPeer_inputPeerChannel peer = new TLGen_InputPeer_inputPeerChannel();
                     request.peer = peer;
                     peer.channel_id = chat.id;
                     peer.access_hash = chat.access_hash;

@@ -142,25 +142,40 @@ class Asset:
         return Drawable.createFromPath(self.path_str)
 
     def to_bitmap_drawable(self, width=32, height=32):
+        from client_utils import get_context
+
         drawable = self.to_drawable()
+        if drawable is None:
+            return None
         bitmap = drawable.getBitmap()
         scaled = Bitmap.createScaledBitmap(bitmap, width, height, True)
-        res = AndroidUtilities.getContext().getResources()
-        return BitmapDrawable(res, scaled)
+        return BitmapDrawable(get_context().getResources(), scaled)
 
     def to_lottie_drawable(self, width=32, height=32):
+        data = self.content_string()
+        if not data.strip():
+            return None
         dp_w = AndroidUtilities.dp(width)
         dp_h = AndroidUtilities.dp(height)
-        return RLottieDrawable(self.java_file, "", dp_w, dp_h, False, None)
+        # Decode in memory: the host may delete its file argument on failure.
+        return RLottieDrawable(File(""), data, dp_w, dp_h, None, False, None, 0, False)
 
     def to_svg_drawable(self, width=None, height=None):
-        return SvgHelper.getDrawable(self.content_string(), width, height)
+        drawable = SvgHelper.getDrawable(self.content_string())
+        if drawable is not None and width is not None and height is not None:
+            # Fit the original SVG coordinates inside the requested bounds.
+            drawable.setAspectFill(False)
+            drawable.setBounds(0, 0, width, height)
+        return drawable
 
     def to_svg_bitmap(self, width=32, height=32, white=False):
-        return SvgHelper.getBitmap(self.content_string(), white, width, height)
+        return SvgHelper.getBitmap(self.content_string(), width, height, white)
 
     def to_svg_thumb(self, color_key, alpha):
-        return SvgHelper.getThumb(self.content_string(), color_key, alpha)
+        drawable = self.to_svg_drawable()
+        if drawable is not None:
+            drawable.setupGradient(color_key, alpha, False)
+        return drawable
 
     def to_image_location(self):
         return ImageLocation.getForPath(self.path_str)

@@ -3,7 +3,7 @@ package com.exteragram.messenger.feed;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -32,9 +32,13 @@ public abstract class FeedRequestNormalizer {
         return 0;
     }
 
-    public static TLObject normalize(int account, TLObject request) {
+    public static <T extends TLObject> T normalize(int account, T request) {
         FeedController feedController;
-        if (request != null && (feedController = FeedController.peekInstance(account)) != null && !feedController.hasNoSyntheticIds() && request.getClass().getName().startsWith("org.telegram.tgnet.")) {
+        if (request != null && (feedController = FeedController.peekInstance(account)) != null && !feedController.hasNoSyntheticIds()) {
+            String name = request.getClass().getName();
+            if (!name.startsWith("org.telegram.tgnet.") && !name.startsWith("org.telegram.tlgen.")) {
+                return request;
+            }
             ClassMetadata metadata = getMetadata(request);
             if (metadata.messageIdFields.length != 0 || metadata.invoiceField != null) {
                 normalizeMessageIds(account, feedController, request, metadata);
@@ -124,7 +128,7 @@ public abstract class FeedRequestNormalizer {
     }
 
     private static void normalizeInvoice(int account, FeedController feedController, Object object) {
-        if (object instanceof TLRPC.TL_inputInvoiceMessage) {
+        if (object instanceof TLGen_InputInvoice_inputInvoiceMessage) {
             normalizeMessageIds(account, feedController, object, getMetadata(object));
         }
     }
@@ -149,13 +153,16 @@ public abstract class FeedRequestNormalizer {
             for (int i = 0; i < list.size(); i++) {
                 try {
                     Object item = list.get(i);
-                    if (item instanceof Integer) {
-                        Integer id = (Integer) item;
-                        long realDialogId = feedController.resolveRealDialogId(id);
-                        if (realDialogId != 0) {
-                            list.set(i, feedController.resolveRealMessageId(realDialogId, id));
-                            merged = mergeResolvedDialogIds(merged, realDialogId);
-                        }
+                    int id;
+                    if (item instanceof Integer number) id = number;
+                    else if (item instanceof TLGen_InputMessage_inputMessageID input) id = input.id;
+                    else continue;
+                    long realDialogId = feedController.resolveRealDialogId(id);
+                    if (realDialogId != 0) {
+                        int realId = feedController.resolveRealMessageId(realDialogId, id);
+                        if (item instanceof Integer) list.set(i, realId);
+                        else list.set(i, MessagesController.getInputMessage(realId));
+                        merged = mergeResolvedDialogIds(merged, realDialogId);
                     }
                 } catch (Exception unused) {
                     return merged;
@@ -172,7 +179,7 @@ public abstract class FeedRequestNormalizer {
             return;
         }
         try {
-            TLRPC.InputPeer inputPeer = MessagesController.getInstance(account).getInputPeer(dialogId);
+            TLGen_InputPeer inputPeer = MessagesController.getInstance(account).getInputPeer(dialogId);
             if (inputPeer != null) {
                 field.set(object, inputPeer);
             }
@@ -185,7 +192,7 @@ public abstract class FeedRequestNormalizer {
             return;
         }
         try {
-            TLRPC.InputChannel inputChannel = MessagesController.getInstance(account).getInputChannel(-dialogId);
+            TLGen_InputChannel inputChannel = MessagesController.getInstance(account).getInputChannel(-dialogId);
             if (inputChannel != null) {
                 field.set(object, inputChannel);
             }
@@ -199,8 +206,8 @@ public abstract class FeedRequestNormalizer {
         }
         try {
             Object value = field.get(object);
-            if (value instanceof TLRPC.InputPeer) {
-                return DialogObject.getPeerDialogId((TLRPC.InputPeer) value);
+            if (value instanceof TLGen_InputPeer) {
+                return DialogObject.getPeerDialogId((TLGen_InputPeer) value);
             }
         } catch (Exception unused) {
         }
@@ -209,13 +216,13 @@ public abstract class FeedRequestNormalizer {
 
     private static long getChannelDialogId(Field field, Object object) {
         Object value = getFieldValue(field, object);
-        if (value instanceof TLRPC.InputChannel) {
-            return getInputChannelDialogId((TLRPC.InputChannel) value);
+        if (value instanceof TLGen_InputChannel) {
+            return getInputChannelDialogId((TLGen_InputChannel) value);
         }
         return 0;
     }
 
-    private static long getInputChannelDialogId(TLRPC.InputChannel inputChannel) {
+    private static long getInputChannelDialogId(TLGen_InputChannel inputChannel) {
         if (inputChannel == null) {
             return 0;
         }

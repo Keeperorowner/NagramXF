@@ -18,7 +18,6 @@ import com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity;
 import com.google.gson.Gson;
 
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
@@ -29,6 +28,7 @@ import org.telegram.ui.Stories.recorder.Weather;
 
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
+import org.telegram.tlgen.*;
 
 public class WeatherSettingsActivity extends BaseNekoSettingsActivity {
 
@@ -50,7 +50,7 @@ public class WeatherSettingsActivity extends BaseNekoSettingsActivity {
     private int locationActionRow;
     private int locationActionNoticeRow;
 
-    private TLRPC.GeoPoint currentGeo;
+    private TLGen_GeoPoint currentGeo;
 
     @Override
     protected String getActionBarTitle() {
@@ -61,7 +61,7 @@ public class WeatherSettingsActivity extends BaseNekoSettingsActivity {
     public boolean onFragmentCreate() {
         if (PillStackConfig.customWeatherLocation != null) {
             try {
-                currentGeo = GSON.fromJson(PillStackConfig.customWeatherLocation, TLRPC.TL_geoPoint.class);
+                currentGeo = GSON.fromJson(PillStackConfig.customWeatherLocation, TLGen_GeoPoint_geoPoint.class);
             } catch (Exception ignored) {
             }
         }
@@ -130,7 +130,7 @@ public class WeatherSettingsActivity extends BaseNekoSettingsActivity {
         if (position == pickLocationRow) {
             if (PillStackConfig.useCurrentLocation) {
                 if (currentGeo == null) {
-                    TLRPC.TL_geoPoint point = new TLRPC.TL_geoPoint();
+                    TLGen_GeoPoint_geoPoint point = new TLGen_GeoPoint_geoPoint();
                     point.lat = 55.7558;
                     point._long = 37.6173;
                     currentGeo = point;
@@ -163,7 +163,7 @@ public class WeatherSettingsActivity extends BaseNekoSettingsActivity {
     private void openMapPicker() {
         final LocationActivity activity = new LocationActivity(8);
         if (currentGeo != null) {
-            TLRPC.TL_channelLocation channelLoc = new TLRPC.TL_channelLocation();
+            TLGen_ChannelLocation_channelLocation channelLoc = new TLGen_ChannelLocation_channelLocation();
             channelLoc.geo_point = currentGeo;
             channelLoc.address = PillStackConfig.customWeatherAddress != null ? PillStackConfig.customWeatherAddress : "";
             activity.setInitialLocation(channelLoc);

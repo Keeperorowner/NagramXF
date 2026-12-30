@@ -41,7 +41,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -192,7 +192,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         private TextView valueTextView;
         private ProgressButton addButton;
         private boolean needDivider;
-        private TLRPC.TL_dialogFilterSuggested suggestedFilter;
+        private TLGen_DialogFilterSuggested suggestedFilter;
 
         public SuggestedFilterCell(Context context) {
             super(context);
@@ -236,7 +236,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             measureChildWithMargins(valueTextView, widthMeasureSpec, addButton.getMeasuredWidth(), heightMeasureSpec, 0);
         }
 
-        public void setFilter(TLRPC.TL_dialogFilterSuggested filter, boolean divider) {
+        public void setFilter(TLGen_DialogFilterSuggested filter, boolean divider) {
             needDivider = divider;
             suggestedFilter = filter;
             setWillNotDraw(!needDivider);
@@ -245,7 +245,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             valueTextView.setText(filter.description);
         }
 
-        public TLRPC.TL_dialogFilterSuggested getSuggestedFilter() {
+        public TLGen_DialogFilterSuggested getSuggestedFilter() {
             return suggestedFilter;
         }
 
@@ -661,7 +661,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         ArrayList<MessagesController.DialogFilter> dialogFilters = getMessagesController().getDialogFilters();
         // NagramX: offer the built-in local folders next to the server's recommendations. They are not
         // subject to the folder-count cap, otherwise a disabled one could never be turned back on.
-        ArrayList<TLRPC.TL_dialogFilterSuggested> suggestedFilters = new ArrayList<>();
+        ArrayList<TLGen_DialogFilterSuggested> suggestedFilters = new ArrayList<>();
         if (dialogFilters.size() < 10) {
             suggestedFilters.addAll(getMessagesController().suggestedFilters);
         }
@@ -731,7 +731,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         orderChanged = false;
         getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
         getMessagesStorage().saveDialogFiltersOrder();
-        TLRPC.TL_messages_updateDialogFiltersOrder req = new TLRPC.TL_messages_updateDialogFiltersOrder();
+        TLMethod_messages_updateDialogFiltersOrder req = new TLMethod_messages_updateDialogFiltersOrder();
         ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
         for (int a = 0, N = filters.size(); a < N; a++) {
             MessagesController.DialogFilter filter = filters.get(a);
@@ -817,7 +817,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_FOLDER_TAGS, true));
                     return;
                 }
-                TLRPC.TL_messages_toggleDialogFilterTags req = new TLRPC.TL_messages_toggleDialogFilterTags();
+                TLMethod_messages_toggleDialogFilterTags req = new TLMethod_messages_toggleDialogFilterTags();
                 req.enabled = !getMessagesController().folderTags;
                 getMessagesController().setFolderTags(req.enabled);
                 getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
@@ -931,7 +931,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         CharSequence text;
         MessagesController.DialogFilter filter;
         int filterColor;
-        TLRPC.TL_dialogFilterSuggested suggested;
+        TLGen_DialogFilterSuggested suggested;
 
         public static ItemInner asHeader(CharSequence text) {
             ItemInner i = new ItemInner(VIEW_TYPE_HEADER);
@@ -962,7 +962,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             i.text = text;
             return i;
         }
-        public static ItemInner asSuggested(TLRPC.TL_dialogFilterSuggested suggested) {
+        public static ItemInner asSuggested(TLGen_DialogFilterSuggested suggested) {
             ItemInner i = new ItemInner(VIEW_TYPE_FILTER_SUGGESTION);
             i.suggested = suggested;
             return i;
@@ -1094,7 +1094,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                                     progressDialog.show();
                                 }
                                 final AlertDialog progressDialogFinal = progressDialog;
-                                TLRPC.TL_messages_updateDialogFilter req = new TLRPC.TL_messages_updateDialogFilter();
+                                TLMethod_messages_updateDialogFilter req = new TLMethod_messages_updateDialogFilter();
                                 req.id = filter.id;
                                 getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                                     try {
@@ -1136,7 +1136,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 default:
                     SuggestedFilterCell suggestedFilterCell = new SuggestedFilterCell(mContext);
                     suggestedFilterCell.setAddOnClickListener(v -> {
-                        TLRPC.TL_dialogFilterSuggested suggested = suggestedFilterCell.getSuggestedFilter();
+                        TLGen_DialogFilterSuggested suggested = suggestedFilterCell.getSuggestedFilter();
                         LocalFolderHelper.FolderType localType = LocalFolderHelper.folderTypeOf(suggested);
                         if (localType != null) {
                             // NagramX: a built-in folder is enabled in the recipe, not created on the server
@@ -1155,10 +1155,10 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                         filter.order = getMessagesController().getDialogFilters().size();
                         filter.pendingUnreadCount = filter.unreadCount = -1;
                         for (int b = 0; b < 2; b++) {
-                            ArrayList<TLRPC.InputPeer> fromArray = b == 0 ? suggested.filter.include_peers : suggested.filter.exclude_peers;
+                            ArrayList<TLGen_InputPeer> fromArray = b == 0 ? suggested.filter.include_peers : suggested.filter.exclude_peers;
                             ArrayList<Long> toArray = b == 0 ? filter.alwaysShow : filter.neverShow;
                             for (int a = 0, N = fromArray.size(); a < N; a++) {
-                                TLRPC.InputPeer peer = fromArray.get(a);
+                                TLGen_InputPeer peer = fromArray.get(a);
                                 long lowerId;
                                 if (peer.user_id != 0) {
                                     lowerId = peer.user_id;

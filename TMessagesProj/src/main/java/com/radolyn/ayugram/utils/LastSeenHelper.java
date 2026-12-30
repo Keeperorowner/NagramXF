@@ -13,7 +13,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayList;
@@ -91,7 +91,7 @@ public class LastSeenHelper {
             messagesController.onlinePrivacy.put(userId, timestamp);
         }
 
-        TLRPC.User user = messagesController.getUser(userId);
+        TLGen_User user = messagesController.getUser(userId);
         if (user != null && !user.bot && isBadStatus(user.status)) {
             final int account = currentAccount;
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account)
@@ -99,13 +99,13 @@ public class LastSeenHelper {
         }
     }
 
-    private static boolean isBadStatus(TLRPC.UserStatus status) {
+    private static boolean isBadStatus(TLGen_UserStatus status) {
         if (status == null) {
             return true;
         }
-        if (status instanceof TLRPC.TL_userStatusRecently
-                || status instanceof TLRPC.TL_userStatusLastWeek
-                || status instanceof TLRPC.TL_userStatusLastMonth) {
+        if (status instanceof TLGen_UserStatus_userStatusRecently
+                || status instanceof TLGen_UserStatus_userStatusLastWeek
+                || status instanceof TLGen_UserStatus_userStatusLastMonth) {
             return true;
         }
         int expires = status.expires;
@@ -207,7 +207,7 @@ public class LastSeenHelper {
         }
     }
 
-    public static String getFormattedLastSeenOrDefault(TLRPC.User user, boolean[] madeShorter, String defaultValue) {
+    public static String getFormattedLastSeenOrDefault(TLGen_User user, boolean[] madeShorter, String defaultValue) {
         int savedLastSeen = getLastSeen(user.id);
         if (savedLastSeen > 0) {
             return LocaleController.formatDateOnline(savedLastSeen, madeShorter);
@@ -215,7 +215,7 @@ public class LastSeenHelper {
         return defaultValue;
     }
 
-    private static long getPeerId(TLRPC.Peer peer) {
+    private static long getPeerId(TLGen_Peer peer) {
         if (peer == null) {
             return 0;
         }
@@ -260,7 +260,7 @@ public class LastSeenHelper {
                 continue;
             }
             for (int j = 0, rSize = messageObject.messageOwner.reactions.recent_reactions.size(); j < rSize; j++) {
-                TLRPC.MessagePeerReaction reaction = messageObject.messageOwner.reactions.recent_reactions.get(j);
+                TLGen_MessagePeerReaction reaction = messageObject.messageOwner.reactions.recent_reactions.get(j);
                 if (reaction == null || reaction.peer_id == null || reaction.date <= 0) {
                     continue;
                 }
@@ -296,14 +296,14 @@ public class LastSeenHelper {
         }
     }
 
-    public static void saveLastSeenFromMessageReactions(int currentAccount, TLRPC.TL_messageReactions reactions, long selfUserId) {
+    public static void saveLastSeenFromMessageReactions(int currentAccount, TLGen_MessageReactions reactions, long selfUserId) {
         if (reactions == null || reactions.recent_reactions == null || reactions.recent_reactions.isEmpty()) {
             return;
         }
         saveLastSeenFromPeerReactions(currentAccount, reactions.recent_reactions, selfUserId);
     }
 
-    public static void saveLastSeenFromPeerReactions(int currentAccount, List<TLRPC.MessagePeerReaction> reactions, long selfUserId) {
+    public static void saveLastSeenFromPeerReactions(int currentAccount, List<TLGen_MessagePeerReaction> reactions, long selfUserId) {
         if (!NaConfig.INSTANCE.getSaveLocalLastSeen().Bool()) {
             return;
         }
@@ -311,7 +311,7 @@ public class LastSeenHelper {
             return;
         }
         for (int i = 0; i < reactions.size(); i++) {
-            TLRPC.MessagePeerReaction reaction = reactions.get(i);
+            TLGen_MessagePeerReaction reaction = reactions.get(i);
             if (reaction == null || reaction.peer_id == null || reaction.date <= 0) {
                 continue;
             }

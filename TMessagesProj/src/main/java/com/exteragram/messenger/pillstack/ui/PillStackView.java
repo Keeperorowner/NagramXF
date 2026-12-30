@@ -35,6 +35,7 @@ public class PillStackView extends FrameLayout {
     private boolean maybeClick;
     private boolean longClickPerformed;
     private float visibilityFactor = -1f;
+    private boolean stackVisible;
 
     private final Runnable longPressRunnable = new Runnable() {
         @Override
@@ -56,6 +57,8 @@ public class PillStackView extends FrameLayout {
     }
 
     public void addPill(BasePill pill) {
+        // addView can attach the pill synchronously, even when the stack is hidden.
+        pill.onStackVisibilityChanged(stackVisible);
         pills.add(pill);
         addView(pill);
         if (pills.size() - 1 != currentIndex) {
@@ -66,6 +69,26 @@ public class PillStackView extends FrameLayout {
         } else {
             pill.setVisibility(VISIBLE);
             pill.onPillSelected();
+        }
+    }
+
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        updateStackVisibility(isVisible);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        updateStackVisibility(false);
+        super.onDetachedFromWindow();
+    }
+
+    private void updateStackVisibility(boolean visible) {
+        if (stackVisible == visible) return;
+        stackVisible = visible;
+        for (BasePill pill : pills) {
+            pill.onStackVisibilityChanged(visible);
         }
     }
 

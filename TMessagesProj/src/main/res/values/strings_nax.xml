@@ -350,6 +350,11 @@
     <string name="FixLinkPreview">Fix Link Preview</string>
     <string name="NoQuoteForwardShort">NoQuote</string>
     <string name="ViewDeleted">View Deleted</string>
+    <string name="HideDeletedMessages">Hide deleted messages</string>
+    <string name="ShowDeletedMessages">Show deleted messages</string>
+    <string name="CombineDeleteOriginals">After sending, delete my selected original messages for everyone</string>
+    <string name="PublishLocalTranscript">Share transcript in chat</string>
+    <string name="PublishLocalTranscriptConfirm">Add the transcript to this voice message? Everyone in the chat will be able to read it.</string>
     <string name="PasskeyLogin">Passkey Login</string>
     <string name="PasskeyInfo2">This feature only works with password managers that allow the user to manage trust settings for privileged apps, such as **Bitwarden** and **KeePassDX**.</string>
     <string name="PasskeyUnsupportedTitle">Unsupported password manager</string>

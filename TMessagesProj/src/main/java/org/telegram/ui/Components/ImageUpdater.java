@@ -52,6 +52,7 @@ import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -108,11 +109,11 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
 
     private boolean searchAvailable = true;
     private boolean uploadAfterSelect = true;
-    private TLRPC.User user;
+    private TLGen_User user;
     private boolean isUser;
 
-    private TLRPC.InputFile uploadedPhoto;
-    private TLRPC.InputFile uploadedVideo;
+    private TLGen_InputFile uploadedPhoto;
+    private TLGen_InputFile uploadedVideo;
     private TLRPC.VideoSize vectorMarkup;
     private double videoTimestamp;
 
@@ -145,7 +146,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
             message.id = 0;
             message.message = "";
             message.media = new TLRPC.TL_messageMediaEmpty();
-            message.action = new TLRPC.TL_messageActionEmpty();
+            message.action = new TLGen_MessageAction_messageActionEmpty();
             message.dialog_id = 0;
             avatarObject = new MessageObject(UserConfig.selectedAccount, message, false, false);
             avatarObject.messageOwner.attachPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), SharedConfig.getLastLocalId() + "_avatar.mp4").getAbsolutePath();
@@ -181,7 +182,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
     }
 
     public interface ImageUpdaterDelegate {
-        void didUploadPhoto(TLRPC.InputFile photo, TLRPC.InputFile video, double videoStartTimestamp, String videoPath, TLRPC.PhotoSize bigSize, TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup);
+        void didUploadPhoto(TLGen_InputFile photo, TLGen_InputFile video, double videoStartTimestamp, String videoPath, TLRPC.PhotoSize bigSize, TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup);
 
         default PhotoViewer.PlaceProviderObject getCloseIntoObject() {
             return null;
@@ -327,7 +328,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
                     openAttachMenu(onDismiss);
                     break;
                 case ID_OPEN_AVATAR:
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
                     if (user != null && user.photo != null && user.photo.photo_big != null) {
                         PhotoViewer.getInstance().setParentActivity(parentFragment.getParentActivity());
                         if (user.photo.dc_id != 0) {
@@ -584,7 +585,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
                 }
 
                 @Override
-                public void didSelectBot(TLRPC.User user) {
+                public void didSelectBot(TLGen_User user) {
 
                 }
 
@@ -633,7 +634,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
                 message.id = 0;
                 message.message = "";
                 message.media = new TLRPC.TL_messageMediaEmpty();
-                message.action = new TLRPC.TL_messageActionEmpty();
+                message.action = new TLGen_MessageAction_messageActionEmpty();
                 message.dialog_id = 0;
                 avatarObject = new MessageObject(UserConfig.selectedAccount, message, false, false);
                 avatarObject.messageOwner.attachPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), SharedConfig.getLastLocalId() + "_avatar.mp4").getAbsolutePath();
@@ -976,18 +977,21 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
             if (location.equals(uploadingImage)) {
                 uploadingImage = null;
                 if (id == NotificationCenter.fileUploaded) {
-                    uploadedPhoto = (TLRPC.InputFile) args[1];
+                    uploadedPhoto = (TLGen_InputFile) args[1];
                 }
             } else if (location.equals(uploadingVideo)) {
                 uploadingVideo = null;
                 if (id == NotificationCenter.fileUploaded) {
-                    uploadedVideo = (TLRPC.InputFile) args[1];
+                    uploadedVideo = (TLGen_InputFile) args[1];
                 }
             } else {
                 return;
             }
 
             if (uploadingImage == null && uploadingVideo == null && convertingVideo == null) {
+                if (id == NotificationCenter.fileUploaded) {
+                    currentImageProgress = 1f;
+                }
                 NotificationCenter.getInstance(currentAccount).removeObserver(ImageUpdater.this, NotificationCenter.fileUploaded);
                 NotificationCenter.getInstance(currentAccount).removeObserver(ImageUpdater.this, NotificationCenter.fileUploadProgressChanged);
                 NotificationCenter.getInstance(currentAccount).removeObserver(ImageUpdater.this, NotificationCenter.fileUploadFailed);
@@ -1104,7 +1108,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
         showingFromDialog = b;
     }
 
-    public void setUser(TLRPC.User user) {
+    public void setUser(TLGen_User user) {
         this.user = user;
     }
 
@@ -1115,7 +1119,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
     public static class AvatarFor {
 
         public final TLObject object;
-        public TLRPC.User fromObject;
+        public TLGen_User fromObject;
         public final int type;
         public boolean self;
         public boolean isVideo;
@@ -1123,7 +1127,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
         public AvatarFor(TLObject object, int type) {
             this.object = object;
             this.type = type;
-            self = object instanceof TLRPC.User && ((TLRPC.User) object).self;
+            self = object instanceof TLGen_User && ((TLGen_User) object).self;
         }
     }
 }

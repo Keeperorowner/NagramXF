@@ -35,6 +35,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.DrawerLayoutContainer;
 import org.telegram.ui.ActionBar.SimpleTextView;
@@ -81,7 +82,7 @@ public class DrawerProfileCell extends FrameLayout implements NotificationCenter
 
     private boolean accountsShown;
     private boolean updateRightDrawable = true;
-    private TLRPC.User user;
+    private TLGen_User user;
     private Long statusGiftId;
     private int lastAccount = -1;
     private Drawable premiumStar;
@@ -276,7 +277,7 @@ public class DrawerProfileCell extends FrameLayout implements NotificationCenter
         setArrowState(animated);
     }
 
-    public void setUser(TLRPC.User user, boolean accountsShown) {
+    public void setUser(TLGen_User user, boolean accountsShown) {
         int account = UserConfig.selectedAccount;
         if (account != lastAccount) {
             if (lastAccount >= 0) {
@@ -650,7 +651,7 @@ public class DrawerProfileCell extends FrameLayout implements NotificationCenter
             avatarImageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(64.0f));
             avatarImageView.invalidate();
         } else if (id == NotificationCenter.userEmojiStatusUpdated) {
-            setUser((TLRPC.User) args[0], accountsShown);
+            setUser((TLGen_User) args[0], accountsShown);
         } else if (id == NotificationCenter.currentUserPremiumStatusChanged) {
             setUser(UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser(), accountsShown);
         } else if (id == NotificationCenter.updateInterfaces) {

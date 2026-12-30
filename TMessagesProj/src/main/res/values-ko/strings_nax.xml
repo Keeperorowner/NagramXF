@@ -330,6 +330,11 @@
     <string name="FixLinkPreview">링크 미리보기 수정</string>
     <string name="NoQuoteForwardShort">인용 없음</string>
     <string name="ViewDeleted">삭제된 메시지 보기</string>
+    <string name="HideDeletedMessages">삭제된 메시지 숨기기</string>
+    <string name="ShowDeletedMessages">삭제된 메시지 표시</string>
+    <string name="CombineDeleteOriginals">전송 성공 후 선택한 메시지 중 내가 보낸 원본을 모두에게서 삭제</string>
+    <string name="PublishLocalTranscript">채팅에 음성 변환 텍스트 공유</string>
+    <string name="PublishLocalTranscriptConfirm">이 음성 메시지에 변환된 텍스트를 추가할까요? 채팅의 모든 참여자가 읽을 수 있습니다.</string>
     <string name="PasskeyLogin">패스키 로그인</string>
     <string name="PasskeyInfo2">이 기능은 **Bitwarden** 및 **KeePassDX**처럼 권한 있는 앱의 신뢰 설정을 사용자가 관리할 수 있는 비밀번호 관리자에서만 작동합니다.</string>
     <string name="PasskeyUnsupportedTitle">지원되지 않는 비밀번호 관리자</string>

@@ -10,6 +10,8 @@
 -keep class com.exteragram.messenger.ExteraConfig { *; }
 -keep class com.exteragram.messenger.utils.** { *; }
 -keep class org.telegram.tgnet.** { *; }
+# Plugin hooks and request handling resolve generated TL classes and members by name.
+-keep class org.telegram.tlgen.** { *; }
 -keep class org.telegram.ui.** { *; }
 -keep class org.webrtc.* { *; }
 -keep class org.webrtc.audio.* { *; }

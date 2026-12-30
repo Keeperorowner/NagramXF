@@ -40,6 +40,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -385,10 +386,10 @@ public class AyuSaveExclusionsSelectFragment extends BaseFragment implements Vie
                 if (!ids.remove(item.entry.key)) {
                     ids.add(item.entry.key);
                     if (item.entry.loaded) {
-                        if (item.entry.peer instanceof TLRPC.User) {
-                            getMessagesController().putUser((TLRPC.User) item.entry.peer, false);
-                        } else if (item.entry.peer instanceof TLRPC.Chat) {
-                            getMessagesController().putChat((TLRPC.Chat) item.entry.peer, false);
+                        if (item.entry.peer instanceof TLGen_User) {
+                            getMessagesController().putUser((TLGen_User) item.entry.peer, false);
+                        } else if (item.entry.peer instanceof TLGen_Chat) {
+                            getMessagesController().putChat((TLGen_Chat) item.entry.peer, false);
                         }
                     }
                 }
@@ -747,13 +748,13 @@ public class AyuSaveExclusionsSelectFragment extends BaseFragment implements Vie
 
     private ArrayList<PeerEntry> allEntries() {
         LinkedHashSet<String> keys = new LinkedHashSet<>();
-        TLRPC.User me = getUserConfig().getCurrentUser();
+        TLGen_User me = getUserConfig().getCurrentUser();
         if (me != null) {
             getMessagesController().putUser(me, true);
             keys.add(String.valueOf(me.id));
         }
-        for (TLRPC.Dialog dialog : getMessagesController().getAllDialogs()) {
-            if (!(dialog instanceof TLRPC.TL_dialogFolder) && dialog.id != 0) {
+        for (TLGen_Dialog dialog : getMessagesController().getAllDialogs()) {
+            if (!(dialog instanceof TLGen_Dialog_dialogFolder) && dialog.id != 0) {
                 keys.add(String.valueOf(dialog.id));
             }
         }
@@ -804,19 +805,19 @@ public class AyuSaveExclusionsSelectFragment extends BaseFragment implements Vie
     }
 
     private PeerEntry entryForPeer(String key, TLObject peer, boolean secret) {
-        boolean loaded = peer instanceof TLRPC.User || peer instanceof TLRPC.Chat;
+        boolean loaded = peer instanceof TLGen_User || peer instanceof TLGen_Chat;
         String name;
         String username = null;
-        if (peer instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) peer;
+        if (peer instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) peer;
             name = UserObject.isUserSelf(user) && !secret ? getString(R.string.SavedMessages) : UserObject.getUserName(user);
             username = UserObject.getPublicUsername(user);
-        } else if (peer instanceof TLRPC.Chat) {
-            name = ((TLRPC.Chat) peer).title;
-            username = ChatObject.getPublicUsername((TLRPC.Chat) peer);
+        } else if (peer instanceof TLGen_Chat) {
+            name = ((TLGen_Chat) peer).title;
+            username = ChatObject.getPublicUsername((TLGen_Chat) peer);
         } else {
             name = secret ? getString(R.string.AyuSaveExclusionsSecret) + " · " + key : key;
-            TLRPC.TL_user placeholder = new TLRPC.TL_user();
+            TLGen_User_user placeholder = new TLGen_User_user();
             placeholder.first_name = name;
             peer = placeholder;
         }
@@ -946,8 +947,8 @@ public class AyuSaveExclusionsSelectFragment extends BaseFragment implements Vie
             seen.add(item.entry.key);
         }
         for (TLObject peer : searchHelper.getLocalServerSearch()) {
-            String key = peer instanceof TLRPC.User ? String.valueOf(((TLRPC.User) peer).id)
-                    : peer instanceof TLRPC.Chat ? String.valueOf(-((TLRPC.Chat) peer).id) : null;
+            String key = peer instanceof TLGen_User ? String.valueOf(((TLGen_User) peer).id)
+                    : peer instanceof TLGen_Chat ? String.valueOf(-((TLGen_Chat) peer).id) : null;
             if (key == null || !seen.add(key)) {
                 continue;
             }
@@ -1014,8 +1015,8 @@ public class AyuSaveExclusionsSelectFragment extends BaseFragment implements Vie
                     userIds.add(userId);
                 }
             }
-            ArrayList<TLRPC.User> users = userIds.isEmpty() ? new ArrayList<>() : storage.getUsers(userIds);
-            ArrayList<TLRPC.Chat> chats = chatIds.isEmpty() ? new ArrayList<>() : storage.getChats(chatIds);
+            ArrayList<TLGen_User> users = userIds.isEmpty() ? new ArrayList<>() : storage.getUsers(userIds);
+            ArrayList<TLGen_Chat> chats = chatIds.isEmpty() ? new ArrayList<>() : storage.getChats(chatIds);
             AndroidUtilities.runOnUIThread(() -> {
                 if (destroyed) {
                     return;

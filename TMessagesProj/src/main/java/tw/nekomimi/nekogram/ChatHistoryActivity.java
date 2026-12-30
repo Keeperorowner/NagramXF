@@ -34,7 +34,6 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -71,6 +70,7 @@ import java.util.LinkedList;
 import java.util.List;
 
 import tw.nekomimi.nekogram.RecentDialogsStore;
+import org.telegram.tlgen.*;
 
 public class ChatHistoryActivity extends BaseFragment {
 
@@ -299,10 +299,10 @@ public class ChatHistoryActivity extends BaseFragment {
         }
 
         if (!missingUserIds.isEmpty()) {
-            ArrayList<TLRPC.User> users = MessagesStorage.getInstance(account).getUsers(missingUserIds);
+            ArrayList<TLGen_User> users = MessagesStorage.getInstance(account).getUsers(missingUserIds);
             controller.putUsers(users, true);
-            HashMap<Long, TLRPC.User> userMap = new HashMap<>(users.size());
-            for (TLRPC.User u : users) {
+            HashMap<Long, TLGen_User> userMap = new HashMap<>(users.size());
+            for (TLGen_User u : users) {
                 userMap.put(u.id, u);
             }
             for (HistoryItem it : items) {
@@ -313,10 +313,10 @@ public class ChatHistoryActivity extends BaseFragment {
         }
 
         if (!missingChatIds.isEmpty()) {
-            ArrayList<TLRPC.Chat> chats = MessagesStorage.getInstance(account).getChats(missingChatIds);
+            ArrayList<TLGen_Chat> chats = MessagesStorage.getInstance(account).getChats(missingChatIds);
             controller.putChats(chats, true);
-            HashMap<Long, TLRPC.Chat> chatMap = new HashMap<>(chats.size());
-            for (TLRPC.Chat c : chats) {
+            HashMap<Long, TLGen_Chat> chatMap = new HashMap<>(chats.size());
+            for (TLGen_Chat c : chats) {
                 chatMap.put(c.id, c);
             }
             for (HistoryItem it : items) {
@@ -335,13 +335,13 @@ public class ChatHistoryActivity extends BaseFragment {
         return result;
     }
 
-    private static TLRPC.User loadUserFromDatabase(long userId, int account) {
+    private static TLGen_User loadUserFromDatabase(long userId, int account) {
         try {
             ArrayList<Long> userIds = new ArrayList<>();
             userIds.add(userId);
-            ArrayList<TLRPC.User> users = MessagesStorage.getInstance(account).getUsers(userIds);
+            ArrayList<TLGen_User> users = MessagesStorage.getInstance(account).getUsers(userIds);
             if (!users.isEmpty()) {
-                TLRPC.User user = users.get(0);
+                TLGen_User user = users.get(0);
                 MessagesController.getInstance(account).putUser(user, true);
                 return user;
             }
@@ -353,13 +353,13 @@ public class ChatHistoryActivity extends BaseFragment {
         return null;
     }
 
-    private static TLRPC.Chat loadChatFromDatabase(long chatId, int account) {
+    private static TLGen_Chat loadChatFromDatabase(long chatId, int account) {
         try {
             ArrayList<Long> chatIds = new ArrayList<>();
             chatIds.add(chatId);
-            ArrayList<TLRPC.Chat> chats = MessagesStorage.getInstance(account).getChats(chatIds);
+            ArrayList<TLGen_Chat> chats = MessagesStorage.getInstance(account).getChats(chatIds);
             if (!chats.isEmpty()) {
-                TLRPC.Chat chat = chats.get(0);
+                TLGen_Chat chat = chats.get(0);
                 MessagesController.getInstance(account).putChat(chat, true);
                 return chat;
             }
@@ -472,7 +472,7 @@ public class ChatHistoryActivity extends BaseFragment {
 
         for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
             if (UserConfig.getInstance(i).isClientActivated() && !PasscodeHelper.isAccountHidden(i)) {
-                TLRPC.User user = UserConfig.getInstance(i).getCurrentUser();
+                TLGen_User user = UserConfig.getInstance(i).getCurrentUser();
                 if (user != null) {
                     String name = ContactsController.formatName(user.first_name, user.last_name);
                     if (i == currentAccount) {
@@ -886,14 +886,14 @@ public class ChatHistoryActivity extends BaseFragment {
         int selectedAccount = UserConfig.selectedAccount;
 
         if (item.dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(selectedAccount).getUser(item.dialogId);
+            TLGen_User user = MessagesController.getInstance(selectedAccount).getUser(item.dialogId);
             if (user == null) {
                 user = loadUserFromDatabase(item.dialogId, selectedAccount);
             }
             return user != null;
         } else {
             long chatId = -item.dialogId;
-            TLRPC.Chat chat = MessagesController.getInstance(selectedAccount).getChat(chatId);
+            TLGen_Chat chat = MessagesController.getInstance(selectedAccount).getChat(chatId);
             if (chat == null) {
                 chat = loadChatFromDatabase(chatId, selectedAccount);
             }
@@ -1093,8 +1093,8 @@ public class ChatHistoryActivity extends BaseFragment {
 
     public static class HistoryItem {
         long dialogId;
-        TLRPC.Chat chat;
-        TLRPC.User user;
+        TLGen_Chat chat;
+        TLGen_User user;
         
         @Override
         public boolean equals(Object obj) {

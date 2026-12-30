@@ -15,12 +15,11 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_forum;
-import org.telegram.tgnet.tl.TL_phone;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
+import org.telegram.tgnet.TLEnumObject;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Stories.StoriesController;
 
@@ -28,7 +27,7 @@ public class AyuGhostUtils {
 
     private static final int OFFLINE_DELAY_MS = 1000;
 
-    public static Long getDialogId(TLRPC.InputPeer peer) {
+    public static Long getDialogId(TLGen_InputPeer peer) {
         long dialogId;
         if (peer.chat_id != 0) {
             dialogId = -peer.chat_id;
@@ -41,11 +40,11 @@ public class AyuGhostUtils {
         return dialogId;
     }
 
-    public static Long getDialogId(TLRPC.InputChannel peer) {
+    public static Long getDialogId(TLGen_InputChannel peer) {
         return -peer.channel_id;
     }
 
-    public static Long getDialogId(TLRPC.TL_inputEncryptedChat peer) {
+    public static Long getDialogId(TLGen_InputEncryptedChat peer) {
         if (peer == null) {
             return null;
         }
@@ -64,19 +63,19 @@ public class AyuGhostUtils {
         return MessagesStorage.getInstance(UserConfig.selectedAccount);
     }
 
-    public static void markReadOnServer(int messageId, TLRPC.InputPeer peer, boolean internal) {
+    public static void markReadOnServer(int messageId, TLGen_InputPeer peer, boolean internal) {
         markReadOnServer(UserConfig.selectedAccount, messageId, peer, internal);
     }
 
-    public static void markReadOnServer(int account, int messageId, TLRPC.InputPeer peer, boolean internal) {
-        TLObject req;
-        if (peer instanceof TLRPC.TL_inputPeerChannel) {
-            TLRPC.TL_channels_readHistory request = new TLRPC.TL_channels_readHistory();
+    public static void markReadOnServer(int account, int messageId, TLGen_InputPeer peer, boolean internal) {
+        TLMethod<?> req;
+        if (peer instanceof TLGen_InputPeer_inputPeerChannel) {
+            TLMethod_channels_readHistory request = new TLMethod_channels_readHistory();
             request.channel = MessagesController.getInputChannel(peer);
             request.max_id = messageId;
             req = request;
         } else {
-            TLRPC.TL_messages_readHistory request = new TLRPC.TL_messages_readHistory();
+            TLMethod_messages_readHistory request = new TLMethod_messages_readHistory();
             request.peer = peer;
             request.max_id = messageId;
             req = request;
@@ -85,7 +84,7 @@ public class AyuGhostUtils {
         AyuState.setAllowReadPacket(true, 1);
         ConnectionsManager.getInstance(account).sendRequest(new TLRPCWrappedBypass(req), (response, error) -> {
             if (error == null) {
-                if (response instanceof TLRPC.TL_messages_affectedMessages res) {
+                if (response instanceof TLGen_messages_AffectedMessages res) {
                     MessagesController.getInstance(account).processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
                 }
                 if (internal) FileLog.d("GhostMode: Read-after-send request completed.");
@@ -105,34 +104,34 @@ public class AyuGhostUtils {
         long dialogId = message.getDialogId();
         MessagesController messagesController = MessagesController.getInstance(account);
         TLRPC.EncryptedChat encryptedChat = messagesController.getEncryptedChat(DialogObject.getEncryptedChatId(dialogId));
-        TLRPC.InputPeer inputPeer = messagesController.getInputPeer(message.messageOwner.peer_id);
+        TLGen_InputPeer inputPeer = messagesController.getInputPeer(message.messageOwner.peer_id);
         boolean readMessageContents = message.isVoice() || message.isRoundVideo();
-        TLObject req;
-        if (inputPeer instanceof TLRPC.TL_inputPeerChannel) {
+        TLMethod<?> req;
+        if (inputPeer instanceof TLGen_InputPeer_inputPeerChannel) {
             if (readMessageContents) {
-                TLRPC.TL_channels_readMessageContents request = new TLRPC.TL_channels_readMessageContents();
+                TLMethod_channels_readMessageContents request = new TLMethod_channels_readMessageContents();
                 request.channel = MessagesController.getInputChannel(inputPeer);
                 request.id.add(messageId);
                 req = request;
             } else {
-                TLRPC.TL_channels_readHistory request = new TLRPC.TL_channels_readHistory();
+                TLMethod_channels_readHistory request = new TLMethod_channels_readHistory();
                 request.channel = MessagesController.getInputChannel(inputPeer);
                 request.max_id = messageId;
                 req = request;
             }
         } else if (encryptedChat != null) {
-            TLRPC.TL_messages_readEncryptedHistory request = new TLRPC.TL_messages_readEncryptedHistory();
-            request.peer = new TLRPC.TL_inputEncryptedChat();
+            TLMethod_messages_readEncryptedHistory request = new TLMethod_messages_readEncryptedHistory();
+            request.peer = new TLGen_InputEncryptedChat();
             request.peer.chat_id = encryptedChat.id;
             request.peer.access_hash = encryptedChat.access_hash;
             request.max_date = message.messageOwner.date != 0 ? message.messageOwner.date : ConnectionsManager.getInstance(account).getCurrentTime();
             req = request;
         } else if (readMessageContents) {
-            TLRPC.TL_messages_readMessageContents request = new TLRPC.TL_messages_readMessageContents();
+            TLMethod_messages_readMessageContents request = new TLMethod_messages_readMessageContents();
             request.id.add(messageId);
             req = request;
         } else {
-            TLRPC.TL_messages_readHistory request = new TLRPC.TL_messages_readHistory();
+            TLMethod_messages_readHistory request = new TLMethod_messages_readHistory();
             request.peer = inputPeer;
             request.max_id = messageId;
             req = request;
@@ -141,7 +140,7 @@ public class AyuGhostUtils {
         AyuState.setAllowReadPacket(true, 1);
         ConnectionsManager.getInstance(account).sendRequest(new TLRPCWrappedBypass(req), (response, error) -> {
             if (error == null) {
-                if (response instanceof TLRPC.TL_messages_affectedMessages res) {
+                if (response instanceof TLGen_messages_AffectedMessages res) {
                     messagesController.processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
                 }
                 if (internal) FileLog.d("GhostMode: Read-after-send request completed.");
@@ -157,7 +156,7 @@ public class AyuGhostUtils {
     }
 
     public static void performStatusRequest(int account, Boolean offline) {
-        TL_account.updateStatus offlineRequest = new TL_account.updateStatus();
+        TLMethod_account_updateStatus offlineRequest = new TLMethod_account_updateStatus();
         offlineRequest.offline = offline;
 
         ConnectionsManager.getInstance(account).sendRequest(new TLRPCWrappedBypass(offlineRequest), (response, error) -> FileLog.d("GhostMode: Status request completed."));
@@ -178,7 +177,7 @@ public class AyuGhostUtils {
         int readType = dialogId != null ? AyuGhostPreferences.getReadException(dialogId) : AyuGhostPreferences.TYPE_DEFAULT;
         int typingType = dialogId != null ? AyuGhostPreferences.getTypingException(dialogId) : AyuGhostPreferences.TYPE_DEFAULT;
 
-        if (object instanceof TLRPC.TL_messages_setTyping || object instanceof TLRPC.TL_messages_setEncryptedTyping) {
+        if (object instanceof TLMethod_messages_setTyping || object instanceof TLMethod_messages_setEncryptedTyping) {
             boolean block;
             if (!AyuGhostController.getInstance(account).isSendUploadProgress()) {
                 block = AyuGhostPreferences.shouldBlockWhenGlobalDisabled(typingType);
@@ -217,7 +216,7 @@ public class AyuGhostUtils {
             }
         }
 
-        if (!AyuGhostController.getInstance(account).isSendOnlinePackets() && object instanceof TL_account.updateStatus updateStatus) {
+        if (!AyuGhostController.getInstance(account).isSendOnlinePackets() && object instanceof TLMethod_account_updateStatus updateStatus) {
             FileLog.d("GhostMode: Forcing offline status in updateStatus request.");
             updateStatus.offline = true;
         }
@@ -234,7 +233,7 @@ public class AyuGhostUtils {
             return onCompleteOrig;
         }
 
-        TLRPC.InputPeer peer = extractPeerFromSendObject(object);
+        TLGen_InputPeer peer = extractPeerFromSendObject(object);
         return (response, error) -> {
             if (onCompleteOrig != null) {
                 Utilities.stageQueue.postRunnable(() -> onCompleteOrig.run(response, error));
@@ -264,7 +263,7 @@ public class AyuGhostUtils {
         if (!AyuGhostController.getInstance(account).isSendOfflinePacketAfterOnline() || !isOnlineActivityRequest(object, account)) {
             return false;
         }
-        TLRPC.InputPeer peer = extractPeerFromSendObject(object);
+        TLGen_InputPeer peer = extractPeerFromSendObject(object);
         if (peer != null && AyuGhostPreferences.getTypingException(getDialogId(peer)) == AyuGhostPreferences.TYPE_FORCE_ALLOW) {
             return false;
         }
@@ -281,75 +280,75 @@ public class AyuGhostUtils {
             return true;
         }
         if (AyuGhostController.getInstance(account).isMarkReadAfterSend()
-                && (object instanceof TLRPC.TL_messages_sendReaction
-                || object instanceof TLRPC.TL_messages_sendPaidReaction
-                || object instanceof TLRPC.TL_messages_sendVote)) {
+                && (object instanceof TLMethod_messages_sendReaction
+                || object instanceof TLMethod_messages_sendPaidReaction
+                || object instanceof TLMethod_messages_sendVote)) {
             return true;
         }
-        return object instanceof TLRPC.TL_messages_createChat
-                || object instanceof TLRPC.TL_channels_createChannel
-                || object instanceof TL_forum.TL_messages_createForumTopic
-                || object instanceof TL_forum.TL_messages_deleteTopicHistory
-                || object instanceof TL_forum.TL_messages_editForumTopic
-                || object instanceof TLRPC.TL_channels_leaveChannel
-                || object instanceof TLRPC.TL_messages_updatePinnedMessage
-                || object instanceof TL_phone.requestCall
-                || object instanceof TL_phone.acceptCall
-                || object instanceof TL_phone.confirmCall
-                || object instanceof TL_stories.TL_stories_sendStory
-                || object instanceof TL_stories.TL_stories_sendReaction
-                || object instanceof TL_stories.TL_stories_readStories;
+        return object instanceof TLMethod_messages_createChat
+                || object instanceof TLMethod_channels_createChannel
+                || object instanceof TLMethod_messages_createForumTopic
+                || object instanceof TLMethod_messages_deleteTopicHistory
+                || object instanceof TLMethod_messages_editForumTopic
+                || object instanceof TLMethod_channels_leaveChannel
+                || object instanceof TLMethod_messages_updatePinnedMessage
+                || object instanceof TLMethod_phone_requestCall
+                || object instanceof TLMethod_phone_acceptCall
+                || object instanceof TLMethod_phone_confirmCall
+                || object instanceof TLMethod_stories_sendStory
+                || object instanceof TLMethod_stories_sendReaction
+                || object instanceof TLMethod_stories_readStories;
     }
 
     private static boolean isAfterActionRequest(TLObject object) {
         return isMessageSendRequest(object)
-                || object instanceof TLRPC.TL_messages_sendReaction
-                || object instanceof TLRPC.TL_messages_sendVote;
+                || object instanceof TLMethod_messages_sendReaction
+                || object instanceof TLMethod_messages_sendVote;
     }
 
     private static Long extractDialogId(TLObject object) {
-        if (object instanceof TLRPC.TL_messages_setTyping obj) {
+        if (object instanceof TLMethod_messages_setTyping obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_setEncryptedTyping obj) {
+        } else if (object instanceof TLMethod_messages_setEncryptedTyping obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_readHistory obj) {
+        } else if (object instanceof TLMethod_messages_readHistory obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_readEncryptedHistory obj) {
+        } else if (object instanceof TLMethod_messages_readEncryptedHistory obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_readDiscussion obj) {
+        } else if (object instanceof TLMethod_messages_readDiscussion obj) {
             return getDialogId(obj.peer);
         } else if (object instanceof TLRPC.TL_messages_sendMessage obj) {
             return getDialogId(obj.peer);
         } else if (object instanceof TLRPC.TL_messages_sendMedia obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_sendMultiMedia obj) {
+        } else if (object instanceof TLMethod_messages_sendMultiMedia obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_forwardMessages obj) {
+        } else if (object instanceof TLMethod_messages_forwardMessages obj) {
             return getDialogId(obj.to_peer);
-        } else if (object instanceof TLRPC.TL_messages_sendInlineBotResult obj) {
+        } else if (object instanceof TLMethod_messages_sendInlineBotResult obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_sendReaction obj) {
+        } else if (object instanceof TLMethod_messages_sendReaction obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_sendVote obj) {
+        } else if (object instanceof TLMethod_messages_sendVote obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_editMessage obj) {
+        } else if (object instanceof TLMethod_messages_editMessage obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_readSavedHistory obj) {
+        } else if (object instanceof TLMethod_messages_readSavedHistory obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_markDialogUnread obj) {
-            if (obj.peer instanceof TLRPC.TL_inputDialogPeer dialogPeer) {
+        } else if (object instanceof TLMethod_messages_markDialogUnread obj) {
+            if (obj.peer instanceof TLGen_InputDialogPeer_inputDialogPeer dialogPeer) {
                 return getDialogId(dialogPeer.peer);
             }
             return null;
-        } else if (object instanceof TL_stories.TL_stories_readStories obj) {
+        } else if (object instanceof TLMethod_stories_readStories obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TL_stories.TL_stories_incrementStoryViews obj) {
+        } else if (object instanceof TLMethod_stories_incrementStoryViews obj) {
             return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_channels_readHistory obj) {
+        } else if (object instanceof TLMethod_channels_readHistory obj) {
             return getDialogId(obj.channel);
-        } else if (object instanceof TLRPC.TL_channels_readMessageContents obj) {
+        } else if (object instanceof TLMethod_channels_readMessageContents obj) {
             return getDialogId(obj.channel);
-        } else if (object instanceof TLRPC.TL_messages_getMessagesViews obj) {
+        } else if (object instanceof TLMethod_messages_getMessagesViews obj) {
             return getDialogId(obj.peer);
         }
         return null;
@@ -357,17 +356,17 @@ public class AyuGhostUtils {
 
     private static void sendFakeReadResponse(TLObject object, RequestDelegate onCompleteOrig) {
         final TLObject fakeRes;
-        if (object instanceof TLRPC.TL_messages_getMessagesViews) {
+        if (object instanceof TLMethod_messages_getMessagesViews) {
             // The view counter casts the response to messages.messageViews, so the fake reply has
             // to match that type; empty vectors make the caller skip every message.
-            fakeRes = new TLRPC.TL_messages_messageViews();
-        } else if (object instanceof TLRPC.TL_channels_readMessageContents
-                || object instanceof TLRPC.TL_channels_readHistory
-                || object instanceof TLRPC.TL_messages_readEncryptedHistory
-                || object instanceof TLRPC.TL_messages_markDialogUnread) {
-            fakeRes = new TLRPC.TL_boolTrue();
+            fakeRes = new TLGen_messages_MessageViews();
+        } else if (object instanceof TLMethod_channels_readMessageContents
+                || object instanceof TLMethod_channels_readHistory
+                || object instanceof TLMethod_messages_readEncryptedHistory
+                || object instanceof TLMethod_messages_markDialogUnread) {
+            fakeRes = new TLEnumObject<>(TLGen_Bool.boolTrue);
         } else {
-            var affected = new TLRPC.TL_messages_affectedMessages();
+            var affected = new TLGen_messages_AffectedMessages();
             affected.pts = -1;
             affected.pts_count = 0;
             fakeRes = affected;
@@ -383,56 +382,56 @@ public class AyuGhostUtils {
         });
     }
 
-    private static TLRPC.InputPeer extractPeerFromSendObject(TLObject object) {
+    private static TLGen_InputPeer extractPeerFromSendObject(TLObject object) {
         if (object instanceof TLRPC.TL_messages_sendMessage) {
             return ((TLRPC.TL_messages_sendMessage) object).peer;
         } else if (object instanceof TLRPC.TL_messages_sendMedia) {
             return ((TLRPC.TL_messages_sendMedia) object).peer;
-        } else if (object instanceof TLRPC.TL_messages_sendMultiMedia) {
-            return ((TLRPC.TL_messages_sendMultiMedia) object).peer;
-        } else if (object instanceof TLRPC.TL_messages_forwardMessages) {
-            return ((TLRPC.TL_messages_forwardMessages) object).to_peer;
-        } else if (object instanceof TLRPC.TL_messages_sendInlineBotResult) {
-            return ((TLRPC.TL_messages_sendInlineBotResult) object).peer;
-        } else if (object instanceof TLRPC.TL_messages_sendReaction) {
-            return ((TLRPC.TL_messages_sendReaction) object).peer;
-        } else if (object instanceof TLRPC.TL_messages_sendVote) {
-            return ((TLRPC.TL_messages_sendVote) object).peer;
-        } else if (object instanceof TLRPC.TL_messages_editMessage) {
-            return ((TLRPC.TL_messages_editMessage) object).peer;
+        } else if (object instanceof TLMethod_messages_sendMultiMedia) {
+            return ((TLMethod_messages_sendMultiMedia) object).peer;
+        } else if (object instanceof TLMethod_messages_forwardMessages) {
+            return ((TLMethod_messages_forwardMessages) object).to_peer;
+        } else if (object instanceof TLMethod_messages_sendInlineBotResult) {
+            return ((TLMethod_messages_sendInlineBotResult) object).peer;
+        } else if (object instanceof TLMethod_messages_sendReaction) {
+            return ((TLMethod_messages_sendReaction) object).peer;
+        } else if (object instanceof TLMethod_messages_sendVote) {
+            return ((TLMethod_messages_sendVote) object).peer;
+        } else if (object instanceof TLMethod_messages_editMessage) {
+            return ((TLMethod_messages_editMessage) object).peer;
         }
         return null;
     }
 
     private static boolean isReadMessageRequest(TLObject object) {
-        return object instanceof TLRPC.TL_messages_readHistory ||
-                object instanceof TLRPC.TL_messages_readEncryptedHistory ||
-                object instanceof TLRPC.TL_messages_readDiscussion ||
-                object instanceof TLRPC.TL_messages_readMessageContents ||
-                object instanceof TLRPC.TL_channels_readMessageContents ||
-                object instanceof TLRPC.TL_channels_readHistory ||
-                object instanceof TLRPC.TL_messages_readSavedHistory ||
-                object instanceof TLRPC.TL_messages_markDialogUnread ||
-                object instanceof TLRPC.TL_messages_getMessagesViews obj && obj.increment;
+        return object instanceof TLMethod_messages_readHistory ||
+                object instanceof TLMethod_messages_readEncryptedHistory ||
+                object instanceof TLMethod_messages_readDiscussion ||
+                object instanceof TLMethod_messages_readMessageContents ||
+                object instanceof TLMethod_channels_readMessageContents ||
+                object instanceof TLMethod_channels_readHistory ||
+                object instanceof TLMethod_messages_readSavedHistory ||
+                object instanceof TLMethod_messages_markDialogUnread ||
+                object instanceof TLMethod_messages_getMessagesViews obj && obj.increment;
     }
 
     private static boolean isReadStoriesRequest(TLObject object) {
-        return object instanceof TL_stories.TL_stories_readStories ||
-                object instanceof TL_stories.TL_stories_incrementStoryViews;
+        return object instanceof TLMethod_stories_readStories ||
+                object instanceof TLMethod_stories_incrementStoryViews;
     }
 
     private static boolean isMessageSendRequest(TLObject object) {
         return object instanceof TLRPC.TL_messages_sendMessage ||
                 object instanceof TLRPC.TL_messages_sendMedia ||
-                object instanceof TLRPC.TL_messages_sendMultiMedia ||
-                object instanceof TLRPC.TL_messages_forwardMessage ||
-                object instanceof TLRPC.TL_messages_forwardMessages ||
-                object instanceof TLRPC.TL_messages_sendInlineBotResult ||
-                object instanceof TLRPC.TL_messages_sendEncrypted ||
-                object instanceof TLRPC.TL_messages_sendEncryptedFile ||
+                object instanceof TLMethod_messages_sendMultiMedia ||
+                object instanceof TLMethod_messages_forwardMessages ||
+                (object instanceof TLMethod<?> method && "messages.forwardMessage".equals(method.getName())) ||
+                object instanceof TLMethod_messages_sendInlineBotResult ||
+                object instanceof TLMethod_messages_sendEncrypted ||
+                object instanceof TLMethod_messages_sendEncryptedFile ||
                 object instanceof TLRPC.TL_messages_sendEncryptedMultiMedia ||
-                object instanceof TLRPC.TL_messages_sendEncryptedService ||
-                object instanceof TLRPC.TL_messages_editMessage;
+                object instanceof TLMethod_messages_sendEncryptedService ||
+                object instanceof TLMethod_messages_editMessage;
     }
 
     public record InterceptResult(boolean blockRequest, RequestDelegate effectiveOnComplete) {

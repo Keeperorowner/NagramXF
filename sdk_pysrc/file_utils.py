@@ -65,7 +65,21 @@ def get_audios_dir():
     return os.path.join(get_files_dir(), "audios")
 
 
-def ensure_dir_exists(path):
+_MISSING = object()
+
+
+def _resolve_path(path, alias, name="file_path"):
+    if path is _MISSING:
+        if alias is _MISSING:
+            raise TypeError("missing required argument: 'path' or '%s'" % name)
+        return alias
+    if alias is not _MISSING:
+        raise TypeError("specify either 'path' or '%s', not both" % name)
+    return path
+
+
+def ensure_dir_exists(path=_MISSING, *, dir_path=_MISSING):
+    path = _resolve_path(path, dir_path, "dir_path")
     if path:
         try:
             os.makedirs(path, exist_ok=True)
@@ -94,8 +108,9 @@ def write_text(path, text):
     return path
 
 
-def read_file(path, binary=False, default=None):
+def read_file(path=_MISSING, binary=False, default=None, *, file_path=_MISSING):
     """Read a file as text (default) or bytes; returns `default` on any error."""
+    path = _resolve_path(path, file_path)
     try:
         if binary:
             with open(path, "rb") as f:
@@ -107,12 +122,15 @@ def read_file(path, binary=False, default=None):
         return default
 
 
-def read_file_bytes(path):
-    return read_file(path, binary=True, default=None)
+def read_file_bytes(path=_MISSING, *, file_path=_MISSING):
+    return read_file(path, binary=True, file_path=file_path)
 
 
-def write_file(path, content):
+def write_file(path=_MISSING, content=_MISSING, *, file_path=_MISSING):
     """Write str or bytes to path (creating parent dirs as needed). Returns the path."""
+    path = _resolve_path(path, file_path)
+    if content is _MISSING:
+        raise TypeError("missing required argument: 'content'")
     directory = os.path.dirname(path)
     if directory:
         try:
@@ -128,15 +146,16 @@ def write_file(path, content):
     return path
 
 
-def write_file_bytes(path, content):
-    return write_file(path, content)
+def write_file_bytes(path=_MISSING, content=_MISSING, *, file_path=_MISSING):
+    return write_file(path, content, file_path=file_path)
 
 
 def exists(path):
     return os.path.exists(path) if path else False
 
 
-def delete_file(path):
+def delete_file(path=_MISSING, *, file_path=_MISSING):
+    path = _resolve_path(path, file_path)
     try:
         if path and os.path.exists(path):
             os.remove(path)

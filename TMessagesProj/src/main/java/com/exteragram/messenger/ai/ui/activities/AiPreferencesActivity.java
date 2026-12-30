@@ -184,7 +184,7 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
         try {
             String host = new URL(AiController.getInstance().getSelected().getUrl()).getHost();
             if (!TextUtils.isEmpty(host) && AiController.canUseAI()) {
-                return host.contains("generativelanguage.googleapis") ? "Gemini" : host;
+                return "generativelanguage.googleapis.com".equalsIgnoreCase(host) ? "Gemini" : host;
             }
             return LocaleController.getString(R.string.BlockedEmpty);
         } catch (MalformedURLException e) {
