@@ -131,6 +131,8 @@ public class NotificationsController extends BaseController implements Notificat
     private final LongSparseArray<Integer> lastWearNotifiedMessageId = new LongSparseArray<>();
     private final LongSparseArray<Integer> pushDialogsOverrideMention = new LongSparseArray<>();
     private final HashSet<String> pendingVoiceLoads = new HashSet<>();
+    // Ids of pushes dropped by a dismissal, not by a read: they are still counted in pushDialogs.
+    private final LongSparseArray<HashSet<Integer>> dismissedPushIds = new LongSparseArray<>();
     public final ArrayList<MessageObject> popupMessages = new ArrayList<>();
     public ArrayList<MessageObject> popupReplyMessages = new ArrayList<>();
 
@@ -474,6 +476,7 @@ public class NotificationsController extends BaseController implements Notificat
             pushMessagesDict.clear();
             pendingReadReactions.clear();
             fcmRandomMessagesDict.clear();
+            dismissedPushIds.clear();
             pushDialogs.clear();
             wearNotificationsIds.clear();
             lastWearNotifiedMessageId.clear();
@@ -694,6 +697,7 @@ public class NotificationsController extends BaseController implements Notificat
                             pushDialogs.put(dialogId, newCount);
                         }
                         if (newCount == 0) {
+                            dismissedPushIds.remove(dialogId);
                             pushDialogs.remove(dialogId);
                             pushDialogsOverrideMention.remove(dialogId);
                         }
@@ -802,6 +806,7 @@ public class NotificationsController extends BaseController implements Notificat
                     pushDialogs.put(dialogId, newCount);
                 }
                 if (newCount == 0) {
+                    dismissedPushIds.remove(dialogId);
                     pushDialogs.remove(dialogId);
                     pushDialogsOverrideMention.remove(dialogId);
                 }
@@ -901,6 +906,7 @@ public class NotificationsController extends BaseController implements Notificat
                 int count = pushDialogs.get(dialogId, 0);
                 int newCount = Math.max(0, count - removedIds.size());
                 if (newCount == 0) {
+                    dismissedPushIds.remove(dialogId);
                     pushDialogs.remove(dialogId);
                     pushDialogsOverrideMention.remove(dialogId);
                     smartNotificationsDialogs.remove(dialogId);
@@ -1210,9 +1216,13 @@ public class NotificationsController extends BaseController implements Notificat
                         updateReadForumPushDialog(readForumDialogs.keyAt(a), readForumDialogs.valueAt(a), accountUserId, session);
                     }
                 }
-                // A dismissed notification drops the pushes but keeps their count, so with no pushes left the read still counts.
-                if (isForumPopup && (popupRemovedCount > 0 || !hasUnreadPushMessages(dialogId))) {
-                    updateReadForumPushDialog(dialogId, Math.max(1, popupRemovedCount), accountUserId, session);
+                if (isForumPopup) {
+                    if (removeDismissedPush(dialogId, maxId)) {
+                        popupRemovedCount++;
+                    }
+                    if (popupRemovedCount > 0) {
+                        updateReadForumPushDialog(dialogId, popupRemovedCount, accountUserId, session);
+                    }
                 }
             }
             if (!popupArrayRemove.isEmpty()) {
@@ -1276,6 +1286,11 @@ public class NotificationsController extends BaseController implements Notificat
         }));
     }
 
+    private boolean removeDismissedPush(long dialogId, int messageId) {
+        HashSet<Integer> ids = dismissedPushIds.get(dialogId);
+        return ids != null && ids.remove(messageId);
+    }
+
     private boolean hasUnreadPushMessages(long dialogId) {
         for (int i = 0; i < pushMessages.size(); i++) {
             MessageObject message = pushMessages.get(i);
@@ -1291,6 +1306,7 @@ public class NotificationsController extends BaseController implements Notificat
         int oldCount = pushDialogs.get(dialogId, 0);
         int newCount = Math.max(hasUnreadPushMessages(dialogId) ? 1 : 0, oldCount - removedCount);
         if (newCount == 0) {
+            dismissedPushIds.remove(dialogId);
             pushDialogs.remove(dialogId);
             pushDialogsOverrideMention.remove(dialogId);
             smartNotificationsDialogs.remove(dialogId);
@@ -1795,6 +1811,9 @@ public class NotificationsController extends BaseController implements Notificat
                 return;
             }
         }
+        if (!messageObject.isStoryPush && !messageObject.isStoryReactionPush) {
+            removeDismissedPush(messageObject.getDialogId(), messageObject.getId());
+        }
         pushMessages.add(0, messageObject);
     }
 
@@ -1863,6 +1882,7 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                 }
                 if (newCount == 0) {
+                    dismissedPushIds.remove(dialogId);
                     pushDialogs.remove(dialogId);
                     pushDialogsOverrideMention.remove(dialogId);
                     for (int a = 0; a < pushMessages.size(); a++) {
@@ -1941,6 +1961,7 @@ public class NotificationsController extends BaseController implements Notificat
             if (!isCurrentNotificationSession(accountUserId, session)) {
                 return;
             }
+            dismissedPushIds.clear();
             pushDialogs.clear();
             pushMessages.clear();
             pushMessagesDict.clear();
@@ -3759,6 +3780,16 @@ public class NotificationsController extends BaseController implements Notificat
         FileLog.d("NotificationsController dismissNotification");
         try {
             notificationManager.cancel(notificationId);
+            for (int a = 0; a < pushMessages.size(); a++) {
+                MessageObject messageObject = pushMessages.get(a);
+                if (!messageObject.isStoryPush && !messageObject.isStoryReactionPush) {
+                    HashSet<Integer> ids = dismissedPushIds.get(messageObject.getDialogId());
+                    if (ids == null) {
+                        dismissedPushIds.put(messageObject.getDialogId(), ids = new HashSet<>());
+                    }
+                    ids.add(messageObject.getId());
+                }
+            }
             pushMessages.clear();
             pushMessagesDict.clear();
             lastWearNotifiedMessageId.clear();
