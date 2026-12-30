@@ -1102,7 +1102,7 @@ public class NotificationsController extends BaseController implements Notificat
         ArrayList<MessageObject> popupArrayRemove = new ArrayList<>(0);
         final long accountUserId = getUserConfig().getClientUserId();
         final long session = getMessagesStorage().getStorageSession();
-        // Forum popup reads subtract only the pushes they remove: a push read elsewhere first must not count twice.
+        // Forum popup reads subtract the pushes they remove: a push read elsewhere first must not count twice.
         final boolean isForumPopup = isPopup && dialogId != 0 && maxDate == 0 && getMessagesController().isForum(dialogId);
         // Explicit dialog reads are followed by their own dialog unread update; inbox reads of forums are not.
         // Forum status is taken here, in queue order, so that inbox and popup reads agree on it.
@@ -1210,8 +1210,9 @@ public class NotificationsController extends BaseController implements Notificat
                         updateReadForumPushDialog(readForumDialogs.keyAt(a), readForumDialogs.valueAt(a), accountUserId, session);
                     }
                 }
-                if (isForumPopup && popupRemovedCount > 0) {
-                    updateReadForumPushDialog(dialogId, popupRemovedCount, accountUserId, session);
+                // A dismissed notification drops the pushes but keeps their count, so with no pushes left the read still counts.
+                if (isForumPopup && (popupRemovedCount > 0 || !hasUnreadPushMessages(dialogId))) {
+                    updateReadForumPushDialog(dialogId, Math.max(1, popupRemovedCount), accountUserId, session);
                 }
             }
             if (!popupArrayRemove.isEmpty()) {
