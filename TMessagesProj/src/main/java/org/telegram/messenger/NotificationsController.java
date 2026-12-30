@@ -89,6 +89,7 @@ import org.telegram.ui.Wallet.CurrenciesController;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
@@ -2077,6 +2078,9 @@ public class NotificationsController extends BaseController implements Notificat
                     pushDialogs.put(dialogId, newCount);
                 }
             }
+            // both lists are loaded newest first and every message was put at the front: restore the newest first order
+            Collections.reverse(pushMessages);
+            Collections.sort(pushMessages, (a, b) -> Integer.compare(b.messageOwner.date, a.messageOwner.date));
 
             if (storyPushes != null) {
                 for (StoryNotification notification : storyPushes) {
@@ -6110,6 +6114,7 @@ public class NotificationsController extends BaseController implements Notificat
 
             if (!AndroidUtilities.needShowPasscode(false) && !SharedConfig.isWaitingForPasscodeEnter) {
                 if (rows != null) {
+                    int callbacksHash = rowsMid;
                     for (int r = 0, rc = rows.size(); r < rc; r++) {
                         TL_keyboard.KeyboardInlineButtonRow row = rows.get(r);
                         for (int c = 0, cc = row.buttons.size(); c < cc; c++) {
@@ -6123,10 +6128,12 @@ public class NotificationsController extends BaseController implements Notificat
                                     callbackIntent.putExtra("data", buttonTypeCallback.data);
                                 }
                                 callbackIntent.putExtra("mid", rowsMid);
+                                callbacksHash = 31 * callbacksHash + Arrays.hashCode(buttonTypeCallback.data);
                                 builder.addAction(0, button.text, PendingIntent.getBroadcast(ApplicationLoader.applicationContext, lastButtonId++, callbackIntent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
                             }
                         }
                     }
+                    builder.getExtras().putInt(EXTRA_CALLBACKS_HASH, callbacksHash);
                 }
             }
 
@@ -6213,6 +6220,9 @@ public class NotificationsController extends BaseController implements Notificat
         }
     }
 
+    // the data of callback buttons is only in their PendingIntent, which cannot be compared
+    private static final String EXTRA_CALLBACKS_HASH = "org.telegram.messenger.callbacksHash";
+
     private StatusBarNotification[] getShownNotifications() {
         try {
             return systemNotificationManager.getActiveNotifications();
@@ -6239,7 +6249,9 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private static boolean isSameNotification(Notification a, Notification b) {
-        if (a.when != b.when || a.number != b.number || !TextUtils.equals(a.getGroup(), b.getGroup())
+        if (a.when != b.when || a.number != b.number || a.icon != b.icon || a.color != b.color
+                || a.extras.getInt(EXTRA_CALLBACKS_HASH) != b.extras.getInt(EXTRA_CALLBACKS_HASH)
+                || !TextUtils.equals(a.getGroup(), b.getGroup())
                 || NotificationCompat.getGroupAlertBehavior(a) != NotificationCompat.getGroupAlertBehavior(b)
                 || !TextUtils.equals(NotificationCompat.getChannelId(a), NotificationCompat.getChannelId(b))
                 || !TextUtils.equals(NotificationCompat.getContentTitle(a), NotificationCompat.getContentTitle(b))
@@ -6250,8 +6262,8 @@ public class NotificationsController extends BaseController implements Notificat
         }
         NotificationCompat.BubbleMetadata bubbleA = NotificationCompat.getBubbleMetadata(a);
         NotificationCompat.BubbleMetadata bubbleB = NotificationCompat.getBubbleMetadata(b);
-        // the system removes the bubble when it is not allowed
-        if (bubbleA != null && bubbleB != null && bubbleA.isNotificationSuppressed() != bubbleB.isNotificationSuppressed()) {
+        // the system removes the bubble when it is not allowed, so only a bubble missing in the shown notification is ignored
+        if (bubbleA != null && (bubbleB == null || bubbleA.isNotificationSuppressed() != bubbleB.isNotificationSuppressed())) {
             return false;
         }
         int actionsCount = NotificationCompat.getActionCount(a);
