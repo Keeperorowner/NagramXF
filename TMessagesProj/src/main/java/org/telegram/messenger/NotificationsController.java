@@ -46,6 +46,7 @@ import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.service.notification.StatusBarNotification;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.Pair;
@@ -97,6 +98,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Consumer;
 
@@ -5182,7 +5184,7 @@ public class NotificationsController extends BaseController implements Notificat
                     mBuilder.addAction(R.drawable.ic_ab_reply, LocaleController.getString(R.string.Reply), PendingIntent.getBroadcast(ApplicationLoader.applicationContext, 2, replyIntent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
                 }
             }
-            showExtraNotifications(mBuilder, detailText, dialog_id, topicId, lastMessageObject.isStoryPush, chatName, vibrationPattern, ledColor, sound, configImportance, isDefault, isInApp, notifyDisabled, chatType);
+            showExtraNotifications(mBuilder, detailText, dialog_id, topicId, lastNotification instanceof StoryNotification, lastMessageObject.isStoryPush, chatName, vibrationPattern, ledColor, sound, configImportance, isDefault, isInApp, notifyDisabled, chatType);
             scheduleNotificationRepeat();
         } catch (Exception e) {
             FileLog.e(e);
@@ -5248,7 +5250,7 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     @SuppressLint("InlinedApi")
-    private void showExtraNotifications(NotificationCompat.Builder notificationBuilder, String summary, long lastDialogId, long lastTopicId, boolean lastIsStory, String chatName, long[] vibrationPattern, int ledColor, Uri sound, int importance, boolean isDefault, boolean isInApp, boolean isSilent, int chatType) {
+    private void showExtraNotifications(NotificationCompat.Builder notificationBuilder, String summary, long lastDialogId, long lastTopicId, boolean storiesAreLast, boolean lastIsStory, String chatName, long[] vibrationPattern, int ledColor, Uri sound, int importance, boolean isDefault, boolean isInApp, boolean isSilent, int chatType) {
         FileLog.d("showExtraNotifications pushMessages.size()=" + pushMessages.size());
         if (Build.VERSION.SDK_INT >= 26) {
             notificationBuilder.setChannelId(validateChannelId(lastDialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, isSilent, chatType));
@@ -6183,6 +6185,12 @@ public class NotificationsController extends BaseController implements Notificat
 
         ArrayList<String> ids = new ArrayList<>(holders.size());
         FileLog.d("showExtraNotifications: holders.size()=" + holders.size());
+        // the system takes the notification published last for the newest one, so publish from the oldest chat to the newest
+        Collections.reverse(holders);
+        if (!storiesAreLast && holders.size() > 1 && holders.get(holders.size() - 1).story) {
+            holders.add(0, holders.remove(holders.size() - 1));
+        }
+        StatusBarNotification[] shownNotifications = holders.size() > 1 ? getShownNotifications() : null;
         for (int a = 0, size = holders.size(); a < size; a++) {
             NotificationHolder holder = holders.get(a);
             ids.clear();
@@ -6192,12 +6200,88 @@ public class NotificationsController extends BaseController implements Notificat
                     ids.add(shortcutId);
                 }
             }
-            FileLog.d("showExtraNotifications: holders["+a+"].call()");
-            holder.call();
+            // the system drops updates that come too often: do not spend them on unchanged chats, the newest one goes last
+            if (a < size - 1 && isNotificationShown(shownNotifications, holder.id, holder.notification)) {
+                FileLog.d("showExtraNotifications: holders["+a+"] is unchanged");
+            } else {
+                FileLog.d("showExtraNotifications: holders["+a+"].call()");
+                holder.call();
+            }
             if (!unsupportedNotificationShortcut() && !ids.isEmpty()) {
                 ShortcutManagerCompat.removeDynamicShortcuts(ApplicationLoader.applicationContext, ids);
             }
         }
+    }
+
+    private StatusBarNotification[] getShownNotifications() {
+        try {
+            return systemNotificationManager.getActiveNotifications();
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
+    private static boolean isNotificationShown(StatusBarNotification[] shownNotifications, int id, NotificationCompat.Builder builder) {
+        if (shownNotifications == null) {
+            return false;
+        }
+        try {
+            for (StatusBarNotification shown : shownNotifications) {
+                if (shown.getId() == id && shown.getTag() == null) {
+                    return isSameNotification(shown.getNotification(), builder.build());
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return false;
+    }
+
+    private static boolean isSameNotification(Notification a, Notification b) {
+        if (a.when != b.when || a.number != b.number || !TextUtils.equals(a.getGroup(), b.getGroup())
+                || NotificationCompat.getGroupAlertBehavior(a) != NotificationCompat.getGroupAlertBehavior(b)
+                || !TextUtils.equals(NotificationCompat.getChannelId(a), NotificationCompat.getChannelId(b))
+                || !TextUtils.equals(NotificationCompat.getContentTitle(a), NotificationCompat.getContentTitle(b))
+                || !TextUtils.equals(NotificationCompat.getContentText(a), NotificationCompat.getContentText(b))
+                || !TextUtils.equals(NotificationCompat.getSubText(a), NotificationCompat.getSubText(b))
+                || (a.getLargeIcon() == null) != (b.getLargeIcon() == null)) {
+            return false;
+        }
+        NotificationCompat.BubbleMetadata bubbleA = NotificationCompat.getBubbleMetadata(a);
+        NotificationCompat.BubbleMetadata bubbleB = NotificationCompat.getBubbleMetadata(b);
+        // the system removes the bubble when it is not allowed
+        if (bubbleA != null && bubbleB != null && bubbleA.isNotificationSuppressed() != bubbleB.isNotificationSuppressed()) {
+            return false;
+        }
+        int actionsCount = NotificationCompat.getActionCount(a);
+        if (actionsCount != NotificationCompat.getActionCount(b)) {
+            return false;
+        }
+        for (int i = 0; i < actionsCount; i++) {
+            if (!TextUtils.equals(a.actions[i].title, b.actions[i].title)) {
+                return false;
+            }
+        }
+        NotificationCompat.MessagingStyle styleA = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(a);
+        NotificationCompat.MessagingStyle styleB = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(b);
+        if (styleA == null || styleB == null || styleA.getMessages().size() != styleB.getMessages().size()) {
+            return false;
+        }
+        for (int i = 0; i < styleA.getMessages().size(); i++) {
+            NotificationCompat.MessagingStyle.Message messageA = styleA.getMessages().get(i);
+            NotificationCompat.MessagingStyle.Message messageB = styleB.getMessages().get(i);
+            Person personA = messageA.getPerson();
+            Person personB = messageB.getPerson();
+            if (messageA.getTimestamp() != messageB.getTimestamp()
+                    || !TextUtils.equals(messageA.getText(), messageB.getText())
+                    || !Objects.equals(messageA.getDataUri(), messageB.getDataUri())
+                    || !TextUtils.equals(personA == null ? null : personA.getName(), personB == null ? null : personB.getName())
+                    || (personA == null || personA.getIcon() == null) != (personB == null || personB.getIcon() == null)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private String cutLastName(String name) {
