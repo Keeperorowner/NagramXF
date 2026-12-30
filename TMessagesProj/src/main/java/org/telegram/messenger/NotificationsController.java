@@ -1425,7 +1425,7 @@ public class NotificationsController extends BaseController implements Notificat
             boolean allowPinned = preferences.getBoolean("PinnedMessages", true);
             int popup = 0;
             boolean hasScheduled = false;
-            HashSet<Long> appendedDialogs = new HashSet<>();
+            boolean forumPushAdded = false;
 
             for (int a = 0; a < messageObjects.size(); a++) {
                 MessageObject messageObject = messageObjects.get(a);
@@ -1606,8 +1606,9 @@ public class NotificationsController extends BaseController implements Notificat
                         hasScheduled = messageObject.messageOwner.from_scheduled;
                     }
                     delayedPushMessages.add(messageObject);
-                    if (appendMessage(messageObject)) {
-                        appendedDialogs.add(originalDialogId);
+                    if (appendMessage(messageObject) && getMessagesController().isForum(originalDialogId)) {
+                        // A forum counts once in the total, so a new push to a forum that already has some does not change it.
+                        forumPushAdded = true;
                     }
                     if (mid != 0) {
                         if (sparseArray == null) {
@@ -1693,15 +1694,12 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     canAddValue = canAddValue && !messageObject.isStoryPush;
 
-                    boolean forumMessageAdded = false;
                     if (canAddValue) {
                         if (getMessagesController().isCommunity(dialog_id)) {
 
                         } else if (getMessagesController().isForum(dialog_id)) {
                             total_unread_count -= currentCount != null && currentCount > 0 ? 1 : 0;
                             total_unread_count += newCount > 0 ? 1 : 0;
-                            // A forum counts once in the total, so a new push to a forum that already has some does not change it.
-                            forumMessageAdded = appendedDialogs.contains(dialog_id);
                         } else {
                             if (currentCount != null) {
                                 total_unread_count -= currentCount;
@@ -1710,7 +1708,7 @@ public class NotificationsController extends BaseController implements Notificat
                         }
                         pushDialogs.put(dialog_id, newCount);
                     }
-                    if (old_unread_count != total_unread_count || storiesUpdated || forumMessageAdded) {
+                    if (old_unread_count != total_unread_count || storiesUpdated || forumPushAdded) {
                         delayedPushMessages.clear();
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d("NotificationsController processNewMessages: added branch: " + notifyCheck);
@@ -1726,6 +1724,14 @@ public class NotificationsController extends BaseController implements Notificat
                     if (showBadgeNumber) {
                         setBadge(getTotalAllUnreadCount());
                     }
+                }
+            } else if (forumPushAdded) {
+                // The counters come with the dialog unread update, but it starts the notification only when the total changes.
+                if (notifyCheck) {
+                    scheduleNotificationDelay(lastOnlineFromOtherDevice > getConnectionsManager().getCurrentTime());
+                } else {
+                    delayedPushMessages.clear();
+                    showOrUpdateNotification(false);
                 }
             }
             if (storiesUpdated) {
