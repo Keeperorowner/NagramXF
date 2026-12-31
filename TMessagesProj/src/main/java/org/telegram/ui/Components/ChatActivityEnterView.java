@@ -20745,6 +20745,9 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
 
     public void showEmojiView() {
         showPopup(1, POPUP_CONTENT_EMOJI_KEYBOARD);
+        if (emojiView != null) {
+            emojiView.ensureEmojiAdapterInitializedIfCurrent();
+        }
     }
 
     private void showPopup(int show, int contentType) {

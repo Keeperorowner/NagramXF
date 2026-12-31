@@ -161,6 +161,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
 
                 insetsAnimator.forceFactor(0);
                 insetsAnimator.animateTo(1);
+                onUpdateListener.run();
             } else {
                 if (oldKeyboardState != newKeyboardState) {
                     onUpdateListener.run();

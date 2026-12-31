@@ -64,6 +64,7 @@ import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AppGlobalConfig;
 import org.telegram.messenger.DownloadController;
+import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
@@ -119,8 +120,10 @@ import org.telegram.ui.Components.UpdateLayout;
 import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
+import org.telegram.ui.Components.chat.ChatInputViewsContainer;
 import org.telegram.ui.Components.chat.layouts.ChatActivitySideControlsButtonsLayout;
 import org.telegram.ui.Components.glass.GlassTabView;
+import org.telegram.ui.Components.inset.WindowInsetsStateHolder;
 import org.telegram.ui.iv.RichEditor;
 import org.telegram.ui.iv.RichEditorListView;
 import org.telegram.ui.iv.RichTextCell;
@@ -139,6 +142,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Stack;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -944,47 +948,257 @@ public class CanaryRegressionTest {
 
     @Test
     public void stickerKeyboardBuildsOneGridPerShowAndRefreshesAfterThaw() throws Exception {
-        onUi(() -> {
-            MediaDataController media = MediaDataController.getInstance(0);
-            ArrayList<TLRPC.TL_messages_stickerSet> packs = media.getStickerSets(MediaDataController.TYPE_IMAGE);
-            int start = packs.size();
-            EmojiView keyboard = null;
-            try {
-                for (int i = 0; i < 100; i++) {
-                    TLRPC.TL_messages_stickerSet pack = new TLRPC.TL_messages_stickerSet();
-                    pack.set = new TLRPC.TL_stickerSet();
-                    pack.set.id = 700000 + i;
-                    pack.set.title = pack.set.short_name = "fixture" + i;
-                    for (int j = 0; j < 100; j++) {
-                        TLRPC.TL_document doc = new TLRPC.TL_document();
-                        doc.id = pack.set.id * 1000 + j;
-                        doc.mime_type = "image/webp";
-                        doc.attributes.add(new TLRPC.TL_documentAttributeSticker());
-                        pack.documents.add(doc);
+        int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", 0).commit();
+        try {
+            onUi(() -> {
+                MediaDataController media = MediaDataController.getInstance(0);
+                ArrayList<TLRPC.TL_messages_stickerSet> packs = media.getStickerSets(MediaDataController.TYPE_IMAGE);
+                int start = packs.size();
+                EmojiView keyboard = null;
+                try {
+                    for (int i = 0; i < 100; i++) {
+                        TLRPC.TL_messages_stickerSet pack = new TLRPC.TL_messages_stickerSet();
+                        pack.set = new TLRPC.TL_stickerSet();
+                        pack.set.id = 700000 + i;
+                        pack.set.title = pack.set.short_name = "fixture" + i;
+                        for (int j = 0; j < 100; j++) {
+                            TLRPC.TL_document doc = new TLRPC.TL_document();
+                            doc.id = pack.set.id * 1000 + j;
+                            doc.mime_type = "image/webp";
+                            doc.attributes.add(new TLRPC.TL_documentAttributeSticker());
+                            pack.documents.add(doc);
+                        }
+                        packs.add(pack);
                     }
-                    packs.add(pack);
+                    keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                    keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    keyboard.setVisibility(View.GONE);
+                    RecyclerView.Adapter<?> adapter = keyboard.getListViewForType(EmojiView.Type.STICKERS).getAdapter();
+                    int[] changes = {0};
+                    adapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
+                        @Override public void onChanged() { changes[0]++; }
+                    });
+                    keyboard.setVisibility(View.VISIBLE);
+                    assertTrue(adapter.getItemCount() >= 10000);
+                    assertEquals(1, changes[0]);
+                    keyboard.setVisibility(View.GONE);
+                    keyboard.freeze(true);
+                    keyboard.setVisibility(View.VISIBLE);
+                    int frozenChanges = changes[0];
+                    keyboard.freeze(false);
+                    assertEquals(frozenChanges + 1, changes[0]);
+                    assertTrue(keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter().getItemCount() > 0);
+                } finally {
+                    if (keyboard != null) keyboard.onDestroy();
+                    packs.subList(start, packs.size()).clear();
                 }
-                keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
-                keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
-                keyboard.setVisibility(View.GONE);
-                RecyclerView.Adapter<?> adapter = keyboard.getListViewForType(EmojiView.Type.STICKERS).getAdapter();
-                int[] changes = {0};
-                adapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
-                    @Override public void onChanged() { changes[0]++; }
-                });
-                keyboard.setVisibility(View.VISIBLE);
-                assertTrue(adapter.getItemCount() >= 10000);
-                assertEquals(1, changes[0]);
-                keyboard.setVisibility(View.GONE);
-                keyboard.freeze(true);
-                keyboard.setVisibility(View.VISIBLE);
-                int frozenChanges = changes[0];
-                keyboard.freeze(false);
-                assertEquals(frozenChanges + 1, changes[0]);
-                assertTrue(keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter().getItemCount() > 0);
+                return null;
+            });
+        } finally {
+            MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", prevPage).commit();
+        }
+    }
+
+    @Test
+    public void stickerTabOpenDefersEmojiAdapterUntilEmojiTabSelected() throws Exception {
+        int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", 1).commit();
+        try {
+            onUi(() -> {
+                EmojiView keyboard = null;
+                try {
+                    keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, true);
+                    keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    keyboard.setVisibility(View.VISIBLE);
+                    keyboard.onOpen(false, false);
+                    keyboard.freeze(false);
+                    RecyclerView.Adapter<?> emojiAdapter = keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter();
+                    assertEquals(0, emojiAdapter.getItemCount());
+                    keyboard.onOpen(true, false);
+                    assertTrue(emojiAdapter.getItemCount() > 0);
+                } finally {
+                    if (keyboard != null) keyboard.onDestroy();
+                }
+                return null;
+            });
+        } finally {
+            MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", prevPage).commit();
+        }
+    }
+
+    @Test
+    public void gifTabOpenWithAttachedPagerDefersEmojiAdapterUntilEmojiSelected() throws Exception {
+        int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", 2).commit();
+        try {
+            onUi(() -> {
+                ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+                EmojiView keyboard = null;
+                try {
+                    keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                    keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    decor.addView(keyboard, new FrameLayout.LayoutParams(1080, 900));
+                    keyboard.setVisibility(View.VISIBLE);
+                    keyboard.onOpen(false, false);
+                    keyboard.measure(
+                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY)
+                    );
+                    keyboard.layout(0, 0, 1080, 900);
+                    RecyclerView.Adapter<?> emojiAdapter = keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter();
+                    assertEquals(0, emojiAdapter.getItemCount());
+                    keyboard.onOpen(true, false);
+                    assertTrue(emojiAdapter.getItemCount() > 0);
+                } finally {
+                    if (keyboard != null) {
+                        if (keyboard.getParent() instanceof ViewGroup) {
+                            ((ViewGroup) keyboard.getParent()).removeView(keyboard);
+                        }
+                        keyboard.onDestroy();
+                    }
+                }
+                return null;
+            });
+        } finally {
+            MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", prevPage).commit();
+        }
+    }
+
+    @Test
+    public void addEmojiToRecentSortsHistoryWhileEmojiAdapterDeferred() throws Exception {
+        int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        onUi(() -> {
+            Emoji.loadRecentEmoji();
+            return null;
+        });
+        boolean hadFilledDefault = MessagesController.getGlobalEmojiSettings().contains("filled_default");
+        boolean prevFilledDefault = MessagesController.getGlobalEmojiSettings().getBoolean("filled_default", false);
+        HashMap<String, Integer> prevHistory = new HashMap<>(Emoji.emojiUseHistory);
+        ArrayList<String> prevRecent = new ArrayList<>(Emoji.recentEmoji);
+        MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", 1).commit();
+        try {
+            onUi(() -> {
+                EmojiView keyboard = null;
+                try {
+                    keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                    keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    keyboard.setVisibility(View.GONE);
+                    keyboard.clearRecentEmoji();
+                    keyboard.addEmojiToRecent("animated_1");
+                    keyboard.addEmojiToRecent("animated_1");
+                    for (int i = 2; i <= 50; i++) {
+                        keyboard.addEmojiToRecent("animated_" + i);
+                    }
+                    assertEquals(48, Emoji.recentEmoji.size());
+                    assertTrue(Emoji.recentEmoji.contains("animated_1"));
+                    assertEquals(0, keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter().getItemCount());
+                } finally {
+                    if (keyboard != null) keyboard.onDestroy();
+                }
+                return null;
+            });
+        } finally {
+            Emoji.emojiUseHistory.clear();
+            Emoji.emojiUseHistory.putAll(prevHistory);
+            Emoji.recentEmoji.clear();
+            Emoji.recentEmoji.addAll(prevRecent);
+            Emoji.saveRecentEmoji();
+            if (hadFilledDefault) {
+                MessagesController.getGlobalEmojiSettings().edit()
+                    .putInt("selected_page", prevPage)
+                    .putBoolean("filled_default", prevFilledDefault)
+                    .commit();
+            } else {
+                MessagesController.getGlobalEmojiSettings().edit()
+                    .putInt("selected_page", prevPage)
+                    .remove("filled_default")
+                    .commit();
+            }
+        }
+    }
+
+    @Test
+    public void setAllowResetWhileShowingAndDirectCurrentCheckInitializeEmojiAdapter() throws Exception {
+        int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", 1).commit();
+        try {
+            onUi(() -> {
+                EmojiView keyboard = null;
+                try {
+                    keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                    keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    keyboard.setVisibility(View.VISIBLE);
+                    keyboard.setShowing(true);
+                    keyboard.onOpen(false, false);
+                    RecyclerView.Adapter<?> emojiAdapter = keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter();
+                    assertEquals(0, emojiAdapter.getItemCount());
+                    keyboard.ensureEmojiAdapterInitializedIfCurrent();
+                    assertEquals(0, emojiAdapter.getItemCount());
+                    keyboard.setAllow(true, true, false);
+                    assertTrue(emojiAdapter.getItemCount() > 0);
+                } finally {
+                    if (keyboard != null) keyboard.onDestroy();
+                }
+                EmojiView direct = null;
+                try {
+                    direct = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                    direct.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    direct.setVisibility(View.VISIBLE);
+                    RecyclerView.Adapter<?> emojiAdapter = direct.getListViewForType(EmojiView.Type.EMOJIS).getAdapter();
+                    assertEquals(0, emojiAdapter.getItemCount());
+                    direct.ensureEmojiAdapterInitializedIfCurrent();
+                    assertTrue(emojiAdapter.getItemCount() > 0);
+                } finally {
+                    if (direct != null) direct.onDestroy();
+                }
+                return null;
+            });
+        } finally {
+            MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", prevPage).commit();
+        }
+    }
+
+    @Test
+    public void inAppKeyboardHeightUpdatesBeforeFirstAnimationTickAndRelayoutsMeasuredMismatch() throws Exception {
+        onUi(() -> {
+            int[] updates = {0};
+            WindowInsetsStateHolder holder = new WindowInsetsStateHolder(() -> updates[0]++);
+            try {
+                holder.setInsetsWithoutAnimation(WindowInsetsCompat.CONSUMED);
+
+                int[] layoutRequests = {0};
+                ChatInputViewsContainer container = new ChatInputViewsContainer(activity) {
+                    @Override
+                    public void requestLayout() {
+                        layoutRequests[0]++;
+                        super.requestLayout();
+                    }
+                };
+                container.setWindowInsetsProvider(holder);
+                container.checkInsets();
+                assertEquals(View.GONE, container.getInAppKeyboardBubbleContainer().getVisibility());
+                container.measure(
+                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+                );
+
+                updates[0] = 0;
+                holder.requestInAppKeyboardHeight(540);
+                assertTrue(updates[0] > 0);
+                assertTrue(holder.inAppViewIsVisible());
+                assertEquals(540, holder.getInAppKeyboardRecommendedViewHeight());
+
+                container.checkInsets();
+                assertEquals(View.VISIBLE, container.getInAppKeyboardBubbleContainer().getVisibility());
+                assertEquals(540, container.getInAppKeyboardBubbleContainer().getLayoutParams().height);
+
+                layoutRequests[0] = 0;
+                container.checkInsets();
+                assertTrue(layoutRequests[0] > 0);
+                assertTrue(container.getInAppKeyboardBubbleContainer().isLayoutRequested());
             } finally {
-                if (keyboard != null) keyboard.onDestroy();
-                packs.subList(start, packs.size()).clear();
+                holder.reset();
             }
             return null;
         });
