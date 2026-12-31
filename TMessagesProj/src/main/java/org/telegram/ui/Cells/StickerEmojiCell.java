@@ -106,6 +106,7 @@ public class StickerEmojiCell extends FrameLayout implements NotificationCenter.
         };
         imageView.setAspectFit(true);
         imageView.setAllowLoadingOnAttachedOnly(true);
+        imageView.setAllowDecodeSingleFrame(true);
         imageView.setLayerNum(1);
 
         emojiTextView = new EmojiTextView(context);

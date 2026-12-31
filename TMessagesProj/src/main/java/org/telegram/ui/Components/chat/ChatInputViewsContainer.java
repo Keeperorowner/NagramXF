@@ -186,9 +186,13 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
         final int oldHeight = lp.height;
         final int newHeight = windowInsetsProvider.getInAppKeyboardRecommendedViewHeight();
+        final boolean needMeasure = newHeight > 0
+            && inAppKeyboardBubbleContainer.getVisibility() == VISIBLE
+            && inAppKeyboardBubbleContainer.getMeasuredHeight() != newHeight;
 
-        if (oldHeight != newHeight) {
+        if (oldHeight != newHeight || needMeasure) {
             lp.height = newHeight;
+            inAppKeyboardBubbleContainer.requestLayout();
             requestLayout();
         }
     }

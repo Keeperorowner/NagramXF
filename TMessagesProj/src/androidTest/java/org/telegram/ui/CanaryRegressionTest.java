@@ -119,8 +119,10 @@ import org.telegram.ui.Components.UpdateLayout;
 import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
+import org.telegram.ui.Components.chat.ChatInputViewsContainer;
 import org.telegram.ui.Components.chat.layouts.ChatActivitySideControlsButtonsLayout;
 import org.telegram.ui.Components.glass.GlassTabView;
+import org.telegram.ui.Components.inset.WindowInsetsStateHolder;
 import org.telegram.ui.iv.RichEditor;
 import org.telegram.ui.iv.RichEditorListView;
 import org.telegram.ui.iv.RichTextCell;
@@ -985,6 +987,78 @@ public class CanaryRegressionTest {
             } finally {
                 if (keyboard != null) keyboard.onDestroy();
                 packs.subList(start, packs.size()).clear();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    public void stickerTabOpenDefersEmojiAdapterUntilEmojiTabSelected() throws Exception {
+        int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", 1).commit();
+        try {
+            onUi(() -> {
+                EmojiView keyboard = null;
+                try {
+                    keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, true);
+                    keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    keyboard.setVisibility(View.VISIBLE);
+                    keyboard.onOpen(false, false);
+                    keyboard.freeze(false);
+                    RecyclerView.Adapter<?> emojiAdapter = keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter();
+                    assertEquals(0, emojiAdapter.getItemCount());
+                    keyboard.onOpen(true, false);
+                    assertTrue(emojiAdapter.getItemCount() > 0);
+                } finally {
+                    if (keyboard != null) keyboard.onDestroy();
+                }
+                return null;
+            });
+        } finally {
+            MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", prevPage).commit();
+        }
+    }
+
+    @Test
+    public void inAppKeyboardHeightUpdatesBeforeFirstAnimationTickAndRelayoutsMeasuredMismatch() throws Exception {
+        onUi(() -> {
+            int[] updates = {0};
+            WindowInsetsStateHolder holder = new WindowInsetsStateHolder(() -> updates[0]++);
+            try {
+                holder.setInsetsWithoutAnimation(WindowInsetsCompat.CONSUMED);
+
+                int[] layoutRequests = {0};
+                ChatInputViewsContainer container = new ChatInputViewsContainer(activity) {
+                    @Override
+                    public void requestLayout() {
+                        layoutRequests[0]++;
+                        super.requestLayout();
+                    }
+                };
+                container.setWindowInsetsProvider(holder);
+                container.checkInsets();
+                assertEquals(View.GONE, container.getInAppKeyboardBubbleContainer().getVisibility());
+                container.measure(
+                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+                );
+
+                updates[0] = 0;
+                holder.requestInAppKeyboardHeight(540);
+                assertTrue(updates[0] > 0);
+                assertTrue(holder.inAppViewIsVisible());
+                assertEquals(540, holder.getInAppKeyboardRecommendedViewHeight());
+
+                container.checkInsets();
+                assertEquals(View.VISIBLE, container.getInAppKeyboardBubbleContainer().getVisibility());
+                assertEquals(540, container.getInAppKeyboardBubbleContainer().getLayoutParams().height);
+
+                layoutRequests[0] = 0;
+                container.checkInsets();
+                assertTrue(layoutRequests[0] > 0);
+                assertTrue(container.getInAppKeyboardBubbleContainer().isLayoutRequested());
+            } finally {
+                holder.reset();
             }
             return null;
         });
