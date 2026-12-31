@@ -946,50 +946,56 @@ public class CanaryRegressionTest {
 
     @Test
     public void stickerKeyboardBuildsOneGridPerShowAndRefreshesAfterThaw() throws Exception {
-        onUi(() -> {
-            MediaDataController media = MediaDataController.getInstance(0);
-            ArrayList<TLRPC.TL_messages_stickerSet> packs = media.getStickerSets(MediaDataController.TYPE_IMAGE);
-            int start = packs.size();
-            EmojiView keyboard = null;
-            try {
-                for (int i = 0; i < 100; i++) {
-                    TLRPC.TL_messages_stickerSet pack = new TLRPC.TL_messages_stickerSet();
-                    pack.set = new TLRPC.TL_stickerSet();
-                    pack.set.id = 700000 + i;
-                    pack.set.title = pack.set.short_name = "fixture" + i;
-                    for (int j = 0; j < 100; j++) {
-                        TLRPC.TL_document doc = new TLRPC.TL_document();
-                        doc.id = pack.set.id * 1000 + j;
-                        doc.mime_type = "image/webp";
-                        doc.attributes.add(new TLRPC.TL_documentAttributeSticker());
-                        pack.documents.add(doc);
+        int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", 0).commit();
+        try {
+            onUi(() -> {
+                MediaDataController media = MediaDataController.getInstance(0);
+                ArrayList<TLRPC.TL_messages_stickerSet> packs = media.getStickerSets(MediaDataController.TYPE_IMAGE);
+                int start = packs.size();
+                EmojiView keyboard = null;
+                try {
+                    for (int i = 0; i < 100; i++) {
+                        TLRPC.TL_messages_stickerSet pack = new TLRPC.TL_messages_stickerSet();
+                        pack.set = new TLRPC.TL_stickerSet();
+                        pack.set.id = 700000 + i;
+                        pack.set.title = pack.set.short_name = "fixture" + i;
+                        for (int j = 0; j < 100; j++) {
+                            TLRPC.TL_document doc = new TLRPC.TL_document();
+                            doc.id = pack.set.id * 1000 + j;
+                            doc.mime_type = "image/webp";
+                            doc.attributes.add(new TLRPC.TL_documentAttributeSticker());
+                            pack.documents.add(doc);
+                        }
+                        packs.add(pack);
                     }
-                    packs.add(pack);
+                    keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                    keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    keyboard.setVisibility(View.GONE);
+                    RecyclerView.Adapter<?> adapter = keyboard.getListViewForType(EmojiView.Type.STICKERS).getAdapter();
+                    int[] changes = {0};
+                    adapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
+                        @Override public void onChanged() { changes[0]++; }
+                    });
+                    keyboard.setVisibility(View.VISIBLE);
+                    assertTrue(adapter.getItemCount() >= 10000);
+                    assertEquals(1, changes[0]);
+                    keyboard.setVisibility(View.GONE);
+                    keyboard.freeze(true);
+                    keyboard.setVisibility(View.VISIBLE);
+                    int frozenChanges = changes[0];
+                    keyboard.freeze(false);
+                    assertEquals(frozenChanges + 1, changes[0]);
+                    assertTrue(keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter().getItemCount() > 0);
+                } finally {
+                    if (keyboard != null) keyboard.onDestroy();
+                    packs.subList(start, packs.size()).clear();
                 }
-                keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
-                keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
-                keyboard.setVisibility(View.GONE);
-                RecyclerView.Adapter<?> adapter = keyboard.getListViewForType(EmojiView.Type.STICKERS).getAdapter();
-                int[] changes = {0};
-                adapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
-                    @Override public void onChanged() { changes[0]++; }
-                });
-                keyboard.setVisibility(View.VISIBLE);
-                assertTrue(adapter.getItemCount() >= 10000);
-                assertEquals(1, changes[0]);
-                keyboard.setVisibility(View.GONE);
-                keyboard.freeze(true);
-                keyboard.setVisibility(View.VISIBLE);
-                int frozenChanges = changes[0];
-                keyboard.freeze(false);
-                assertEquals(frozenChanges + 1, changes[0]);
-                assertTrue(keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter().getItemCount() > 0);
-            } finally {
-                if (keyboard != null) keyboard.onDestroy();
-                packs.subList(start, packs.size()).clear();
-            }
-            return null;
-        });
+                return null;
+            });
+        } finally {
+            MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", prevPage).commit();
+        }
     }
 
     @Test
@@ -1011,6 +1017,44 @@ public class CanaryRegressionTest {
                     assertTrue(emojiAdapter.getItemCount() > 0);
                 } finally {
                     if (keyboard != null) keyboard.onDestroy();
+                }
+                return null;
+            });
+        } finally {
+            MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", prevPage).commit();
+        }
+    }
+
+    @Test
+    public void gifTabOpenWithAttachedPagerDefersEmojiAdapterUntilEmojiSelected() throws Exception {
+        int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", 2).commit();
+        try {
+            onUi(() -> {
+                ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+                EmojiView keyboard = null;
+                try {
+                    keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                    keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    decor.addView(keyboard, new FrameLayout.LayoutParams(1080, 900));
+                    keyboard.setVisibility(View.VISIBLE);
+                    keyboard.onOpen(false, false);
+                    keyboard.measure(
+                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY)
+                    );
+                    keyboard.layout(0, 0, 1080, 900);
+                    RecyclerView.Adapter<?> emojiAdapter = keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter();
+                    assertEquals(0, emojiAdapter.getItemCount());
+                    keyboard.onOpen(true, false);
+                    assertTrue(emojiAdapter.getItemCount() > 0);
+                } finally {
+                    if (keyboard != null) {
+                        if (keyboard.getParent() instanceof ViewGroup) {
+                            ((ViewGroup) keyboard.getParent()).removeView(keyboard);
+                        }
+                        keyboard.onDestroy();
+                    }
                 }
                 return null;
             });

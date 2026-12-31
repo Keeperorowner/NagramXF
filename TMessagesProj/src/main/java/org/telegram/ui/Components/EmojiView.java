@@ -2078,7 +2078,7 @@ public class EmojiView extends FrameLayout implements
         }
 
         currentPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
-        emojiAdapterNeedsInit = currentPage != 0 && needStickers;
+        emojiAdapterNeedsInit = currentPage != 0 && (needStickers || needGif);
 
         final int emojiTabsColor = getThemedColor(Theme.key_chat_emojiPanelBackground);
         if (Color.alpha(emojiTabsColor) >= 0xFF) {
@@ -2867,6 +2867,9 @@ public class EmojiView extends FrameLayout implements
                         field.searchEditText.setText(currentFieldText);
                         field.searchEditText.setSelection(currentFieldText.length());
                     }
+                    if (emojiAdapterNeedsInit && position == 0 && positionOffset > 0f && positionOffset < 1f && positionOffsetPixels > 0) {
+                        ensureEmojiAdapterInitialized();
+                    }
                     startStopVisibleGifs((position == 0 && positionOffset > 0) || position == 1);
                     updateStickerTabsPosition();
                 }
@@ -2971,8 +2974,8 @@ public class EmojiView extends FrameLayout implements
                 Emoji.saveEmojiColors();
             }
         });
+        Emoji.loadRecentEmoji();
         if (!emojiAdapterNeedsInit) {
-            Emoji.loadRecentEmoji();
             emojiAdapter.notifyDataSetChanged();
         }
 
@@ -6161,7 +6164,7 @@ public class EmojiView extends FrameLayout implements
         super.setVisibility(visibility);
         if (changed) {
             if (visibility != GONE) {
-                if (currentPage == 0 || stickersGridAdapter == null || currentTabs.size() <= 1 || !emojiAdapterNeedsInit) {
+                if (currentPage == 0 || currentTabs.size() <= 1 || !emojiAdapterNeedsInit) {
                     Emoji.sortEmoji();
                     if (emojiAdapterNeedsInit) {
                         ensureEmojiAdapterInitialized();
@@ -8658,9 +8661,6 @@ public class EmojiView extends FrameLayout implements
 
         public Object instantiateItem(ViewGroup viewGroup, int position) {
             View view = currentTabs.get(position).view;
-            if (view == emojiContainer) {
-                ensureEmojiAdapterInitialized();
-            }
             viewGroup.addView(view);
             return view;
         }
