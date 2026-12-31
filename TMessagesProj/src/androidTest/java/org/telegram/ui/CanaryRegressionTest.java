@@ -64,6 +64,7 @@ import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AppGlobalConfig;
 import org.telegram.messenger.DownloadController;
+import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
@@ -141,6 +142,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Stack;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -1055,6 +1057,96 @@ public class CanaryRegressionTest {
                         }
                         keyboard.onDestroy();
                     }
+                }
+                return null;
+            });
+        } finally {
+            MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", prevPage).commit();
+        }
+    }
+
+    @Test
+    public void addEmojiToRecentSortsHistoryWhileEmojiAdapterDeferred() throws Exception {
+        int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        boolean hadFilledDefault = MessagesController.getGlobalEmojiSettings().contains("filled_default");
+        boolean prevFilledDefault = MessagesController.getGlobalEmojiSettings().getBoolean("filled_default", false);
+        HashMap<String, Integer> prevHistory = new HashMap<>(Emoji.emojiUseHistory);
+        ArrayList<String> prevRecent = new ArrayList<>(Emoji.recentEmoji);
+        MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", 1).commit();
+        try {
+            onUi(() -> {
+                EmojiView keyboard = null;
+                try {
+                    keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                    keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    keyboard.setVisibility(View.GONE);
+                    keyboard.clearRecentEmoji();
+                    keyboard.addEmojiToRecent("animated_1");
+                    keyboard.addEmojiToRecent("animated_1");
+                    for (int i = 2; i <= 50; i++) {
+                        keyboard.addEmojiToRecent("animated_" + i);
+                    }
+                    assertEquals(48, Emoji.recentEmoji.size());
+                    assertTrue(Emoji.recentEmoji.contains("animated_1"));
+                    assertEquals(0, keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter().getItemCount());
+                } finally {
+                    if (keyboard != null) keyboard.onDestroy();
+                }
+                return null;
+            });
+        } finally {
+            Emoji.emojiUseHistory.clear();
+            Emoji.emojiUseHistory.putAll(prevHistory);
+            Emoji.recentEmoji.clear();
+            Emoji.recentEmoji.addAll(prevRecent);
+            Emoji.saveRecentEmoji();
+            if (hadFilledDefault) {
+                MessagesController.getGlobalEmojiSettings().edit()
+                    .putInt("selected_page", prevPage)
+                    .putBoolean("filled_default", prevFilledDefault)
+                    .commit();
+            } else {
+                MessagesController.getGlobalEmojiSettings().edit()
+                    .putInt("selected_page", prevPage)
+                    .remove("filled_default")
+                    .commit();
+            }
+        }
+    }
+
+    @Test
+    public void setAllowResetWhileShowingAndDirectCurrentCheckInitializeEmojiAdapter() throws Exception {
+        int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", 1).commit();
+        try {
+            onUi(() -> {
+                EmojiView keyboard = null;
+                try {
+                    keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                    keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    keyboard.setVisibility(View.VISIBLE);
+                    keyboard.setShowing(true);
+                    keyboard.onOpen(false, false);
+                    RecyclerView.Adapter<?> emojiAdapter = keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter();
+                    assertEquals(0, emojiAdapter.getItemCount());
+                    keyboard.ensureEmojiAdapterInitializedIfCurrent();
+                    assertEquals(0, emojiAdapter.getItemCount());
+                    keyboard.setAllow(true, true, false);
+                    assertTrue(emojiAdapter.getItemCount() > 0);
+                } finally {
+                    if (keyboard != null) keyboard.onDestroy();
+                }
+                EmojiView direct = null;
+                try {
+                    direct = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                    direct.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                    direct.setVisibility(View.VISIBLE);
+                    RecyclerView.Adapter<?> emojiAdapter = direct.getListViewForType(EmojiView.Type.EMOJIS).getAdapter();
+                    assertEquals(0, emojiAdapter.getItemCount());
+                    direct.ensureEmojiAdapterInitializedIfCurrent();
+                    assertTrue(emojiAdapter.getItemCount() > 0);
+                } finally {
+                    if (direct != null) direct.onDestroy();
                 }
                 return null;
             });

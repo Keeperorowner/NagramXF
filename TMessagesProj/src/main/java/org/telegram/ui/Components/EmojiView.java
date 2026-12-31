@@ -304,6 +304,16 @@ public class EmojiView extends FrameLayout implements
         }
     }
 
+    public void ensureEmojiAdapterInitializedIfCurrent() {
+        if (!emojiAdapterNeedsInit || pager == null) {
+            return;
+        }
+        int item = pager.getCurrentItem();
+        if (item >= 0 && item < currentTabs.size() && currentTabs.get(item).type == TAB_EMOJI) {
+            ensureEmojiAdapterInitialized();
+        }
+    }
+
     public void setAllow(boolean allowStickers, boolean allowGifs, boolean animated) {
         setAllow(true, allowStickers, allowGifs, animated);
     }
@@ -331,6 +341,8 @@ public class EmojiView extends FrameLayout implements
         }
         if (currentTabs.size() == 1 && emojiContainer != null && currentTabs.get(0).view == emojiContainer) {
             ensureEmojiAdapterInitialized();
+        } else if (getVisibility() == VISIBLE && (showing || isAttachedToWindow())) {
+            ensureEmojiAdapterInitializedIfCurrent();
         }
     }
 
@@ -4589,9 +4601,11 @@ public class EmojiView extends FrameLayout implements
             return;
         }
         Emoji.addRecentEmoji(code);
-        if (!emojiAdapterNeedsInit && (getVisibility() != VISIBLE || pager.getCurrentItem() != 0)) {
+        if (getVisibility() != VISIBLE || pager.getCurrentItem() != 0) {
             Emoji.sortEmoji();
-            emojiAdapter.notifyDataSetChanged();
+            if (!emojiAdapterNeedsInit) {
+                emojiAdapter.notifyDataSetChanged();
+            }
         }
         Emoji.saveRecentEmoji();
 
