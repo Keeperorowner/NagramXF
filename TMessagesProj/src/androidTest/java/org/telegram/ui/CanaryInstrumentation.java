@@ -122,7 +122,8 @@ public final class CanaryInstrumentation extends Instrumentation {
                         SwipePortTest.class, PillPortTest.class, AiEndpointPortTest.class,
                         DialogListPortTest.class, LocalPinSyncPortTest.class, RichTranslationPortTest.class,
                         FrameCopyPortTest.class, SaveFeedbackPortTest.class, MentionQueryPortTest.class,
-                        Upstream135PortTest.class, SelectionCombinePortTest.class, AiServiceProbePortTest.class)
+                        Upstream135PortTest.class, SelectionCombinePortTest.class, AiServiceProbePortTest.class,
+                        SelectionButtonsPortTest.class)
                         .sortWith(Comparator.comparingInt(CanaryInstrumentation::priority)));
             } finally {
                 CanaryRegressionTest.finish();
