@@ -1068,6 +1068,10 @@ public class CanaryRegressionTest {
     @Test
     public void addEmojiToRecentSortsHistoryWhileEmojiAdapterDeferred() throws Exception {
         int prevPage = MessagesController.getGlobalEmojiSettings().getInt("selected_page", 0);
+        onUi(() -> {
+            Emoji.loadRecentEmoji();
+            return null;
+        });
         boolean hadFilledDefault = MessagesController.getGlobalEmojiSettings().contains("filled_default");
         boolean prevFilledDefault = MessagesController.getGlobalEmojiSettings().getBoolean("filled_default", false);
         HashMap<String, Integer> prevHistory = new HashMap<>(Emoji.emojiUseHistory);
