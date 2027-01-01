@@ -1339,8 +1339,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     public BottomSheet(Context context, boolean needFocus, EdgeToEdge edgeToEdge, Theme.ResourcesProvider resourcesProvider) {
         super(context, R.style.TransparentDialog);
-        this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
-        if (BuildConfig.DEBUG /* DEBUG_PRIVATE_VERSION */) {
+        this.resourcesProvider = resourcesProvider;
+        if (BuildConfig.DEBUG) {
             LeakDetector.getInstance().add(this);
         }
 
@@ -1400,6 +1400,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     public int getTopOffset(int tag) {
                         return AndroidUtilities.statusBarHeight;
                     }
+
+                    @Override
+                    public int getBottomOffset(int tag) {
+                        return getBulletinBottomOffset();
+                    }
                 });
             }
 
@@ -1453,6 +1458,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     protected void onInsetsChanged() {
 
+    }
+
+    @Nullable
+    protected WindowInsets getLastInsets() {
+        return lastInsets;
     }
 
     protected void mainContainerDispatchDraw(Canvas canvas) {
@@ -2622,6 +2632,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             getWindow().setNavigationBarDividerColor(Color.TRANSPARENT);
         }
         AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(overlayDrawNavBarColor) > .721);
+    }
+
+    /** How much higher than the container's bottom its bulletins stand: for a sheet that goes under the navigation bar. */
+    protected int getBulletinBottomOffset() {
+        return 0;
     }
 
     public ViewGroup getContainerView() {

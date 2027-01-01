@@ -29,6 +29,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.EditTextCell;
@@ -47,7 +48,7 @@ import tw.nekomimi.nekogram.llm.net.OpenAICompatClient;
 
 /**
  * Creates or edits an AI service endpoint using provider presets, inline fields, clipboard
- * detection, connection verification on save, and model fetching.
+ * detection, independent connection checks, verification on save, and model fetching.
  */
 public class EditServiceActivity extends BasePreferencesActivity {
 
@@ -65,6 +66,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
     private static final int ID_FETCH_MODELS = 9;
     private static final int ID_SAVE = 10;
     private static final int ID_DELETE = 11;
+    private static final int ID_TEST_CONNECTION = 12;
 
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile(".*\\s+.*");
     private static final Pattern API_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_.\\-]+");
@@ -107,7 +109,6 @@ public class EditServiceActivity extends BasePreferencesActivity {
     private boolean reasoningEnabled;
     private boolean hasChanges;
     private boolean updatingFields;
-    private boolean isTesting;
 
     private ParsedServiceInput pasteInput;
     private String pasteString;
@@ -115,9 +116,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
     private int keyboardInset;
     private int shiftDp = -4;
 
-    private Client testingClient;
-    private String testingRequestId;
-    private AlertDialog testingProgressDialog;
+    private ConnectionTest activeTest;
 
     public EditServiceActivity() {
         this((Service) null);
@@ -168,6 +167,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
 
     @Override
     public View createView(Context context) {
+        cancelTesting();
         Object svc = context.getSystemService(Context.CLIPBOARD_SERVICE);
         clipboardManager = svc instanceof ClipboardManager ? (ClipboardManager) svc : null;
         createFields(context);
@@ -192,6 +192,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
 
     @Override
     public void onPause() {
+        cancelTesting();
         if (clipboardManager != null) {
             clipboardManager.removePrimaryClipChangedListener(clipChangedListener);
         }
@@ -200,10 +201,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
 
     @Override
     public void onFragmentDestroy() {
-        stopTestingRequest();
-        hideTestingProgressDialog();
-        testingRequestId = null;
-        testingClient = null;
+        cancelTesting();
         super.onFragmentDestroy();
     }
 
@@ -315,6 +313,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        boolean isTesting = activeTest != null;
         items.add(UItem.asHeader(LocaleController.getString(R.string.AIChatProvider)));
         for (int i = 0; i < SERVICE_PRESETS.length; i++) {
             items.add(UItem.asRadio(PRESET_IDS[i], getPresetTitle(i))
@@ -351,6 +350,11 @@ public class EditServiceActivity extends BasePreferencesActivity {
                 R.drawable.msg_list,
                 LocaleController.getString(R.string.AIChatFetchModels)
         ).accent().setEnabled(!isTesting));
+        items.add(UItem.asButton(
+                ID_TEST_CONNECTION,
+                R.drawable.msg_speed,
+                LocaleController.getString(R.string.AIChatTestConnection)
+        ).accent().setEnabled(!isTesting));
         hasActionRows = true;
 
         if (hasChanges) {
@@ -374,7 +378,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (isTesting) {
+        if (activeTest != null) {
             return;
         }
         switch (item.id) {
@@ -413,6 +417,11 @@ public class EditServiceActivity extends BasePreferencesActivity {
             case ID_FETCH_MODELS:
                 fetchModels();
                 break;
+            case ID_TEST_CONNECTION:
+                if (canTest() && validateFields()) {
+                    startTest(serviceFromFields(), false);
+                }
+                break;
             case ID_SAVE:
                 saveConfig();
                 break;
@@ -431,6 +440,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
         if (updatingFields || !hasFields()) {
             return;
         }
+        cancelTesting();
         boolean oldHasChanges = hasChanges;
         int oldPreset = selectedPresetIndex;
         boolean oldHasPaste = pasteInput != null;
@@ -464,8 +474,8 @@ public class EditServiceActivity extends BasePreferencesActivity {
         }
     }
 
-    private void setTesting(boolean testing) {
-        isTesting = testing;
+    private void setActiveTest(ConnectionTest test) {
+        activeTest = test;
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(true);
         }
@@ -560,15 +570,22 @@ public class EditServiceActivity extends BasePreferencesActivity {
                 .show();
     }
 
+    private Service serviceFromFields() {
+        return new Service(getFieldText(urlCell), getFieldText(modelCell), getFieldText(keyCell), selectedProtocol, reasoningEnabled);
+    }
+
+    private boolean canTest() {
+        Activity activity = getParentActivity();
+        return activity != null && !activity.isFinishing() && !activity.isDestroyed()
+                && !isPaused() && !isFinished && !isFinishing() && !isRemovingFromStack()
+                && currentAccount == UserConfig.selectedAccount;
+    }
+
     private void saveConfig() {
-        if (isTesting || !validateFields()) {
+        if (activeTest != null || !canTest() || !validateFields()) {
             return;
         }
-        String url = getFieldText(urlCell);
-        String model = getFieldText(modelCell);
-        String key = getFieldText(keyCell);
-
-        Service service = new Service(url, model, key, selectedProtocol, reasoningEnabled);
+        Service service = serviceFromFields();
         if (currentService != null) {
             service.setId(currentService.getId());
         }
@@ -586,48 +603,17 @@ public class EditServiceActivity extends BasePreferencesActivity {
         if (existing != null && !reasoningChanged) {
             applySelection(existing);
         } else {
-            testAndSave(service);
+            startTest(service, true);
         }
     }
 
-    private void testAndSave(Service service) {
-        Client.Builder builder = new Client.Builder();
-        builder.serviceOverride(service);
-        builder.roleOverride(Suggestions.ASSISTANT.getRole());
-        testingClient = builder.build();
-        showTestingProgressDialog();
-        setTesting(true);
-        testingRequestId = testingClient.getResponse("Say 'hi'.", new GenerationCallback() {
-            @Override
-            public void onChunk(String chunk) {
-            }
-
-            @Override
-            public void onResponse(String response) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    clearTestingState();
-                    if (currentService != null) {
-                        AiController.getInstance().updateService(currentService, service);
-                    } else {
-                        AiController.getInstance().addService(service);
-                    }
-                    applySelection(service);
-                });
-            }
-
-            @Override
-            public void onError(int errorCode, String errorMessage) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    clearTestingState();
-                    if (!TextUtils.isEmpty(errorMessage) && errorCode == 0) {
-                        BulletinFactory.of(EditServiceActivity.this).createErrorBulletin(errorMessage).show();
-                    } else {
-                        AiController.showErrorBulletin(EditServiceActivity.this, errorCode);
-                    }
-                    showFieldError(getFieldForError(errorCode, errorMessage));
-                });
-            }
-        });
+    protected void saveVerifiedService(Service service) {
+        if (currentService != null) {
+            AiController.getInstance().updateService(currentService, service);
+        } else {
+            AiController.getInstance().addService(service);
+        }
+        applySelection(service);
     }
 
     private void useExistingService(Service existingService) {
@@ -649,7 +635,7 @@ public class EditServiceActivity extends BasePreferencesActivity {
         finishFragment();
     }
 
-    private Service findExistingService(Service target) {
+    protected Service findExistingService(Service target) {
         for (Service s : AiController.getInstance().getAll()) {
             if (Objects.equals(s, target)) {
                 return s;
@@ -738,43 +724,95 @@ public class EditServiceActivity extends BasePreferencesActivity {
         }
     }
 
-    private void showTestingProgressDialog() {
-        Activity activity = getParentActivity();
-        if (activity == null) {
+    private void startTest(Service service, boolean save) {
+        ConnectionTest test = new ConnectionTest(service, save);
+        test.dialog.setOnCancelListener(d -> test.cancel());
+        if (showDialog(test.dialog, d -> test.cancel()) == null || !test.dialog.isShowing()) {
             return;
         }
-        AlertDialog dialog = new AlertDialog(activity, 3);
-        dialog.setOnCancelListener(d -> cancelTesting());
-        testingProgressDialog = dialog;
-        showDialog(dialog);
+        setActiveTest(test);
+        try {
+            test.stop = sendTestRequest(service, test);
+        } catch (RuntimeException ignored) {
+            test.onError(500, null);
+        }
+    }
+
+    protected Runnable sendTestRequest(Service service, GenerationCallback callback) {
+        Client client = new Client.Builder().account(currentAccount)
+                .serviceOverride(service).roleOverride(Suggestions.ASSISTANT.getRole()).build();
+        String requestId = client.getResponse("Say 'hi'.", false, false, null, false, callback);
+        return () -> client.stopRequest(requestId);
+    }
+
+    protected void showTestResult(boolean success, int errorCode, String errorMessage) {
+        if (success) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(R.string.AIChatTestSuccess)).show();
+        } else {
+            if (errorCode == 0 && !TextUtils.isEmpty(errorMessage)) {
+                BulletinFactory.of(this).createErrorBulletin(errorMessage).show();
+            } else {
+                AiController.showErrorBulletin(this, errorCode);
+            }
+            showFieldError(getFieldForError(errorCode, errorMessage));
+        }
     }
 
     private void cancelTesting() {
-        stopTestingRequest();
-        clearTestingState();
-    }
-
-    private void stopTestingRequest() {
-        if (testingClient != null && !TextUtils.isEmpty(testingRequestId)) {
-            testingClient.stopRequest(testingRequestId);
+        if (activeTest != null) {
+            activeTest.cancel();
         }
     }
 
-    private void hideTestingProgressDialog() {
-        if (testingProgressDialog != null) {
-            try {
-                testingProgressDialog.dismiss();
-            } catch (Exception ignored) {
+    /** Only the current request may consume its own result or dismiss its progress dialog. */
+    private final class ConnectionTest implements GenerationCallback {
+        final Service service;
+        final boolean save;
+        final int account = currentAccount;
+        final AlertDialog dialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
+        Runnable stop;
+
+        ConnectionTest(Service service, boolean save) {
+            this.service = service;
+            this.save = save;
+        }
+
+        void cancel() {
+            if (activeTest != this) return;
+            setActiveTest(null);
+            if (stop != null) stop.run();
+            dialog.dismiss();
+        }
+
+        @Override public void onChunk(String chunk) {}
+
+        @Override public void onResponse(String response) {
+            if (response == null || response.trim().isEmpty()) {
+                onError(500, null);
+                return;
+            }
+            AndroidUtilities.runOnUIThread(() -> finish(true, 0, null));
+        }
+
+        @Override public void onError(int code, String message) {
+            AndroidUtilities.runOnUIThread(() -> finish(false, code, message));
+        }
+
+        private void finish(boolean success, int code, String message) {
+            if (activeTest != this) return;
+            boolean current = canTest() && currentAccount == account && dialog.isShowing()
+                    && service.getProtocol() == selectedProtocol && service.isReasoningEnabled() == reasoningEnabled
+                    && service.getUrl().equals(getFieldText(urlCell)) && service.getModel().equals(getFieldText(modelCell))
+                    && service.getKey().equals(getFieldText(keyCell));
+            setActiveTest(null);
+            dialog.dismiss();
+            if (!current) return;
+            if (success && save) {
+                saveVerifiedService(service);
+            } else {
+                showTestResult(success, code, !save && code == 0 ? null : message);
             }
         }
-        testingProgressDialog = null;
-    }
-
-    private void clearTestingState() {
-        hideTestingProgressDialog();
-        setTesting(false);
-        testingRequestId = null;
-        testingClient = null;
     }
 
     private void fetchModels() {
@@ -795,9 +833,10 @@ public class EditServiceActivity extends BasePreferencesActivity {
         AlertDialog progress = new AlertDialog(activity, 3);
         progress.show();
 
+        Service service = new Service(url, getFieldText(modelCell), key, selectedProtocol);
         new Thread(() -> {
             try {
-                List<String> models = fetchModelList(url, key, selectedProtocol);
+                List<String> models = fetchModelList(service);
                 AndroidUtilities.runOnUIThread(() -> {
                     try {
                         progress.dismiss();
@@ -833,16 +872,14 @@ public class EditServiceActivity extends BasePreferencesActivity {
         }).start();
     }
 
-    private static List<String> fetchModelList(String baseUrl, String apiKey, int protocol) throws Exception {
-        String normalized = trimTrailingSlashes(baseUrl);
+    private static List<String> fetchModelList(Service service) throws Exception {
+        String normalized = Client.resolveBaseUrl(service);
+        int protocol = service.getProtocol();
         OpenAICompatClient.LlmResponse<List<String>> resp;
         if (protocol == Service.PROTOCOL_CLAUDE || protocol == Service.PROTOCOL_GEMINI) {
-            if (protocol == Service.PROTOCOL_GEMINI && normalized.endsWith("/openai")) {
-                normalized = normalized.substring(0, normalized.length() - "/openai".length());
-            }
-            resp = NativeChatClient.fetchModels(protocol, normalized, apiKey);
+            resp = NativeChatClient.fetchModels(protocol, normalized, service.getKey());
         } else {
-            resp = OpenAICompatClient.fetchModels(normalized, apiKey);
+            resp = OpenAICompatClient.fetchModels(normalized, service.getKey());
         }
         if (resp.data() == null || resp.data().isEmpty()) {
             throw new Exception(resp.error() != null ? resp.error() : "No models found");

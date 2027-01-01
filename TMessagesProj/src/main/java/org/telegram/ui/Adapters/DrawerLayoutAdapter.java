@@ -16,7 +16,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.DrawerLayoutContainer;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DrawerActionCell;
@@ -272,7 +272,7 @@ public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter imple
         // Plugin-provided drawer items (MAIN_MENU / DRAWER_MENU), appended as a section.
         if (PluginsController.isPluginEngineAvailable()) {
             int account = UserConfig.selectedAccount;
-            TLRPC.User currentUser = UserConfig.getInstance(account).getCurrentUser();
+            TLGen_User currentUser = UserConfig.getInstance(account).getCurrentUser();
             MenuContextBuilder builder = MenuContextBuilder.create().withAccount(account);
             if (currentUser != null) {
                 builder.withUser(currentUser);
@@ -301,11 +301,11 @@ public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter imple
         }
 
         // Attach-menu bots are server-driven (not user-configurable): appended after the configurable rows.
-        TLRPC.TL_attachMenuBots menuBots = MediaDataController.getInstance(UserConfig.selectedAccount).getAttachMenuBots();
+        TLGen_AttachMenuBots_attachMenuBots menuBots = MediaDataController.getInstance(UserConfig.selectedAccount).getAttachMenuBots();
         if (menuBots != null && menuBots.bots != null) {
             boolean addedDivider = false;
             for (int i = 0; i < menuBots.bots.size(); i++) {
-                TLRPC.TL_attachMenuBot bot = menuBots.bots.get(i);
+                TLGen_AttachMenuBot bot = menuBots.bots.get(i);
                 if (!bot.show_in_side_menu) {
                     continue;
                 }
@@ -424,7 +424,7 @@ public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter imple
         return 1 + accountNumbers.size();
     }
 
-    public TLRPC.TL_attachMenuBot getAttachMenuBot(int position) {
+    public TLGen_AttachMenuBot getAttachMenuBot(int position) {
         position -= 2;
         if (accountsShown) {
             position -= getAccountRowsCount();
@@ -440,7 +440,7 @@ public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter imple
         public int icon;
         public CharSequence text;
         public int id;
-        TLRPC.TL_attachMenuBot bot;
+        TLGen_AttachMenuBot bot;
         View.OnClickListener listener;
         public boolean error;
 
@@ -450,7 +450,7 @@ public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter imple
             this.text = text;
         }
 
-        public Item(TLRPC.TL_attachMenuBot bot) {
+        public Item(TLGen_AttachMenuBot bot) {
             this.bot = bot;
             this.id = (int) (100 + (bot.bot_id >> 16));
         }

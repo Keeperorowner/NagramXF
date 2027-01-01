@@ -231,10 +231,12 @@ public abstract class ViewPagerActivity extends BaseFragment {
 
     protected void clearAllHiddenFragments() {
         final int visiblePosition = viewPager.getCurrentPosition();
+        // The target is bound before the pager swaps positions, even while its visible fraction is zero.
+        final int incomingPosition = viewPager.getViewPages()[1] != null ? viewPager.getNextPosition() : -1;
         for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
             final FragmentState state = fragmentsArr.valueAt(a);
             final int position = fragmentsArr.keyAt(a);
-            if (position == visiblePosition) {
+            if (position == visiblePosition || position == incomingPosition) {
                 continue;
             }
 

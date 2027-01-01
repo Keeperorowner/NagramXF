@@ -2,13 +2,19 @@ package com.radolyn.ayugram.utils.network;
 
 import org.telegram.tgnet.InputSerializedData;
 import org.telegram.tgnet.OutputSerializedData;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 
-public class TLRPCWrappedBypass extends TLObject {
-    public final TLObject inner;
+public class TLRPCWrappedBypass extends TLMethod<TLObject> {
+    public final TLMethod<?> inner;
 
-    public TLRPCWrappedBypass(TLObject inner) {
+    public TLRPCWrappedBypass(TLMethod<?> inner) {
         this.inner = inner;
+    }
+
+    @Override
+    public String getName() {
+        return inner == null ? getClass().getSimpleName() : inner.getName();
     }
 
     @Override
@@ -26,9 +32,9 @@ public class TLRPCWrappedBypass extends TLObject {
     }
 
     @Override
-    public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
+    public TLObject deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
         if (inner != null) {
-            return inner.deserializeResponse(stream, constructor, exception);
+            return inner.deserializeResponseT(stream, constructor, exception);
         }
         return null;
     }

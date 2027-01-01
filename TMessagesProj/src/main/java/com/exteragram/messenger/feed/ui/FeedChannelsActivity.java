@@ -19,7 +19,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
@@ -37,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.function.Consumer;
+import org.telegram.tlgen.*;
 
 /**
  * Feed settings: toggle the feed tab and unread counter, include archived
@@ -46,11 +46,11 @@ public class FeedChannelsActivity extends BasePreferencesActivity implements Not
     private static final int ID_UNREAD_COUNTER = 1073741820;
     private static final int ID_INCLUDE_ARCHIVED = 1073741823;
     private static final int ID_WIDE_POSTS = 1073741821;
-    private static final Comparator<TLRPC.Chat> BY_TITLE = Comparator.comparing(chat -> {
+    private static final Comparator<TLGen_Chat> BY_TITLE = Comparator.comparing(chat -> {
         String title = chat.title;
         return title == null ? "" : title.toLowerCase();
     });
-    private final ArrayList<TLRPC.Chat> channels = new ArrayList<>();
+    private final ArrayList<TLGen_Chat> channels = new ArrayList<>();
     private ActionBarMenuItem otherItem;
     private UndoView restartTooltip;
     private String query;
@@ -183,8 +183,8 @@ public class FeedChannelsActivity extends BasePreferencesActivity implements Not
             }
             this.channels.clear();
             for (int i = 0; i < channelList.size(); i++) {
-                TLRPC.Chat chat = channelList.get(i);
-                TLRPC.Chat knownChat = getMessagesController().getChat(Long.valueOf(chat.id));
+                TLGen_Chat chat = channelList.get(i);
+                TLGen_Chat knownChat = getMessagesController().getChat(Long.valueOf(chat.id));
                 this.channels.add(knownChat != null ? knownChat : chat);
             }
             this.channels.sort(BY_TITLE);
@@ -222,7 +222,7 @@ public class FeedChannelsActivity extends BasePreferencesActivity implements Not
         ArrayList<UItem> shown = new ArrayList<>();
         ArrayList<UItem> hidden = new ArrayList<>();
         for (int i = 0; i < this.channels.size(); i++) {
-            TLRPC.Chat chat = this.channels.get(i);
+            TLGen_Chat chat = this.channels.get(i);
             String title = chat.title;
             if (queryEmpty || (title != null && title.toLowerCase().contains(this.query))) {
                 boolean excluded = feedConfig.isExcluded(-chat.id);
@@ -248,8 +248,8 @@ public class FeedChannelsActivity extends BasePreferencesActivity implements Not
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         Object object = item.object;
-        if (object instanceof TLRPC.Chat) {
-            final TLRPC.Chat chat = (TLRPC.Chat) object;
+        if (object instanceof TLGen_Chat) {
+            final TLGen_Chat chat = (TLGen_Chat) object;
             toggleBooleanSetting(item, view, value -> FeedConfig.getInstance(currentAccount).setExcluded(-chat.id, !value));
             listView.adapter.update(true);
             return;
@@ -281,10 +281,10 @@ public class FeedChannelsActivity extends BasePreferencesActivity implements Not
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         Object object = item.object;
-        if (!(object instanceof TLRPC.Chat)) {
+        if (!(object instanceof TLGen_Chat)) {
             return false;
         }
-        final TLRPC.Chat chat = (TLRPC.Chat) object;
+        final TLGen_Chat chat = (TLGen_Chat) object;
         view.performHapticFeedback(VibratorUtils.getType(3), 1);
         // ItemOptions is outside-touch dismissable by default, so tapping outside closes
         // the menu; consuming the long click keeps the row's click handler (exclude or

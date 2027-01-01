@@ -272,6 +272,9 @@ public class NotificationCenter {
     public static final int storiesLimitUpdate = totalEvents++;
     public static final int storiesSendAsUpdate = totalEvents++;
     public static final int unconfirmedAuthUpdate = totalEvents++;
+    public static final int simBindStateChanged = totalEvents++;
+    public static final int simBindUnfrozen = totalEvents++;
+    public static final int simBindSuggest = totalEvents++;
     public static final int dialogPhotosUpdate = totalEvents++;
     public static final int channelRecommendationsLoaded = totalEvents++;
     public static final int savedMessagesDialogsUpdate = totalEvents++;
@@ -323,6 +326,7 @@ public class NotificationCenter {
     public static final int profileMusicUpdated = totalEvents++;
     public static final int updatedChatRanks = totalEvents++;
     public static final int joinedGroup = totalEvents++;
+    public static final int agentSettingsUpdated = totalEvents++;
     public static final int walletUpdate = totalEvents++;
     public static final int walletTransactionsUpdate = totalEvents++;
     public static final int walletStakingUpdate = totalEvents++;

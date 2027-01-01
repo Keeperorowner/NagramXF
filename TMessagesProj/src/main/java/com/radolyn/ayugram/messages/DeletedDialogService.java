@@ -29,6 +29,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -102,7 +103,7 @@ public class DeletedDialogService {
         }
         try {
             MessagesController mc = MessagesController.getInstance(account);
-            TLRPC.Dialog dialog = mc.getDialog(dialogId);
+            TLGen_Dialog dialog = mc.getDialog(dialogId);
             if (dialog == null) {
                 return;
             }
@@ -241,8 +242,8 @@ public class DeletedDialogService {
 
         accountMap.putAll(mapped);
 
-        ArrayList<TLRPC.User> users = new ArrayList<>();
-        ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+        ArrayList<TLGen_User> users = new ArrayList<>();
+        ArrayList<TLGen_Chat> chats = new ArrayList<>();
         loadUsersAndChats(account, usersToLoad, chatsToLoad, users, chats);
 
         AndroidUtilities.runOnUIThread(() -> {
@@ -277,13 +278,13 @@ public class DeletedDialogService {
         collectDialogIds(all, userIds, chatIds);
 
         LongSparseArray<Boolean> present = new LongSparseArray<>();
-        ArrayList<TLRPC.User> users = new ArrayList<>();
-        ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+        ArrayList<TLGen_User> users = new ArrayList<>();
+        ArrayList<TLGen_Chat> chats = new ArrayList<>();
         MessagesStorage storage = MessagesStorage.getInstance(account);
 
         for (int i = 0; i < userIds.size(); i++) {
             long id = userIds.get(i);
-            TLRPC.User user = storage.getUser(id);
+            TLGen_User user = storage.getUser(id);
             present.put(id, user != null);
             if (user != null) {
                 users.add(user);
@@ -291,7 +292,7 @@ public class DeletedDialogService {
         }
         for (int i = 0; i < chatIds.size(); i++) {
             long id = chatIds.get(i);
-            TLRPC.Chat chat = storage.getChat(id);
+            TLGen_Chat chat = storage.getChat(id);
             present.put(id, chat != null);
             if (chat != null) {
                 chats.add(chat);
@@ -349,14 +350,14 @@ public class DeletedDialogService {
     }
 
     private void loadUsersAndChats(int account, ArrayList<Long> usersToLoad, ArrayList<Long> chatsToLoad,
-                                   ArrayList<TLRPC.User> users, ArrayList<TLRPC.Chat> chats) {
+                                   ArrayList<TLGen_User> users, ArrayList<TLGen_Chat> chats) {
         MessagesStorage storage = MessagesStorage.getInstance(account);
         MessagesController mc = MessagesController.getInstance(account);
         try {
             if (!usersToLoad.isEmpty()) {
                 ArrayList<Long> missing = new ArrayList<>();
                 for (Long id : usersToLoad) {
-                    TLRPC.User user = mc.getUser(id);
+                    TLGen_User user = mc.getUser(id);
                     if (user != null) {
                         users.add(user);
                     } else {
@@ -374,7 +375,7 @@ public class DeletedDialogService {
             if (!chatsToLoad.isEmpty()) {
                 ArrayList<Long> missing = new ArrayList<>();
                 for (Long id : chatsToLoad) {
-                    TLRPC.Chat chat = mc.getChat(id);
+                    TLGen_Chat chat = mc.getChat(id);
                     if (chat != null) {
                         chats.add(chat);
                     } else {
@@ -395,7 +396,7 @@ public class DeletedDialogService {
         if (mc.getDialog(entity.dialogId) != null) {
             return;
         }
-        TLRPC.TL_dialog dialog = mapEntityToDialog(account, entity);
+        TLGen_Dialog_dialog dialog = mapEntityToDialog(account, entity);
         mc.dialogs_dict.put(dialog.id, dialog);
         mc.getAllDialogs().add(dialog);
         MessageObject lastMessage = getLastMessageCached(account, entity.dialogId);
@@ -410,7 +411,7 @@ public class DeletedDialogService {
         }
     }
 
-    public static DeletedDialog mapDialogToEntity(TLRPC.Dialog dialog, long userId, int entityCreateDate) {
+    public static DeletedDialog mapDialogToEntity(TLGen_Dialog dialog, long userId, int entityCreateDate) {
         DeletedDialog entity = new DeletedDialog();
         entity.userId = userId;
         entity.dialogId = dialog.id;
@@ -423,8 +424,8 @@ public class DeletedDialogService {
         return entity;
     }
 
-    public static TLRPC.TL_dialog mapEntityToDialog(int account, DeletedDialog entity) {
-        TLRPC.TL_dialog dialog = new TLRPC.TL_dialog();
+    public static TLGen_Dialog_dialog mapEntityToDialog(int account, DeletedDialog entity) {
+        TLGen_Dialog_dialog dialog = new TLGen_Dialog_dialog();
         dialog.id = entity.dialogId;
         dialog.peer = MessagesController.getInstance(account).getPeer(entity.peerId != 0 ? entity.peerId : entity.dialogId);
         if (entity.folderId != null) {

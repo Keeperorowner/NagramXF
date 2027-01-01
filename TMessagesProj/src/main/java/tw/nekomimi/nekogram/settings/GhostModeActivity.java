@@ -27,7 +27,6 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.Theme;
@@ -57,6 +56,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellCustom;
 import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck2;
 import xyz.nextalone.nagram.NaConfig;
+import org.telegram.tlgen.*;
 
 public class GhostModeActivity extends BaseNekoXSettingsActivity {
 
@@ -329,7 +329,7 @@ public class GhostModeActivity extends BaseNekoXSettingsActivity {
         accountSelectorItems.put(ID_GLOBAL_SETTINGS, globalAccountCell);
 
         for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
-            TLRPC.User currentUser = AccountInstance.getInstance(i).getUserConfig().getCurrentUser();
+            TLGen_User currentUser = AccountInstance.getInstance(i).getUserConfig().getCurrentUser();
             if (currentUser != null) {
                 AccountSelectCell accountCell = new AccountSelectCell(context, false);
                 accountCell.setAccount(i, true);
@@ -381,7 +381,7 @@ public class GhostModeActivity extends BaseNekoXSettingsActivity {
                 avatarImageView.setImageDrawable(globalAccountCell.getAvatarDrawable());
             }
         } else {
-            TLRPC.User user = UserConfig.getInstance(currentViewingAccount).getCurrentUser();
+            TLGen_User user = UserConfig.getInstance(currentViewingAccount).getCurrentUser();
             if (user != null) {
                 AvatarDrawable avatarDrawable = new AvatarDrawable();
                 avatarDrawable.setInfo(currentViewingAccount, user);

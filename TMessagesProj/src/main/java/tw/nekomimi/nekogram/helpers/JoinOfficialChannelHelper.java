@@ -10,7 +10,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 
 import tw.nekomimi.nekogram.NekoConfig;
@@ -28,13 +28,13 @@ public class JoinOfficialChannelHelper {
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
         ConnectionsManager connectionsManager = ConnectionsManager.getInstance(currentAccount);
 
-        TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+        TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
         req.username = CHANNEL_USERNAME;
         connectionsManager.sendRequest(req, (response, error) -> {
-            if (error != null || !(response instanceof TLRPC.TL_contacts_resolvedPeer)) return;
-            TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
-            TLRPC.Chat target = null;
-            for (TLRPC.Chat c : res.chats) {
+            if (error != null || !(response instanceof TLGen_contacts_ResolvedPeer)) return;
+            TLGen_contacts_ResolvedPeer res = (TLGen_contacts_ResolvedPeer) response;
+            TLGen_Chat target = null;
+            for (TLGen_Chat c : res.chats) {
                 if (CHANNEL_USERNAME.equals(c.username)) {
                     target = c;
                     break;
@@ -44,7 +44,7 @@ public class JoinOfficialChannelHelper {
             messagesController.putChats(res.chats, false);
             MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, false, true);
 
-            final TLRPC.Chat chat = target;
+            final TLGen_Chat chat = target;
             if (!chat.left || chat.kicked) {
                 markShown();
                 return;

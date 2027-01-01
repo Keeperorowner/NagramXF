@@ -27,7 +27,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
@@ -93,7 +93,7 @@ public class MentionCell extends LinearLayout {
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(36), MeasureSpec.EXACTLY));
     }
 
-    public void setUser(TLRPC.User user) {
+    public void setUser(TLGen_User user) {
         resetEmojiSuggestion();
         if (user == null) {
             nameTextView.setText("");
@@ -134,7 +134,7 @@ public class MentionCell extends LinearLayout {
         }
     }
 
-    public void setChat(TLRPC.Chat chat) {
+    public void setChat(TLGen_Chat chat) {
         resetEmojiSuggestion();
         if (chat == null) {
             nameTextView.setText("");
@@ -232,7 +232,7 @@ public class MentionCell extends LinearLayout {
         }
     }
 
-    public void setBotCommand(String command, String help, TLRPC.User user, boolean ephemeral) {
+    public void setBotCommand(String command, String help, TLGen_User user, boolean ephemeral) {
         resetEmojiSuggestion();
         if (user != null) {
             imageView.setVisibility(VISIBLE);

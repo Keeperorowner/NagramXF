@@ -73,6 +73,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.GradientProtectionDrawable;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -2674,8 +2675,8 @@ public class ActionBarMenuItem extends FrameLayout {
             Theme.setCombinedDrawableColor(thumbDrawable, getThemedColor(Theme.key_featuredStickers_addButton), false);
             Theme.setCombinedDrawableColor(thumbDrawable, getThemedColor(Theme.key_featuredStickers_buttonText), true);
             if (data.filterType == FiltersView.FILTER_TYPE_CHAT) {
-                if (data.chat instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) data.chat;
+                if (data.chat instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) data.chat;
                     if (UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id == user.id) {
                         CombinedDrawable combinedDrawable = Theme.createCircleDrawableWithIcon(AndroidUtilities.dp(32), R.drawable.chats_saved);
                         combinedDrawable.setIconSize(AndroidUtilities.dp(16), AndroidUtilities.dp(16));
@@ -2686,8 +2687,8 @@ public class ActionBarMenuItem extends FrameLayout {
                         avatarImageView.getImageReceiver().setRoundRadius(org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(32.0f));
                         avatarImageView.getImageReceiver().setForUserOrChat(user, thumbDrawable);
                     }
-                } else if (data.chat instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) data.chat;
+                } else if (data.chat instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) data.chat;
                     isCommunity = ChatObject.isCommunity(chat);
                     avatarImageView.getImageReceiver().setRoundRadius(mBackgroundRadius = isCommunity
                             ? org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(32.0f, false, false, true)
@@ -3070,6 +3071,7 @@ public class ActionBarMenuItem extends FrameLayout {
     private static final class MenuGapView extends ActionBarPopupWindow.GapView implements Theme.Colorable {
         private final Theme.ResourcesProvider resourcesProvider;
         private boolean colorsApplied;
+        private boolean colorOverridden;
         private boolean lastOnGlass;
         private int lastColor, lastShadowColor;
 
@@ -3094,16 +3096,22 @@ public class ActionBarMenuItem extends FrameLayout {
         }
 
         @Override
+        public void setColor(int color) {
+            colorOverridden = true;
+            super.setColor(color);
+        }
+
+        @Override
         public void updateColors() {
             final boolean onGlass = isOnGlass();
             final int color = onGlass
                     ? Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider), 0.06f)
                     : Theme.getColor(Theme.key_actionBarDefaultSubmenuSeparator, resourcesProvider);
             final int shadowColor = Theme.getColor(Theme.key_windowBackgroundGrayShadow, resourcesProvider);
-            if (!colorsApplied || lastOnGlass != onGlass || lastColor != color) {
+            if (!colorOverridden && (!colorsApplied || lastOnGlass != onGlass || lastColor != color)) {
                 lastOnGlass = onGlass;
                 lastColor = color;
-                setColor(color);
+                super.setColor(color);
             }
             if (!colorsApplied || lastShadowColor != shadowColor) {
                 lastShadowColor = shadowColor;

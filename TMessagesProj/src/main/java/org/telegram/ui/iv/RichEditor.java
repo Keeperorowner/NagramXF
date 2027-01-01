@@ -67,6 +67,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
@@ -108,7 +109,7 @@ import java.util.HashSet;
 public class RichEditor extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private CharSequence initialText;
-    private TL_iv.RichMessage initialRichMessage;
+    private TLGen_RichMessage initialRichMessage;
     private int initialSelectionStart = -1;
     private int initialSelectionEnd = -1;
 
@@ -122,7 +123,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         return this;
     }
 
-    public RichEditor(TL_iv.RichMessage richMessage) {
+    public RichEditor(TLGen_RichMessage richMessage) {
         initialRichMessage = richMessage;
     }
 
@@ -770,7 +771,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             if (table == null) {
                 final RichTableCell focused = listView.findFocusedTableCell();
                 if (focused != null && focused.getModel() != null) {
-                    final TL_iv.pageTableCell cur = listView.focusedCellOf(focused);
+                    final TLGen_PageTableCell cur = listView.focusedCellOf(focused);
                     if (cur != null) {
                         listView.enterCellSelectionMode(focused, cur);
                         table = focused;
@@ -1387,7 +1388,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     private void onAiStyleSelection() {
         final RichEditorListView.SelectionEdit edit = listView.beginSelectionEdit();
         if (edit == null) return;
-        final TL_iv.RichMessage rich = edit.extractRichMessage();
+        final TLGen_RichMessage rich = edit.extractRichMessage();
         if (rich == null || rich.blocks.isEmpty()) return;
         new AIEditorAlert(getContext(), getResourceProvider())
             .setText(rich)
@@ -1817,7 +1818,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                 chatAttachAlert.dismiss(true);
             }
             @Override
-            public void didSelectBot(TLRPC.User user) {}
+            public void didSelectBot(TLGen_User user) {}
             @Override
             public void onCameraOpened() {}
             @Override
@@ -2017,7 +2018,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         if (sendBlocks.isEmpty()) return;
         ArrayList<TLRPC.Photo> sendPhotos = listView.collectPhotos();
         ArrayList<TLRPC.Document> sendDocs = listView.collectDocuments();
-        final ArrayList<TLRPC.InputUser> sendUsers = RichMessageButtonUsers.collect(currentAccount, sendBlocks);
+        final ArrayList<TLGen_InputUser> sendUsers = RichMessageButtonUsers.collect(currentAccount, sendBlocks);
         final long dialogId = chatActivity.getDialogId();
         final MessageObject replyToMsg = chatActivity.getReplyMessage();
         final MessageObject replyToTopMsg = chatActivity.getThreadMessage();
@@ -2108,7 +2109,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         message.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
         message.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
         message.flags2 |= TLObject.FLAG_13;
-        message.rich_message = new TL_iv.RichMessage();
+        message.rich_message = new TLGen_RichMessage();
         message.rich_message.blocks = previewBlocks;
         message.rich_message.photos = listView.collectPhotos();
         message.rich_message.documents = listView.collectDocuments();
@@ -2207,7 +2208,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         if (chatActivity == null) return false;
         if (editingMessageObject != null) return false;
         if (!listView.canUndo()) return false;
-        TL_iv.RichMessage rich = sent ? null : listView.buildDraftRichMessage();
+        TLGen_RichMessage rich = sent ? null : listView.buildDraftRichMessage();
         if (rich == null && onClearedCallback != null) {
             onClearedCallback.run();
         }
@@ -2560,6 +2561,16 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
     @Override
     public boolean onFragmentCreate() {
+        // Text cells mutate their blocks in place. Keep unsaved changes out of the displayed message.
+        if (editingMessageObject != null && initialRichMessage != null) {
+            try {
+                initialRichMessage = TLObject.deepCopy(initialRichMessage,
+                        (stream, constructor, ignored) -> TLGen_RichMessage.TLdeserialize(stream, constructor, true));
+            } catch (RuntimeException e) {
+                FileLog.e(e);
+                return false;
+            }
+        }
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         return super.onFragmentCreate();
     }

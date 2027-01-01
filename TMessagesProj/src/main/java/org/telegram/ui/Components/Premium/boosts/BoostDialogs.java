@@ -41,6 +41,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -102,7 +103,7 @@ public class BoostDialogs {
         }
     }
 
-    private static void showBulletin(final BulletinFactory bulletinFactory, Theme.ResourcesProvider resourcesProvider, final TLRPC.Chat chat, final boolean isGiveaway) {
+    private static void showBulletin(final BulletinFactory bulletinFactory, Theme.ResourcesProvider resourcesProvider, final TLGen_Chat chat, final boolean isGiveaway) {
         AndroidUtilities.runOnUIThread(() -> bulletinFactory.createSimpleBulletin(R.raw.star_premium_2,
                 isGiveaway ? getString("BoostingGiveawayCreated", R.string.BoostingGiveawayCreated)
                         : getString("BoostingAwardsCreated", R.string.BoostingAwardsCreated),
@@ -125,10 +126,10 @@ public class BoostDialogs {
             text = AndroidUtilities.replaceTags(LocaleController.getString(R.string.BoostingGiftLinkForwardedToSavedMsg));
         } else {
             if (DialogObject.isChatDialog(did)) {
-                TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-did);
+                TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-did);
                 text = AndroidUtilities.replaceTags(LocaleController.formatString("BoostingGiftLinkForwardedTo", R.string.BoostingGiftLinkForwardedTo, chat.title));
             } else {
-                TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(did);
+                TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(did);
                 text = AndroidUtilities.replaceTags(LocaleController.formatString("BoostingGiftLinkForwardedTo", R.string.BoostingGiftLinkForwardedTo, UserObject.getFirstName(user)));
             }
         }
@@ -148,12 +149,12 @@ public class BoostDialogs {
         bulletinFactory.createErrorBulletin(error.text).show();
     }
 
-    public static void showBulletin(FrameLayout container, Theme.ResourcesProvider resourcesProvider, final TLRPC.Chat chat, final boolean isGiveaway) {
+    public static void showBulletin(FrameLayout container, Theme.ResourcesProvider resourcesProvider, final TLGen_Chat chat, final boolean isGiveaway) {
         BulletinFactory bulletinFactory = BulletinFactory.of(container, resourcesProvider);
         showBulletin(bulletinFactory, resourcesProvider, chat, isGiveaway);
     }
 
-    public static void showBulletin(final BaseFragment baseFragment, final TLRPC.Chat chat, final boolean isGiveaway) {
+    public static void showBulletin(final BaseFragment baseFragment, final TLGen_Chat chat, final boolean isGiveaway) {
         if (baseFragment == null) {
             return;
         }
@@ -443,10 +444,10 @@ public class BoostDialogs {
         builder.show();
     }
 
-    public static boolean checkReduceUsers(Context context, Theme.ResourcesProvider resourcesProvider, List<TLRPC.TL_premiumGiftCodeOption> list, TLRPC.TL_premiumGiftCodeOption selected) {
+    public static boolean checkReduceUsers(Context context, Theme.ResourcesProvider resourcesProvider, List<TLGen_PremiumGiftCodeOption> list, TLGen_PremiumGiftCodeOption selected) {
         if (selected.store_product == null) {
             List<Integer> result = new ArrayList<>();
-            for (TLRPC.TL_premiumGiftCodeOption item : list) {
+            for (TLGen_PremiumGiftCodeOption item : list) {
                 if (item.months == selected.months && item.store_product != null) {
                     result.add(item.users);
                 }
@@ -467,23 +468,23 @@ public class BoostDialogs {
         return false;
     }
 
-    public static boolean checkReduceQuantity(List<Integer> sliderValues, Context context, Theme.ResourcesProvider resourcesProvider, List<TLRPC.TL_premiumGiftCodeOption> list, TLRPC.TL_premiumGiftCodeOption selected, Utilities.Callback<TLRPC.TL_premiumGiftCodeOption> onSuccess) {
+    public static boolean checkReduceQuantity(List<Integer> sliderValues, Context context, Theme.ResourcesProvider resourcesProvider, List<TLGen_PremiumGiftCodeOption> list, TLGen_PremiumGiftCodeOption selected, Utilities.Callback<TLGen_PremiumGiftCodeOption> onSuccess) {
         if (selected.store_product == null) {
-            List<TLRPC.TL_premiumGiftCodeOption> result = new ArrayList<>();
-            for (TLRPC.TL_premiumGiftCodeOption item : list) {
+            List<TLGen_PremiumGiftCodeOption> result = new ArrayList<>();
+            for (TLGen_PremiumGiftCodeOption item : list) {
                 if (item.months == selected.months && item.store_product != null && sliderValues.contains(item.users)) {
                     result.add(item);
                 }
             }
-            TLRPC.TL_premiumGiftCodeOption suggestion = result.get(0);
+            TLGen_PremiumGiftCodeOption suggestion = result.get(0);
 
-            for (TLRPC.TL_premiumGiftCodeOption option : result) {
+            for (TLGen_PremiumGiftCodeOption option : result) {
                 if (selected.users > option.users && option.users > suggestion.users) {
                     suggestion = option;
                 }
             }
 
-            final TLRPC.TL_premiumGiftCodeOption finalSuggestion = suggestion;
+            final TLGen_PremiumGiftCodeOption finalSuggestion = suggestion;
 
             String months = LocaleController.formatPluralString("GiftMonths", suggestion.months);
             int current = selected.users;
@@ -501,7 +502,7 @@ public class BoostDialogs {
         return false;
     }
 
-    public static void showAbout(boolean isChannel, String from, long msgDate, TLRPC.TL_payments_giveawayInfo giveawayInfo, TLRPC.TL_messageMediaGiveaway giveaway, Context context, Theme.ResourcesProvider resourcesProvider) {
+    public static void showAbout(boolean isChannel, String from, long msgDate, TLGen_payments_GiveawayInfo_giveawayInfo giveawayInfo, TLRPC.TL_messageMediaGiveaway giveaway, Context context, Theme.ResourcesProvider resourcesProvider) {
         int quantity = giveaway.quantity;
         String months = formatPluralString("BoldMonths", giveaway.months);
         String endDate = LocaleController.getInstance().getFormatterGiveawayMonthDay().format(new Date(giveaway.until_date * 1000L));
@@ -553,7 +554,7 @@ public class BoostDialogs {
         } else if (giveawayInfo.disallowed_country != null && !giveawayInfo.disallowed_country.isEmpty()) {
             stringBuilder.append(replaceTags(getString("BoostingGiveawayNotEligibleCountry", R.string.BoostingGiveawayNotEligibleCountry)));
         } else if (giveawayInfo.admin_disallowed_chat_id != 0) {
-            TLRPC.Chat badChat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(giveawayInfo.admin_disallowed_chat_id);
+            TLGen_Chat badChat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(giveawayInfo.admin_disallowed_chat_id);
             String title = badChat != null ? badChat.title : "";
             stringBuilder.append(replaceTags(formatString(isChannel ? R.string.BoostingGiveawayNotEligibleAdmin : R.string.BoostingGiveawayNotEligibleAdminGroup, title)));
         } else if (giveawayInfo.joined_too_early_date != 0) {
@@ -574,7 +575,7 @@ public class BoostDialogs {
         applyDialogStyle(builder.show(), false);
     }
 
-    public static void showAboutEnd(boolean isChannel, String from, long msgDate, TLRPC.TL_payments_giveawayInfoResults giveawayInfo, TLRPC.TL_messageMediaGiveaway giveaway, Context context, Theme.ResourcesProvider resourcesProvider) {
+    public static void showAboutEnd(boolean isChannel, String from, long msgDate, TLGen_payments_GiveawayInfo_giveawayInfoResults giveawayInfo, TLRPC.TL_messageMediaGiveaway giveaway, Context context, Theme.ResourcesProvider resourcesProvider) {
         if (giveaway.until_date == 0) {
             giveaway.until_date = giveawayInfo.finish_date;
         }
@@ -685,7 +686,7 @@ public class BoostDialogs {
         }
     }
 
-    public static void showPrivateChannelAlert(TLRPC.Chat chat, Context context, Theme.ResourcesProvider resourcesProvider, Runnable onCanceled, Runnable onAccepted) {
+    public static void showPrivateChannelAlert(TLGen_Chat chat, Context context, Theme.ResourcesProvider resourcesProvider, Runnable onCanceled, Runnable onAccepted) {
         final AtomicBoolean isAddButtonClicked = new AtomicBoolean(false);
         AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
         boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
@@ -734,11 +735,11 @@ public class BoostDialogs {
                 return;
             }
             progress.end();
-            if (result instanceof TLRPC.TL_payments_giveawayInfo) {
-                TLRPC.TL_payments_giveawayInfo giveawayInfo = (TLRPC.TL_payments_giveawayInfo) result;
+            if (result instanceof TLGen_payments_GiveawayInfo_giveawayInfo) {
+                TLGen_payments_GiveawayInfo_giveawayInfo giveawayInfo = (TLGen_payments_GiveawayInfo_giveawayInfo) result;
                 showAbout(isChannel, fromName, msgDate, giveawayInfo, giveaway, context, resourcesProvider);
-            } else if (result instanceof TLRPC.TL_payments_giveawayInfoResults) {
-                TLRPC.TL_payments_giveawayInfoResults giveawayInfoResults = (TLRPC.TL_payments_giveawayInfoResults) result;
+            } else if (result instanceof TLGen_payments_GiveawayInfo_giveawayInfoResults) {
+                TLGen_payments_GiveawayInfo_giveawayInfoResults giveawayInfoResults = (TLGen_payments_GiveawayInfo_giveawayInfoResults) result;
                 showAboutEnd(isChannel, fromName, msgDate, giveawayInfoResults, giveaway, context, resourcesProvider);
             }
         }, error -> {
@@ -754,7 +755,7 @@ public class BoostDialogs {
             return false;
         }
         final long chatId = messageObject.getFromChatId();
-        TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-chatId);
+        TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-chatId);
         return chat != null && ChatObject.isChannelAndNotMegaGroup(chat);
     }
 
@@ -766,7 +767,7 @@ public class BoostDialogs {
         final String name;
         if (forwardedName == null) {
             final long chatId = MessageObject.getPeerId(messageObject.messageOwner.peer_id);
-            TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-chatId);
+            TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-chatId);
             name = chat != null ? chat.title : "";
         } else {
             name = forwardedName;
@@ -804,11 +805,11 @@ public class BoostDialogs {
             final boolean isChannel = isChannel(messageObject);
             final Bulletin.LottieLayout layout = new Bulletin.LottieLayout(fragment.getParentActivity(), fragment.getResourceProvider());
 
-            if (result instanceof TLRPC.TL_payments_giveawayInfoResults) {
+            if (result instanceof TLGen_payments_GiveawayInfo_giveawayInfoResults) {
                 layout.setAnimation(R.raw.chats_infotip, 30, 30);
                 layout.textView.setText(LocaleController.getString(R.string.BoostingGiveawayShortStatusEnded));
-            } else if (result instanceof TLRPC.TL_payments_giveawayInfo) {
-                TLRPC.TL_payments_giveawayInfo giveawayInfo = (TLRPC.TL_payments_giveawayInfo) result;
+            } else if (result instanceof TLGen_payments_GiveawayInfo_giveawayInfo) {
+                TLGen_payments_GiveawayInfo_giveawayInfo giveawayInfo = (TLGen_payments_GiveawayInfo_giveawayInfo) result;
                 if (giveawayInfo.participating) {
                     layout.setAnimation(R.raw.forward, 30, 30);
                     layout.textView.setText(LocaleController.getString(R.string.BoostingGiveawayShortStatusParticipating));
@@ -824,11 +825,11 @@ public class BoostDialogs {
             layout.setButton(new Bulletin.UndoButton(fragment.getParentActivity(), true, fragment.getResourceProvider())
                     .setText(LocaleController.getString(R.string.LearnMore))
                     .setUndoAction(() -> {
-                        if (result instanceof TLRPC.TL_payments_giveawayInfo) {
-                            TLRPC.TL_payments_giveawayInfo giveawayInfo = (TLRPC.TL_payments_giveawayInfo) result;
+                        if (result instanceof TLGen_payments_GiveawayInfo_giveawayInfo) {
+                            TLGen_payments_GiveawayInfo_giveawayInfo giveawayInfo = (TLGen_payments_GiveawayInfo_giveawayInfo) result;
                             showAbout(isChannel, fromName, msgDate, giveawayInfo, giveaway, fragment.getParentActivity(), fragment.getResourceProvider());
-                        } else if (result instanceof TLRPC.TL_payments_giveawayInfoResults) {
-                            TLRPC.TL_payments_giveawayInfoResults giveawayInfoResults = (TLRPC.TL_payments_giveawayInfoResults) result;
+                        } else if (result instanceof TLGen_payments_GiveawayInfo_giveawayInfoResults) {
+                            TLGen_payments_GiveawayInfo_giveawayInfoResults giveawayInfoResults = (TLGen_payments_GiveawayInfo_giveawayInfoResults) result;
                             showAboutEnd(isChannel, fromName, msgDate, giveawayInfoResults, giveaway, fragment.getParentActivity(), fragment.getResourceProvider());
                         }
                     }));
@@ -839,7 +840,7 @@ public class BoostDialogs {
     }
 
     public static void showMoreBoostsNeeded(long dialogId, BottomSheet bottomSheet) {
-        TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-dialogId);
+        TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-dialogId);
         BaseFragment baseFragment = LaunchActivity.getLastFragment();
         if (baseFragment == null) {
             return;

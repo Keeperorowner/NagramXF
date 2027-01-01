@@ -9,6 +9,8 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_Update;
+import org.telegram.tlgen.TLGen_Updates;
 import org.telegram.ui.ActionBar.BaseFragment;
 
 import java.util.Collections;
@@ -87,11 +89,11 @@ public class PluginsController {
         return new PluginsHooks.PostRequestResult(response, error);
     }
 
-    public TLRPC.Update executeUpdateHook(String hookName, int account, TLRPC.Update update) {
+    public TLGen_Update executeUpdateHook(String hookName, int account, TLGen_Update update) {
         return update;
     }
 
-    public TLRPC.Updates executeUpdatesHook(String hookName, int account, TLRPC.Updates updates) {
+    public TLGen_Updates executeUpdatesHook(String hookName, int account, TLGen_Updates updates) {
         return updates;
     }
 

@@ -124,6 +124,15 @@ cpdef jclass(clsname, cls_dict=None):
             # Can't alter class dict after class has been reflected.
             assert (cls_dict is None) or (list(cls_dict) == ["_chaquopy_j_klass"]), clsname
         else:
+            if (j_class_instance_ready and cls_dict is None and
+                    clsname.startswith(("org.telegram.tgnet.TLRPC$", "org.telegram.tgnet.tl.TL_")) and
+                    "$" in clsname):
+                target = jclass("org.telegram.tlgen.TLClassAliases").lookup(clsname)
+                if target is not None:
+                    # Reuse the canonical proxy for Java type checks and reflected method arguments.
+                    cls = jclass(target.getName())
+                    jclass_cache[clsname] = cls
+                    return cls
             cls = new_class(clsname, None, cls_dict)
         return cls
 

@@ -11,6 +11,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.VideoPlayer;
 
 import java.io.File;
@@ -112,7 +113,7 @@ public class ChatUtils {
         return file.exists() && file.isFile();
     }
 
-    public void resolveChannel(String username, final Utilities.Callback<TLRPC.Chat> callback) {
+    public void resolveChannel(String username, final Utilities.Callback<TLGen_Chat> callback) {
         getMessagesController().getUserNameResolver().resolve(username, peerId -> {
             if (peerId != null && peerId < 0) {
                 callback.run(getMessagesController().getChat(-peerId));

@@ -30,7 +30,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SvgHelper;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_help_AppUpdate_appUpdate;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
@@ -40,7 +40,7 @@ import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 public class UpdateAppAlertDialog extends BottomSheet {
     private final int accountNum;
-    private final TLRPC.TL_help_appUpdate appUpdate;
+    private final TLGen_help_AppUpdate_appUpdate appUpdate;
     protected final LinearLayout linearLayout;
     private final int[] location;
     private int scrollOffsetY;
@@ -53,7 +53,7 @@ public class UpdateAppAlertDialog extends BottomSheet {
     public void addContentBeforeDoneButton(FrameLayout frameLayout) {
     }
 
-    public UpdateAppAlertDialog(Activity activity, TLRPC.TL_help_appUpdate appUpdate, int accountNum) {
+    public UpdateAppAlertDialog(Activity activity, TLGen_help_AppUpdate_appUpdate appUpdate, int accountNum) {
         super(activity, false);
         this.location = new int[2];
         this.appUpdate = appUpdate;

@@ -14,12 +14,14 @@ import org.telegram.messenger.BuildVars
 import org.telegram.messenger.ChatObject
 import org.telegram.messenger.DialogObject
 import org.telegram.messenger.MessageObject
+import org.telegram.messenger.MessagesController
 import org.telegram.messenger.MessagesStorage
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.TranslateController
 import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_iv
+import org.telegram.tlgen.*
 import org.telegram.ui.ChatActivity
 import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.helpers.MessageHelper
@@ -49,7 +51,13 @@ object RichMessageTransHelper {
             return size > MAX_CACHE_SIZE
         }
     }
-    private val messageCache = WeakHashMap<TL_iv.RichMessage, MutableMap<CacheKey, String>>()
+
+    private class MessageCache {
+        val translations = HashMap<CacheKey, String>()
+        var manualLanguage: String? = null
+    }
+
+    private val messageCache = WeakHashMap<TLGen_RichMessage, MessageCache>()
 
     @JvmStatic
     fun isTranslated(messageObject: MessageObject?): Boolean {
@@ -76,43 +84,70 @@ object RichMessageTransHelper {
         return getCachedTranslation(richMessage, language, text)
     }
 
-    fun getCachedTranslation(richMessage: TL_iv.RichMessage?, language: String, text: String): String? {
+    fun getCachedTranslation(richMessage: TLGen_RichMessage?, language: String, text: String): String? {
         synchronized(cache) {
             val key = CacheKey(normalizeLanguage(language), text)
-            return richMessage?.let { messageCache[it]?.get(key) } ?: cache[key]
+            return richMessage?.let { messageCache[it]?.translations?.get(key) } ?: cache[key]
         }
     }
 
-    fun putCachedTranslation(richMessage: TL_iv.RichMessage?, language: String, text: String, translated: String) {
+    fun putCachedTranslation(richMessage: TLGen_RichMessage?, language: String, text: String, translated: String) {
         synchronized(cache) {
             val key = CacheKey(normalizeLanguage(language), text)
             cache[key] = translated
             if (richMessage != null) {
-                messageCache.getOrPut(richMessage) { HashMap() }[key] = translated
+                messageCache.getOrPut(richMessage) { MessageCache() }.translations[key] = translated
             }
         }
     }
 
-    fun hasFullCache(richMessage: TL_iv.RichMessage?, language: String): Boolean {
+    @JvmOverloads
+    fun hasFullCache(richMessage: TLGen_RichMessage?, language: String, manual: Boolean = false): Boolean {
         if (richMessage == null) return false
-        val texts = collectPlainTexts(richMessage)
+        val texts = if (manual) collectManualTexts(richMessage) else collectPlainTexts(richMessage)
         if (texts.isEmpty()) return false
         val normalizedLanguage = normalizeLanguage(language)
         synchronized(cache) {
-            val currentMessageCache = messageCache.getOrPut(richMessage) { HashMap() }
+            val currentMessageCache = messageCache.getOrPut(richMessage) { MessageCache() }.translations
             texts.forEach { text ->
                 val key = CacheKey(normalizedLanguage, text)
                 val translated = currentMessageCache[key] ?: cache[key] ?: return false
+                if (manual && translated.isBlank()) return false
                 currentMessageCache[key] = translated
             }
             return true
         }
     }
 
+    // The dialog/message id alone can also match a newer edit of the article.
+    fun prepareManualTranslation(messageObject: MessageObject, language: String): Boolean {
+        val message = messageObject.messageOwner ?: return false
+        val richMessage = message.rich_message ?: return false
+        if (!hasFullCache(richMessage, language, manual = true)) return false
+        synchronized(cache) {
+            messageCache[richMessage]?.manualLanguage = normalizeLanguage(language)
+        }
+        message.translatedRichMessage = null
+        return true
+    }
+
+    fun clearManualTranslation(richMessage: TLGen_RichMessage?) {
+        if (richMessage == null) return
+        synchronized(cache) { messageCache[richMessage]?.manualLanguage = null }
+    }
+
+    @JvmStatic
+    fun isManualTranslation(messageObject: MessageObject?): Boolean {
+        val language = getTranslatedLanguage(messageObject) ?: return false
+        val richMessage = messageObject?.messageOwner?.rich_message ?: return false
+        return synchronized(cache) { messageCache[richMessage]?.manualLanguage == language } &&
+                MessagesController.getInstance(messageObject.currentAccount).translateController.isManualTranslated(messageObject)
+    }
+
     @JvmStatic
     fun hasActiveTranslation(messageObject: MessageObject?): Boolean {
         val language = getTranslatedLanguage(messageObject) ?: return false
-        return hasFullCache(messageObject?.messageOwner?.rich_message, language)
+        return hasFullCache(messageObject?.messageOwner?.rich_message, language, isManualTranslation(messageObject))
     }
 
     @JvmStatic
@@ -154,10 +189,79 @@ object RichMessageTransHelper {
     }
 
     @JvmStatic
-    fun collectPlainTexts(richMessage: TL_iv.RichMessage?): LinkedHashSet<String> {
+    fun collectPlainTexts(richMessage: TLGen_RichMessage?): LinkedHashSet<String> {
+        return collectTexts(richMessage, manual = false)
+    }
+
+    @JvmStatic
+    fun collectManualTexts(richMessage: TLGen_RichMessage?): LinkedHashSet<String> {
+        return collectTexts(richMessage, manual = true)
+    }
+
+    private fun collectTexts(richMessage: TLGen_RichMessage?, manual: Boolean): LinkedHashSet<String> {
         val texts = LinkedHashSet<String>()
-        richMessage?.blocks?.forEach { collectBlock(it, texts) }
+        richMessage?.blocks?.forEach { collectBlock(it, texts, manual) }
         return texts
+    }
+
+    @JvmStatic
+    fun canTranslatePreformatted(block: TL_iv.pageBlockPreformatted): Boolean {
+        if (block.diff) return false
+        return when (block.language.orEmpty().trim().lowercase(Locale.ROOT)) {
+            "", "text", "txt", "plain", "plaintext", "plain text", "text/plain" -> true
+            else -> false
+        }
+    }
+
+    @JvmStatic
+    fun isPreformattedTextNode(text: TL_iv.RichText?): Boolean = when (text) {
+        is TL_iv.textPlain -> !text.text.isNullOrBlank()
+        is TL_iv.textConcat, is TL_iv.textBold, is TL_iv.textItalic, is TL_iv.textUnderline,
+        is TL_iv.textStrike, is TL_iv.textSubscript, is TL_iv.textSuperscript, is TL_iv.textMarked,
+        is TL_iv.textSpoiler -> true
+        else -> false
+    }
+
+    // Preformatted text can contain literal URLs with no rich link node.
+    private val literalUrl = Regex("""(?:https?://|ftp://|tg://|www\.)[^\s<>]+""", RegexOption.IGNORE_CASE)
+
+    private inline fun visitPreformattedParts(text: String, visit: (String, Boolean) -> Unit) {
+        var start = 0
+        for (url in literalUrl.findAll(text)) {
+            if (start < url.range.first) {
+                val part = text.substring(start, url.range.first)
+                visit(part, !MessageHelper.shouldSkipTranslation(part))
+            }
+            visit(url.value, false)
+            start = url.range.last + 1
+        }
+        if (start < text.length) {
+            val part = text.substring(start)
+            visit(part, !MessageHelper.shouldSkipTranslation(part))
+        }
+    }
+
+    @JvmStatic
+    fun getPreformattedTranslation(messageObject: MessageObject, text: String): String = buildString {
+        visitPreformattedParts(text) { part, translate ->
+            val translated = if (translate) getCachedTranslation(messageObject, part) else null
+            append(if (translated.isNullOrBlank()) part else restoreIndentation(part, translated))
+        }
+    }
+
+    // Keep indentation and blank lines without issuing a separate translation request for every line.
+    private fun restoreIndentation(text: String, translated: String): String {
+        fun padded(source: String, result: String) =
+            source.takeWhile { it.isWhitespace() } + result.trim() + source.takeLastWhile { it.isWhitespace() }
+
+        if ('\n' !in text) return padded(text, translated)
+        val sourceLines = text.split('\n')
+        val translatedLines = translated.lines().filterNot { it.isBlank() }
+        if (sourceLines.count { it.isNotBlank() } != translatedLines.size) return padded(text, translated)
+        val lines = translatedLines.iterator()
+        return sourceLines.joinToString("\n") { line ->
+            if (line.isBlank()) line else padded(line, lines.next())
+        }
     }
 
     @JvmStatic
@@ -165,22 +269,31 @@ object RichMessageTransHelper {
         return language.orEmpty().replace('_', '-').lowercase(Locale.ROOT)
     }
 
-    private fun collectCaption(caption: TL_iv.PageCaption?, out: MutableSet<String>) {
+    private fun collectCaption(caption: TLGen_PageCaption?, out: MutableSet<String>) {
         collectRichText(caption?.text, out)
         collectRichText(caption?.credit, out)
     }
 
-    private fun collectBlock(block: TL_iv.PageBlock?, out: MutableSet<String>) {
+    private fun collectBlock(block: TL_iv.PageBlock?, out: MutableSet<String>, manual: Boolean) {
         if (block == null) return
         when (block) {
-            is TL_iv.pageBlockPreformatted -> return
+            is TL_iv.pageBlockPreformatted -> {
+                if (manual && canTranslatePreformatted(block)) {
+                    collectRichText(block.text, out, preformatted = true)
+                }
+                return
+            }
+            is TL_iv.pageBlockGroup -> {
+                if (manual) block.blocks.forEach { collectBlock(it, out, manual) }
+                return
+            }
             is TL_iv.pageBlockBlockquote -> {
                 collectRichText(block.text, out)
                 collectRichText(block.caption, out)
                 return
             }
             is TL_iv.pageBlockBlockquoteBlocks -> {
-                block.blocks.forEach { collectBlock(it, out) }
+                block.blocks.forEach { collectBlock(it, out, manual) }
                 collectRichText(block.caption, out)
                 return
             }
@@ -191,22 +304,22 @@ object RichMessageTransHelper {
             is TL_iv.pageBlockAuthorDate -> collectRichText(block.author, out)
             is TL_iv.pageBlockList -> block.items.forEach { item ->
                 when (item) {
-                    is TL_iv.TL_pageListItemText -> collectRichText(item.text, out)
-                    is TL_iv.TL_pageListItemBlocks -> item.blocks.forEach { collectBlock(it, out) }
+                    is TLGen_PageListItem_pageListItemText -> collectRichText(item.text, out)
+                    is TLGen_PageListItem_pageListItemBlocks -> item.blocks.forEach { collectBlock(it, out, manual) }
                 }
             }
             is TL_iv.pageBlockPullquote -> collectRichText(block.caption, out)
-            is TL_iv.pageBlockCover -> collectBlock(block.cover, out)
+            is TL_iv.pageBlockCover -> collectBlock(block.cover, out, manual)
             is TL_iv.pageBlockEmbedPost -> {
-                block.blocks.forEach { collectBlock(it, out) }
+                block.blocks.forEach { collectBlock(it, out, manual) }
                 collectCaption(block.caption, out)
             }
             is TL_iv.pageBlockCollage -> {
-                block.items.forEach { collectBlock(it, out) }
+                block.items.forEach { collectBlock(it, out, manual) }
                 collectCaption(block.caption, out)
             }
             is TL_iv.pageBlockSlideshow -> {
-                block.items.forEach { collectBlock(it, out) }
+                block.items.forEach { collectBlock(it, out, manual) }
                 collectCaption(block.caption, out)
             }
             is TL_iv.pageBlockTable -> {
@@ -219,12 +332,12 @@ object RichMessageTransHelper {
             }
             is TL_iv.pageBlockOrderedList -> block.items.forEach { item ->
                 when (item) {
-                    is TL_iv.TL_pageListOrderedItemText -> collectRichText(item.text, out)
-                    is TL_iv.TL_pageListOrderedItemBlocks -> item.blocks.forEach { collectBlock(it, out) }
+                    is TLGen_PageListOrderedItem_pageListOrderedItemText -> collectRichText(item.text, out)
+                    is TLGen_PageListOrderedItem_pageListOrderedItemBlocks -> item.blocks.forEach { collectBlock(it, out, manual) }
                 }
             }
             is TL_iv.pageBlockDetails -> {
-                block.blocks.forEach { collectBlock(it, out) }
+                block.blocks.forEach { collectBlock(it, out, manual) }
                 collectRichText(block.title, out)
             }
             is TL_iv.pageBlockRelatedArticles -> collectRichText(block.title, out)
@@ -232,7 +345,8 @@ object RichMessageTransHelper {
         }
     }
 
-    private fun collectRichText(richText: TL_iv.RichText?, out: MutableSet<String>) {
+    private fun collectRichText(richText: TL_iv.RichText?, out: MutableSet<String>, preformatted: Boolean = false) {
+        if (preformatted && !isPreformattedTextNode(richText)) return
         when (richText) {
             null,
             is TL_iv.textEmpty,
@@ -252,11 +366,15 @@ object RichMessageTransHelper {
             is TL_iv.textPlain -> {
                 val text = richText.text
                 if (!text.isNullOrBlank()) {
-                    out.add(text)
+                    if (preformatted) {
+                        visitPreformattedParts(text) { part, translate -> if (translate) out.add(part) }
+                    } else {
+                        out.add(text)
+                    }
                 }
             }
-            is TL_iv.textConcat -> richText.texts.forEach { collectRichText(it, out) }
-            else -> collectRichText(richText.text, out)
+            is TL_iv.textConcat -> richText.texts.forEach { collectRichText(it, out, preformatted) }
+            else -> collectRichText(richText.text, out, preformatted)
         }
     }
 }
@@ -384,8 +502,11 @@ private suspend fun ChatActivity.translateSingleMessage(
         }
         if (!success) return
 
-        msg.messageOwner.translatedToLanguage =
+        msg.messageOwner.translatedToLanguage = if (msg.isRich) {
+            RichMessageTransHelper.normalizeLanguage(targetLocale.locale2code)
+        } else {
             targetLocale.locale2code.lowercase(Locale.getDefault())
+        }
     }
 
     // Mark translation as complete
@@ -430,9 +551,9 @@ private suspend fun ChatActivity.translateRichMessageContent(
         NekoConfig.translationProvider.Int() == Translator.providerTelegram -> Translator.providerGoogle
         else -> 0
     }
-    val texts = RichMessageTransHelper.collectPlainTexts(richMessage).let { all ->
+    val texts = RichMessageTransHelper.collectManualTexts(richMessage).let { all ->
         if (canReuseCache) {
-            all.filter { RichMessageTransHelper.getCachedTranslation(richMessage, targetLanguage, it) == null }
+            all.filter { RichMessageTransHelper.getCachedTranslation(richMessage, targetLanguage, it).isNullOrBlank() }
         } else {
             all
         }
@@ -445,11 +566,17 @@ private suspend fun ChatActivity.translateRichMessageContent(
                 async(dispatcher) {
                     if (!isActive) return@async
                     val translated = Translator.translate(target, text, effectiveProvider)
+                    check(translated.isNotBlank()) { "Empty translation result" }
                     RichMessageTransHelper.putCachedTranslation(richMessage, targetLanguage, text, translated)
                 }
             }.awaitAll()
         }
-        RichMessageTransHelper.hasFullCache(richMessage, targetLanguage)
+        if (msg.messageOwner.rich_message !== richMessage || !RichMessageTransHelper.prepareManualTranslation(msg, targetLanguage)) {
+            translateController.removeAsTranslatingItem(msg)
+            translateController.removeAsManualTranslate(msg)
+            return false
+        }
+        true
     }.getOrElse { e ->
         handleTranslationError(parentActivity, e, msg, translateController) {
             translateMessages(target, provider, listOf(msg))
@@ -592,6 +719,7 @@ private fun ChatActivity.hideTranslation(
     msg.messageOwner.translated = false
     msg.messageOwner.translatedMessage = null
     if (msg.isRich) {
+        RichMessageTransHelper.clearManualTranslation(msg.messageOwner.rich_message)
         AndroidUtilities.runOnUIThread {
             messageHelper.resetMessageContent(dialogId, msg)
         }
@@ -614,7 +742,7 @@ private fun ChatActivity.applyCachedTranslations(
 ) {
     val hasCachedTranslation = messages.any { msg ->
         msg.isTranslatedPoll() ||
-            (msg.isRich && RichMessageTransHelper.hasFullCache(msg.messageOwner.rich_message, targetLanguage)) ||
+            (msg.isRich && RichMessageTransHelper.hasFullCache(msg.messageOwner.rich_message, targetLanguage, manual = true)) ||
             (msg.messageOwner.translatedText?.text?.isNotEmpty() == true) ||
             (
                 msg.messageOwner.summarizedOpen &&
@@ -626,7 +754,7 @@ private fun ChatActivity.applyCachedTranslations(
 
     messages.forEach { msg ->
         if (msg.isRich) {
-            if (!RichMessageTransHelper.hasFullCache(msg.messageOwner.rich_message, targetLanguage)) {
+            if (!RichMessageTransHelper.prepareManualTranslation(msg, targetLanguage)) {
                 return@forEach
             }
             translateController.removeAsTranslatingItem(msg)
@@ -689,9 +817,9 @@ private fun MessageObject.needsTranslation(
 ): Boolean {
     if (controller.isTranslating(this)) return false
 
-    val hasRichText = isRich && RichMessageTransHelper.collectPlainTexts(messageOwner.rich_message).isNotEmpty()
-
-    if (!(hasRichText || isPoll || messageOwner.message.isNotEmpty())) return false
+    if (isRich) {
+        if (RichMessageTransHelper.collectManualTexts(messageOwner.rich_message).isEmpty()) return false
+    } else if (!isPoll && messageOwner.message.isNullOrEmpty()) return false
 
     val needsSummary = needsSummaryTranslation(canReuseCache, targetLanguage)
     val needsOriginal = needsOriginalTranslation(canReuseCache, targetLanguage)
@@ -723,7 +851,7 @@ private fun MessageObject.needsOriginalTranslation(
     return when {
         isRich -> {
             !RichMessageTransHelper.isTranslated(this) || !languageMatches
-                    || !RichMessageTransHelper.hasFullCache(messageOwner.rich_message, targetLanguage)
+                    || !RichMessageTransHelper.hasFullCache(messageOwner.rich_message, targetLanguage, manual = true)
         }
         isPoll -> !isTranslatedPoll() || !languageMatches
 

@@ -4,7 +4,11 @@ import android.content.Context;
 
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.TLGen_BotInfo;
+import org.telegram.tlgen.TLGen_Chat;
+import org.telegram.tlgen.TLGen_ChatFull;
+import org.telegram.tlgen.TLGen_User;
+import org.telegram.tlgen.TLGen_UserFull;
 import org.telegram.ui.ActionBar.BaseFragment;
 
 import java.util.Collections;
@@ -35,23 +39,23 @@ public class MenuContextBuilder {
         return this;
     }
 
-    public MenuContextBuilder withChat(TLRPC.Chat chat) {
+    public MenuContextBuilder withChat(TLGen_Chat chat) {
         return this;
     }
 
-    public MenuContextBuilder withChatFull(TLRPC.ChatFull chatFull) {
+    public MenuContextBuilder withChatFull(TLGen_ChatFull chatFull) {
         return this;
     }
 
-    public MenuContextBuilder withUser(TLRPC.User user) {
+    public MenuContextBuilder withUser(TLGen_User user) {
         return this;
     }
 
-    public MenuContextBuilder withUserFull(TLRPC.UserFull userFull) {
+    public MenuContextBuilder withUserFull(TLGen_UserFull userFull) {
         return this;
     }
 
-    public MenuContextBuilder withBotInfo(TL_bots.BotInfo botInfo) {
+    public MenuContextBuilder withBotInfo(TLGen_BotInfo botInfo) {
         return this;
     }
 

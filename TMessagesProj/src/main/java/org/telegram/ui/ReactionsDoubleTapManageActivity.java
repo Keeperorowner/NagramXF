@@ -28,6 +28,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -164,7 +165,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 switch (getItemViewType(position)) {
                     case 1:
                         AvailableReactionCell reactionCell = (AvailableReactionCell) holder.itemView;
-                        TLRPC.TL_availableReaction react = getAvailableReactions().get(position - reactionsStartRow);
+                        TLGen_AvailableReaction react = getAvailableReactions().get(position - reactionsStartRow);
                         reactionCell.bind(react, react.reaction.contains(MediaDataController.getInstance(currentAccount).getDoubleTapReaction()), currentAccount);
                         break;
                 }
@@ -240,7 +241,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                     return;
                 } catch (Exception ignore) {}
             }
-            TLRPC.TL_availableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(reactionString);
+            TLGen_AvailableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(reactionString);
             if (reaction != null) {
                 imageDrawable.set(reaction.static_icon, animated);
             }
@@ -338,11 +339,11 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 popupLayout.setSelected(Long.parseLong(selectedReaction.substring(9)));
             } catch (Exception e) {}
         }
-        List<TLRPC.TL_availableReaction> availableReactions = getAvailableReactions();
+        List<TLGen_AvailableReaction> availableReactions = getAvailableReactions();
         ArrayList<ReactionsLayoutInBubble.VisibleReaction> reactions = new ArrayList<>(20);
         for (int i = 0; i < availableReactions.size(); ++i) {
             ReactionsLayoutInBubble.VisibleReaction reaction = new ReactionsLayoutInBubble.VisibleReaction();
-            TLRPC.TL_availableReaction tlreaction = availableReactions.get(i);
+            TLGen_AvailableReaction tlreaction = availableReactions.get(i);
             reaction.emojicon = tlreaction.reaction;
             reactions.add(reaction);
         }
@@ -382,7 +383,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
         }
     }
 
-    private List<TLRPC.TL_availableReaction> getAvailableReactions() {
+    private List<TLGen_AvailableReaction> getAvailableReactions() {
         return getMediaDataController().getReactionsList();
     }
 

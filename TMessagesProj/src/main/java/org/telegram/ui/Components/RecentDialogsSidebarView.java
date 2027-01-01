@@ -38,7 +38,6 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
@@ -46,6 +45,7 @@ import java.util.LinkedList;
 
 import tw.nekomimi.nekogram.RecentDialogsStore;
 import tw.nekomimi.nekogram.ChatHistoryUtils;
+import org.telegram.tlgen.*;
 
 public class RecentDialogsSidebarView extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
 
@@ -283,14 +283,14 @@ public class RecentDialogsSidebarView extends FrameLayout implements Notificatio
 
     private boolean ensureDialogLoaded(long dialogId) {
         if (DialogObject.isUserDialog(dialogId)) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             if (user == null) {
                 user = loadUserFromDatabase(dialogId);
             }
             return user != null;
         } else if (DialogObject.isChatDialog(dialogId)) {
             long chatId = -dialogId;
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
             if (chat == null) {
                 chat = loadChatFromDatabase(chatId);
             }
@@ -299,26 +299,26 @@ public class RecentDialogsSidebarView extends FrameLayout implements Notificatio
         return false;
     }
 
-    private TLRPC.User loadUserFromDatabase(long userId) {
+    private TLGen_User loadUserFromDatabase(long userId) {
         ArrayList<Long> userIds = new ArrayList<>(1);
         userIds.add(userId);
-        ArrayList<TLRPC.User> users = MessagesStorage.getInstance(currentAccount).getUsers(userIds);
+        ArrayList<TLGen_User> users = MessagesStorage.getInstance(currentAccount).getUsers(userIds);
         if (users.isEmpty()) {
             return null;
         }
-        TLRPC.User user = users.get(0);
+        TLGen_User user = users.get(0);
         MessagesController.getInstance(currentAccount).putUser(user, true);
         return user;
     }
 
-    private TLRPC.Chat loadChatFromDatabase(long chatId) {
+    private TLGen_Chat loadChatFromDatabase(long chatId) {
         ArrayList<Long> chatIds = new ArrayList<>(1);
         chatIds.add(chatId);
-        ArrayList<TLRPC.Chat> chats = MessagesStorage.getInstance(currentAccount).getChats(chatIds);
+        ArrayList<TLGen_Chat> chats = MessagesStorage.getInstance(currentAccount).getChats(chatIds);
         if (chats.isEmpty()) {
             return null;
         }
-        TLRPC.Chat chat = chats.get(0);
+        TLGen_Chat chat = chats.get(0);
         MessagesController.getInstance(currentAccount).putChat(chat, true);
         return chat;
     }
@@ -414,12 +414,12 @@ public class RecentDialogsSidebarView extends FrameLayout implements Notificatio
                 return;
             }
             if (DialogObject.isUserDialog(dialogId)) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 avatarDrawable.setInfo(currentAccount, user);
                 imageView.setForUserOrChat(user, avatarDrawable);
                 nameTextView.setText(user != null ? UserObject.getFirstName(user) : "");
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 avatarDrawable.setInfo(currentAccount, chat);
                 imageView.setForUserOrChat(chat, avatarDrawable);
                 nameTextView.setText(chat != null ? chat.title : "");
@@ -429,7 +429,7 @@ public class RecentDialogsSidebarView extends FrameLayout implements Notificatio
         }
 
         private void updateUnreadCount() {
-            TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(dialogId);
+            TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(dialogId);
             int unreadCount = dialog != null ? dialog.unread_count : 0;
             if (lastUnreadCount == unreadCount) {
                 return;

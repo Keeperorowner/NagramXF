@@ -20,6 +20,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
@@ -235,7 +236,7 @@ public class ChatsHelper extends BaseController {
             }
 
             @Override
-            protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+            protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                 chatActivity.createUndoView();
                 if (chatActivity.getUndoView() == null || !showToast) {
                     return;
@@ -274,8 +275,8 @@ public class ChatsHelper extends BaseController {
         long chatId = -1;
         final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
         if (lastFragment instanceof ChatActivity) {
-            TLRPC.Chat chat = ((ChatActivity) lastFragment).getCurrentChat();
-            TLRPC.User user = ((ChatActivity) lastFragment).getCurrentUser();
+            TLGen_Chat chat = ((ChatActivity) lastFragment).getCurrentChat();
+            TLGen_User user = ((ChatActivity) lastFragment).getCurrentUser();
             if (chat != null) {
                 chatId = chat.id;
             } else if (user != null) {
@@ -296,12 +297,12 @@ public class ChatsHelper extends BaseController {
         int currentAccount = message.currentAccount;
 
         if (DialogObject.isUserDialog(peerId)) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peerId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peerId);
             if (user != null) {
                 chatName = UserObject.getUserName(user);
             }
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-peerId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-peerId);
             if (chat != null) {
                 chatName = chat.title;
             }
@@ -327,8 +328,8 @@ public class ChatsHelper extends BaseController {
         return chatName;
     }
 
-    public boolean isUnreadSortPriority(TLRPC.Dialog dialog) {
-        if (dialog == null || dialog instanceof TLRPC.TL_dialogFolder) {
+    public boolean isUnreadSortPriority(TLGen_Dialog dialog) {
+        if (dialog == null || dialog instanceof TLGen_Dialog_dialogFolder) {
             return false;
         }
         int unreadCount;
@@ -336,7 +337,7 @@ public class ChatsHelper extends BaseController {
         int reactionCount;
         boolean counterMuted;
         if (dialog.id < 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
             if (chat != null && (chat.forum || chat.monoforum && ChatObject.canManageMonoForum(currentAccount, chat))) {
                 int[] counts = MessagesController.getInstance(currentAccount).getTopicsController().getForumUnreadCount(chat.id);
                 unreadCount = counts[0];
@@ -372,12 +373,12 @@ public class ChatsHelper extends BaseController {
         if (callback == null) {
             return 0;
         }
-        TLRPC.InputUser inputUser = getMessagesController().getInputUser(userId);
+        TLGen_InputUser inputUser = getMessagesController().getInputUser(userId);
         if (inputUser == null) {
             AndroidUtilities.runOnUIThread(() -> callback.run(null, null));
             return 0;
         }
-        TLRPC.TL_users_getUsers req = new TLRPC.TL_users_getUsers();
+        TLMethod_users_getUsers req = new TLMethod_users_getUsers();
         req.id.add(inputUser);
         int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error != null) {
@@ -391,7 +392,7 @@ public class ChatsHelper extends BaseController {
             String name = null;
             for (int a = 0; a < vector.objects.size(); a++) {
                 Object obj = vector.objects.get(a);
-                if (obj instanceof TLRPC.User u && u.id == userId) {
+                if (obj instanceof TLGen_User u && u.id == userId) {
                     name = UserObject.getUserName(u);
                     break;
                 }

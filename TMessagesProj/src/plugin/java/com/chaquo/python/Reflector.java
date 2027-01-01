@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.telegram.tlgen.TLClassAliases;
+
 /* JADX INFO: loaded from: Reflector.class */
 public class Reflector {
     private static final DeniedMethod[] DENIED_METHODS = {new DeniedMethod("android.widget.TextView", "setTextColor", Void.TYPE, new Class[]{Long.TYPE})};
@@ -478,12 +480,14 @@ public class Reflector {
                 if (this.classesAll == null) {
                     loadClasses(true);
                 }
-                return this.classesAll.get(str);
-            }
-            if (this.classes == null) {
+            } else if (this.classes == null) {
                 loadClasses(false);
             }
-            return this.classes.get(str);
+            Class<?> nested = (z ? classesAll : classes).get(str);
+            if (nested == null && klass.getName().startsWith("org.telegram.tgnet.")) {
+                return TLClassAliases.lookup(klass.getName() + "$" + str);
+            }
+            return nested;
         }
     }
 

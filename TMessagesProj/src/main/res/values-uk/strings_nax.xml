@@ -350,6 +350,11 @@
     <string name="FixLinkPreview">Виправити попередній перегляд посилань</string>
     <string name="NoQuoteForwardShort">Без автора</string>
     <string name="ViewDeleted">Переглянути видалені</string>
+    <string name="HideDeletedMessages">Приховати видалені повідомлення</string>
+    <string name="ShowDeletedMessages">Показати видалені повідомлення</string>
+    <string name="CombineDeleteOriginals">Після успішного надсилання видалити для всіх вибрані початкові повідомлення, надіслані мною</string>
+    <string name="PublishLocalTranscript">Поділитися розшифровкою в чаті</string>
+    <string name="PublishLocalTranscriptConfirm">Додати розшифровку до цього голосового повідомлення? Її бачитимуть усі учасники чату.</string>
     <string name="PasskeyLogin">Ключ доступу (Passkey)</string>
     <string name="PasskeyInfo2">Ця функція працює лише з менеджерами паролів, які підтримують системні сервіси ключів доступу (**Bitwarden**, **KeePassDX** тощо).</string>
     <string name="PasskeyUnsupportedTitle">Непідтримуваний менеджер паролів</string>

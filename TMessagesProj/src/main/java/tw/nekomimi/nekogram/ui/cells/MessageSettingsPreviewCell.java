@@ -25,6 +25,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
@@ -88,12 +89,12 @@ public class MessageSettingsPreviewCell extends FrameLayout {
             message.forwards = 12;
             message.dialog_id = 1L;
             message.flags = 33027;
-            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.from_id.user_id = clientUserId;
             message.id = 1;
             message.media = new TLRPC.TL_messageMediaEmpty();
             message.out = false;
-            message.peer_id = new TLRPC.TL_peerUser();
+            message.peer_id = new TLGen_Peer_peerUser();
             message.peer_id.user_id = 0;
 
             messageObject = new MessageObject(currentAccount, message, true, false);
@@ -102,7 +103,7 @@ public class MessageSettingsPreviewCell extends FrameLayout {
             messageObject.eventId = 1;
             messageObject.resetLayout();
 
-            TLRPC.User currentUser = UserConfig.getInstance(currentAccount).getCurrentUser();
+            TLGen_User currentUser = UserConfig.getInstance(currentAccount).getCurrentUser();
             if (currentUser != null) {
                 messageObject.customName = ContactsController.formatName(currentUser.first_name, currentUser.last_name);
                 if (currentUser.photo == null) {

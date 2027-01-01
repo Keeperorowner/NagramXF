@@ -17,6 +17,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,9 +32,9 @@ public abstract class AyuHistoryHook {
 
     public static AyuHistoryPagination.Page<DeletedMessageFull> doHookSync(
             int currentAccount,
-            TLRPC.messages_Messages messagesRes,
-            LongSparseArray<TLRPC.User> usersDict,
-            LongSparseArray<TLRPC.Chat> chatsDict,
+            TLGen_messages_Messages messagesRes,
+            LongSparseArray<TLGen_User> usersDict,
+            LongSparseArray<TLGen_Chat> chatsDict,
             long dialogId, long topicId, int loadType,
             int count, int offsetId, int offsetDate, boolean isCache,
             boolean isChannelComment, long threadMessageId, boolean isTopic
@@ -256,15 +257,15 @@ public abstract class AyuHistoryHook {
      * 把注入消息引用到的用户/会话补进 messagesRes 和渲染用的 dict。
      */
     private static void appendDicts(
-            int currentAccount, TLRPC.messages_Messages messagesRes,
-            LongSparseArray<TLRPC.User> usersDict, LongSparseArray<TLRPC.Chat> chatsDict,
+            int currentAccount, TLGen_messages_Messages messagesRes,
+            LongSparseArray<TLGen_User> usersDict, LongSparseArray<TLGen_Chat> chatsDict,
             ArrayList<Long> usersToLoad, ArrayList<Long> chatsToLoad
     ) {
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
         try {
             for (Long uid : usersToLoad) {
                 if (usersDict.indexOfKey(uid) >= 0) continue;
-                TLRPC.User user = messagesController.getUser(uid);
+                TLGen_User user = messagesController.getUser(uid);
                 if (user != null) {
                     usersDict.put(user.id, user);
                     messagesRes.users.add(user);
@@ -276,7 +277,7 @@ public abstract class AyuHistoryHook {
         try {
             for (Long cid : chatsToLoad) {
                 if (chatsDict.indexOfKey(cid) >= 0) continue;
-                TLRPC.Chat chat = messagesController.getChat(cid);
+                TLGen_Chat chat = messagesController.getChat(cid);
                 if (chat != null) {
                     chatsDict.put(chat.id, chat);
                     messagesRes.chats.add(chat);
@@ -292,7 +293,7 @@ public abstract class AyuHistoryHook {
      * 用于没有现成 dict 的场景（如媒体页）。
      */
     private static void appendUsersAndChats(
-            int currentAccount, TLRPC.messages_Messages messagesRes,
+            int currentAccount, TLGen_messages_Messages messagesRes,
             ArrayList<Long> usersToLoad, ArrayList<Long> chatsToLoad
     ) {
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
@@ -307,7 +308,7 @@ public abstract class AyuHistoryHook {
         try {
             for (Long uid : usersToLoad) {
                 if (!existingUsers.add(uid)) continue;
-                TLRPC.User user = messagesController.getUser(uid);
+                TLGen_User user = messagesController.getUser(uid);
                 if (user != null) {
                     messagesRes.users.add(user);
                 }
@@ -318,7 +319,7 @@ public abstract class AyuHistoryHook {
         try {
             for (Long cid : chatsToLoad) {
                 if (!existingChats.add(cid)) continue;
-                TLRPC.Chat chat = messagesController.getChat(cid);
+                TLGen_Chat chat = messagesController.getChat(cid);
                 if (chat != null) {
                     messagesRes.chats.add(chat);
                 }
@@ -375,7 +376,7 @@ public abstract class AyuHistoryHook {
      * @param type {@code MediaDataController.MEDIA_*}
      */
     public static void injectDeletedMedia(
-            int currentAccount, TLRPC.messages_Messages messagesRes,
+            int currentAccount, TLGen_messages_Messages messagesRes,
             long dialogId, long topicId, int type, int maxId, int minId, boolean topReached
     ) {
         if (messagesRes == null || messagesRes.messages == null) {
@@ -594,7 +595,7 @@ public abstract class AyuHistoryHook {
      */
     private static void fixReplies(
             int currentAccount, long clientUserId, long dialogId,
-            TLRPC.messages_Messages messagesRes,
+            TLGen_messages_Messages messagesRes,
             ArrayList<Long> usersToLoad, ArrayList<Long> chatsToLoad, ArrayList<Long> emojiToLoad
     ) {
         Set<ReplyKey> replyIds = new HashSet<>();
@@ -668,7 +669,7 @@ public abstract class AyuHistoryHook {
      *
      * <p>{@link MessagesStorage#getAnimatedEmoji} 直接读库，必须在 storageQueue 上跑。
      */
-    private static void appendAnimatedEmoji(int currentAccount, TLRPC.messages_Messages messagesRes, ArrayList<Long> emojiToLoad) {
+    private static void appendAnimatedEmoji(int currentAccount, TLGen_messages_Messages messagesRes, ArrayList<Long> emojiToLoad) {
         if (emojiToLoad.isEmpty()) {
             return;
         }
@@ -757,7 +758,7 @@ public abstract class AyuHistoryHook {
                     return topic.top_message <= maxId;
                 }
             } else {
-                TLRPC.Dialog dialog = messagesController.getDialog(dialogId);
+                TLGen_Dialog dialog = messagesController.getDialog(dialogId);
                 if (dialog != null) {
                     return dialog.top_message <= maxId;
                 }
@@ -774,7 +775,7 @@ public abstract class AyuHistoryHook {
         AyuMessageUtils.map(deletedMessageFull.message, tlMessage, accountId);
         List<DeletedMessageReaction> reactionsList = deletedMessageFull.reactions;
         if (reactionsList != null && !reactionsList.isEmpty()) {
-            tlMessage.reactions = new TLRPC.TL_messageReactions();
+            tlMessage.reactions = new TLGen_MessageReactions_messageReactions();
             int orderIndex = 0;
             for (DeletedMessageReaction deletedMessageReaction : deletedMessageFull.reactions) {
                 TLRPC.TL_reactionCount reactionCount = new TLRPC.TL_reactionCount();

@@ -37,6 +37,17 @@ public final class VoiceLive {
         MessagesController.getGlobalMainSettings().edit().putBoolean(FIELD_KEY, on).apply();
     }
 
+    /** The voice is sent with its text only after the user opts in with the recording field's checkbox. */
+    public static final String SAVE_TEXT_KEY = "voice_field_save_text";
+
+    public static boolean isSaveText() {
+        return MessagesController.getGlobalMainSettings().getBoolean(SAVE_TEXT_KEY, false);
+    }
+
+    public static void setSaveText(boolean on) {
+        MessagesController.getGlobalMainSettings().edit().putBoolean(SAVE_TEXT_KEY, on).apply();
+    }
+
     /** On, and the server has speech models: tinyasr (as dictation) needs nothing more. */
     public static boolean isAvailable(long dialogId) {
         return isEnabled() && org.telegram.ui.Dictation.DictationAsr.isUsable();

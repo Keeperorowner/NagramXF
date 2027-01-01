@@ -32,6 +32,8 @@ import xyz.nextalone.nagram.NaConfig;
 
 public class NekoAboutActivity extends BaseNekoSettingsActivity {
 
+    private static final String OFFICIAL_GROUP = "Nagram_XF_Chat";
+
     @Override
     protected boolean useSimpleActionBar() {
         return true;
@@ -140,7 +142,7 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
         } else if (position == xChannelRow) {
             MessagesController.getInstance(currentAccount).openByUserName("NagramX", NekoAboutActivity.this, 1);
         } else if (position == channelTipsRow) {
-            Browser.openUrl(getParentActivity(), "https://t.me/Nagram_XF_Chat");
+            Browser.openUrl(getParentActivity(), "https://t.me/" + OFFICIAL_GROUP);
         } else if (position == sourceCodeRow) {
             Browser.openUrl(getParentActivity(), "https://github.com/Keeperorowner/NagramXF");
         } else if (position == datacenterStatusRow) {
@@ -272,7 +274,7 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
                     } else if (position == xChannelRow) {
                         textCell.setTextAndValueAndIcon(getString(R.string.XChannel), "@NagramX", R.drawable.msg_channel, true);
                     } else if (position == channelTipsRow) {
-                        textCell.setTextAndValueAndIcon(getString(R.string.OfficialGroupChat), "@NagramXF_Chat", R.drawable.msg_viewchats, true);
+                        textCell.setTextAndValueAndIcon(getString(R.string.OfficialGroupChat), "@" + OFFICIAL_GROUP, R.drawable.msg_viewchats, true);
                     } else if (position == sourceCodeRow) {
                         textCell.setTextAndValueAndIcon(getString(R.string.SourceCode), "GitHub", R.drawable.github_logo_white, true);
                     } else if (position == datacenterStatusRow) {

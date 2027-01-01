@@ -25,8 +25,8 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -179,19 +179,19 @@ public class LastSeenPill extends BasePill implements NotificationCenter.Notific
         MessagesController messagesController = MessagesController.getInstance(account);
         ConnectionsManager connectionsManager = ConnectionsManager.getInstance(account);
 
-        TLRPC.TL_users_getUsers req = new TLRPC.TL_users_getUsers();
-        TLRPC.InputUser inputUser = messagesController.getInputUser(selfId);
+        TLMethod_users_getUsers req = new TLMethod_users_getUsers();
+        TLGen_InputUser inputUser = messagesController.getInputUser(selfId);
         if (inputUser == null) {
             finishRequest(null, persistent);
             return;
         }
         req.id.add(inputUser);
         connectionsManager.sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            TLRPC.User resolved = null;
+            TLGen_User resolved = null;
             if (error == null && response instanceof Vector) {
                 for (Object o : ((Vector) response).objects) {
-                    if (o instanceof TLRPC.User) {
-                        resolved = (TLRPC.User) o;
+                    if (o instanceof TLGen_User) {
+                        resolved = (TLGen_User) o;
                         break;
                     }
                 }
@@ -200,7 +200,7 @@ public class LastSeenPill extends BasePill implements NotificationCenter.Notific
         }));
     }
 
-    private void finishRequest(TLRPC.User user, boolean persistent) {
+    private void finishRequest(TLGen_User user, boolean persistent) {
         requestInFlight = false;
         waitingForWorkerFetch = false;
         stopLoading();
@@ -223,9 +223,9 @@ public class LastSeenPill extends BasePill implements NotificationCenter.Notific
     }
 
     // 服务器仍把本账号标为在线时立即补发 offline 包，避免 ghost 模式残留在线状态
-    private void correctResidualOnline(int account, TLRPC.User user) {
+    private void correctResidualOnline(int account, TLGen_User user) {
         int currentTime = ConnectionsManager.getInstance(account).getCurrentTime();
-        if (!(user.status instanceof TLRPC.TL_userStatusOnline) || user.status.expires <= currentTime) {
+        if (!(user.status instanceof TLGen_UserStatus_userStatusOnline) || user.status.expires <= currentTime) {
             return;
         }
         AyuGhostController ghost = AyuGhostController.getInstance(account);
@@ -234,13 +234,13 @@ public class LastSeenPill extends BasePill implements NotificationCenter.Notific
         }
     }
 
-    private String formatStatus(TLRPC.User user) {
+    private String formatStatus(TLGen_User user) {
         int currentTime = ConnectionsManager.getInstance(getAccount()).getCurrentTime();
-        TLRPC.UserStatus status = user.status;
-        if (status instanceof TLRPC.TL_userStatusOnline && status.expires > currentTime) {
+        TLGen_UserStatus status = user.status;
+        if (status instanceof TLGen_UserStatus_userStatusOnline && status.expires > currentTime) {
             return LocaleController.getString(R.string.Online);
         }
-        int expires = (status instanceof TLRPC.TL_userStatusOffline || status instanceof TLRPC.TL_userStatusOnline)
+        int expires = (status instanceof TLGen_UserStatus_userStatusOffline || status instanceof TLGen_UserStatus_userStatusOnline)
                 ? status.expires : 0;
         if (expires <= 0) {
             return LocaleController.getString(R.string.ALongTimeAgo);
@@ -363,13 +363,16 @@ public class LastSeenPill extends BasePill implements NotificationCenter.Notific
     }
 
     @Override
+    protected boolean shouldForceRefresh() {
+        return PillStackConfig.checkAndClearPendingUpdate(getPillId()) || TextUtils.isEmpty(textView.getText());
+    }
+
+    @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.reloadInterface);
         NotificationCenter.getGlobalInstance().addObserver(this, AyuConstants.LAST_SEEN_PILL_FETCH);
-        boolean pending = PillStackConfig.checkAndClearPendingUpdate(getPillId());
-        onUpdateData(pending);
     }
 
     @Override

@@ -49,6 +49,7 @@ public class AyuGramMenuPopupWrapper {
 
     public final FrameLayout swipeBack;
     public ActionBarMenuSubItem showFilteredItem;
+    private ActionBarMenuSubItem deletedVisibilityItem;
 
     private final ChatActivity fragment;
     private final PopupSwipeBackLayout popupSwipeBackLayout;
@@ -174,6 +175,12 @@ public class AyuGramMenuPopupWrapper {
             }
 
             @Override
+            protected void onAttachedToWindow() {
+                super.onAttachedToWindow();
+                updateDeletedVisibilityItem();
+            }
+
+            @Override
             protected void onDetachedFromWindow() {
                 resetDetail();
                 super.onDetachedFromWindow();
@@ -219,6 +226,15 @@ public class AyuGramMenuPopupWrapper {
             item.setRightIcon(R.drawable.msg_arrowright, open);
         }
 
+        // Visibility of existing rows is independent of saving future deletions.
+        deletedVisibilityItem = addItem(mainOptionsContainer, R.drawable.hide_title, LocaleController.getString(R.string.HideDeletedMessages), false);
+        updateDeletedVisibilityItem();
+        deletedVisibilityItem.setOnClickListener(v -> {
+            fragment.toggleAyuDeletedMessages();
+            updateDeletedVisibilityItem();
+            if (dismissMenu != null) dismissMenu.run();
+        });
+
         if (showRegexFilters) {
             ActionBarMenuSubItem item = addItem(mainOptionsContainer, R.drawable.hide_title, LocaleController.getString(R.string.RegexFilters), false);
             item.setOnClickListener(v -> {
@@ -237,7 +253,7 @@ public class AyuGramMenuPopupWrapper {
         }
 
         if (showViewDeleted) {
-            ActionBarMenuSubItem item = addItem(mainOptionsContainer, R.drawable.msg_view_file, LocaleController.getString(R.string.ViewDeleted), false);
+            ActionBarMenuSubItem item = addItem(mainOptionsContainer, R.drawable.msg_archive, LocaleController.getString(R.string.ViewDeleted), false);
             item.setOnClickListener(v -> {
                 if (dismissMenu != null) dismissMenu.run();
                 // 带话题打开：话题内查看 / 搜索不能混进同会话其它话题的归档
@@ -303,6 +319,13 @@ public class AyuGramMenuPopupWrapper {
         cell.setMinimumWidth(AndroidUtilities.dp(196));
         container.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
         return cell;
+    }
+
+    private void updateDeletedVisibilityItem() {
+        if (deletedVisibilityItem == null) return;
+        boolean hidden = fragment.areAyuDeletedMessagesHidden();
+        deletedVisibilityItem.setTextAndIcon(LocaleController.getString(hidden ? R.string.ShowDeletedMessages : R.string.HideDeletedMessages),
+                hidden ? R.drawable.msg_view_file : R.drawable.hide_title);
     }
 
     private View createGap() {

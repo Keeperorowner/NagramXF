@@ -14,6 +14,7 @@ import org.telegram.messenger.FileLog;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Objects;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
@@ -90,7 +91,11 @@ public abstract class AiConfig {
     }
 
     public static void syncFields() {
-        saveHistory = saveHistoryConfig.Bool();
+        synchronized (sync) {
+            boolean enabled = saveHistoryConfig.Bool();
+            if (saveHistory != enabled) historyRequestId++;
+            saveHistory = enabled;
+        }
         useLlmProvider = useLlmProviderConfig.Bool();
         responseStreaming = responseStreamingConfig.Bool();
         showResponseOnly = showResponseOnlyConfig.Bool();
@@ -100,18 +105,63 @@ public abstract class AiConfig {
         searchProvider = searchProviderConfig.Int();
     }
 
+    private static final int REQUEST_MESSAGES = 32, REQUEST_CHARS = 24000;
+    private static final int SAVED_MESSAGES = 64, SAVED_CHARS = 64000;
     private static long historyRevision;
+    private static long historyRequestId;
     private static String activeHistoryContext;
 
     public static final class HistorySnapshot {
         public final String context;
         public final long revision;
         public final ArrayList<Message> messages;
+        private final long requestId;
 
         private HistorySnapshot(String context, long revision, ArrayList<Message> messages) {
             this.context = context;
             this.revision = revision;
             this.messages = messages;
+            this.requestId = historyRequestId;
+        }
+
+        public ArrayList<Message> requestMessages() {
+            return textWindow(messages, REQUEST_MESSAGES, REQUEST_CHARS, false);
+        }
+
+        public PendingTurn prepareTurn(String prompt, String response) {
+            if (prompt == null || prompt.isEmpty() || response == null || response.trim().isEmpty()) return null;
+            ArrayList<Message> history = new ArrayList<>(messages);
+            history.add(new Message("user", prompt));
+            history.add(new Message("assistant", response));
+            return new PendingTurn(this, history);
+        }
+    }
+
+    private static boolean isTurn(Message user, Message assistant) {
+        return user != null && assistant != null && "user".equals(user.role()) && "assistant".equals(assistant.role());
+    }
+
+    private static ArrayList<Message> textWindow(ArrayList<Message> history, int messageLimit, int charLimit, boolean keepLatest) {
+        ArrayList<Message> result = new ArrayList<>();
+        long chars = 0;
+        for (int i = history.size() - 1; i > 0 && result.size() + 2 <= messageLimit; i--) {
+            Message user = history.get(i - 1), assistant = history.get(i);
+            if (!isTurn(user, assistant) || user.content() == null || user.content().isEmpty()
+                    || assistant.content() == null || assistant.content().isEmpty()) continue;
+            chars += (long) user.content().length() + assistant.content().length();
+            if (chars > charLimit && (!keepLatest || !result.isEmpty())) break;
+            result.add(0, new Message("assistant", assistant.content()));
+            result.add(0, new Message("user", user.content()));
+            i--;
+        }
+        return result;
+    }
+
+    /** Inspect the stored conversation without selecting a context or starting a request. */
+    public static HistorySnapshot getConversationSnapshot() {
+        synchronized (sync) {
+            return new HistorySnapshot(preferences.getString("conversationHistoryContext", null),
+                    historyRevision, getConversationHistory());
         }
     }
 
@@ -121,29 +171,77 @@ public abstract class AiConfig {
                 activeHistoryContext = context;
                 historyRevision++;
             }
+            // A newer request supersedes an older one, but does not invalidate an unchanged editor.
+            historyRequestId++;
             ArrayList<Message> messages = context.equals(preferences.getString("conversationHistoryContext", null))
                     ? getConversationHistory() : new ArrayList<>();
             return new HistorySnapshot(context, historyRevision, messages);
         }
     }
 
-    public static HistorySnapshot saveConversationHistory(HistorySnapshot snapshot, ArrayList<Message> history) {
-        synchronized (sync) {
-            if (snapshot.revision != historyRevision || !snapshot.context.equals(activeHistoryContext)
-                    || !saveHistoryConfig.Bool()) {
-                return null;
+    /** Serialize off the UI thread; publish only when delivering the still-active response. */
+    public static final class PendingTurn {
+        private final HistorySnapshot snapshot;
+        private final String json;
+
+        private PendingTurn(HistorySnapshot snapshot, ArrayList<Message> history) {
+            this.snapshot = snapshot;
+            json = GSON.toJson(textWindow(history, SAVED_MESSAGES, SAVED_CHARS, true));
+        }
+
+        public HistorySnapshot save() {
+            synchronized (sync) {
+                if (snapshot.requestId != historyRequestId || snapshot.revision != historyRevision
+                        || snapshot.context == null || !snapshot.context.equals(activeHistoryContext)
+                        || !saveHistoryConfig.Bool()) {
+                    return null;
+                }
+                historyRevision++;
+                preferences.edit().putString("conversationHistory", json)
+                        .putString("conversationHistoryContext", snapshot.context).apply();
+                return new HistorySnapshot(snapshot.context, historyRevision, new ArrayList<>());
             }
+        }
+    }
+
+    public static HistorySnapshot saveConversationHistory(HistorySnapshot snapshot, ArrayList<Message> history) {
+        return new PendingTurn(snapshot, history).save();
+    }
+
+    private static boolean isCurrentHistory(HistorySnapshot page) {
+        return page != null && page.revision == historyRevision
+                && Objects.equals(page.context, preferences.getString("conversationHistoryContext", null));
+    }
+
+    public static HistorySnapshot deleteConversationTurn(HistorySnapshot page, int index) {
+        synchronized (sync) {
+            if (!isCurrentHistory(page) || index < 0 || index >= page.messages.size()) return null;
+            ArrayList<Message> remaining = new ArrayList<>(page.messages);
+            if (index > 0 && isTurn(remaining.get(index - 1), remaining.get(index))) {
+                remaining.remove(index - 1);
+                index--;
+            } else if (index + 1 < remaining.size() && isTurn(remaining.get(index), remaining.get(index + 1))) {
+                remaining.remove(index + 1);
+            }
+            remaining.remove(index);
             historyRevision++;
-            boolean saved = preferences.edit().putString("conversationHistory", GSON.toJson(history))
-                    .putString("conversationHistoryContext", snapshot.context).commit();
-            return saved ? new HistorySnapshot(snapshot.context, historyRevision, new ArrayList<>()) : null;
+            preferences.edit().putString("conversationHistory", GSON.toJson(remaining)).apply();
+            return new HistorySnapshot(page.context, historyRevision, remaining);
+        }
+    }
+
+    public static boolean clearConversationHistory(HistorySnapshot page) {
+        synchronized (sync) {
+            if (!isCurrentHistory(page)) return false;
+            clearConversationHistory();
+            return true;
         }
     }
 
     public static boolean removeLastFromHistory(HistorySnapshot savedTurn) {
         synchronized (sync) {
-            if (savedTurn == null || savedTurn.revision != historyRevision
-                    || !savedTurn.context.equals(activeHistoryContext)
+            if (savedTurn == null || savedTurn.requestId != historyRequestId || savedTurn.revision != historyRevision
+                    || savedTurn.context == null || !savedTurn.context.equals(activeHistoryContext)
                     || !savedTurn.context.equals(preferences.getString("conversationHistoryContext", null))) {
                 return false;
             }
@@ -167,6 +265,7 @@ public abstract class AiConfig {
             if (json == null) return new ArrayList<>();
             try {
                 ArrayList<Message> list = GSON.fromJson(json, type);
+                if (list != null) list.removeIf(message -> message == null || message.content() == null || message.role() == null);
                 return list != null ? list : new ArrayList<>();
             } catch (Exception e) {
                 FileLog.e(e);
@@ -185,9 +284,7 @@ public abstract class AiConfig {
     public static void removeLastFromHistory() {
         synchronized (sync) {
             ArrayList<Message> history = getConversationHistory();
-            if (history.size() >= 2
-                    && "assistant".equals(history.get(history.size() - 1).role())
-                    && "user".equals(history.get(history.size() - 2).role())) {
+            if (history.size() >= 2 && isTurn(history.get(history.size() - 2), history.get(history.size() - 1))) {
                 history.remove(history.size() - 1);
                 history.remove(history.size() - 1);
                 historyRevision++;

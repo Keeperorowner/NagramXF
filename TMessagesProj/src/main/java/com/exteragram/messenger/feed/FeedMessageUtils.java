@@ -10,6 +10,8 @@ import org.telegram.messenger.R;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
+import org.telegram.ui.Cells.Messages.ChatItemType;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
 
@@ -39,7 +41,7 @@ public abstract class FeedMessageUtils {
      * channel posts qualify; anything else (previews, sponsored rows, joined-channel
      * recommendations) is not a feed post.
      */
-    public static TLRPC.Chat resolveDisplayChannel(MessageObject message) {
+    public static TLGen_Chat resolveDisplayChannel(MessageObject message) {
         if (message == null || message.messageOwner == null || message.searchType != 4
                 || message.preview || message.isSponsored()
                 || message.type == MessageObject.TYPE_JOINED_CHANNEL) {
@@ -47,7 +49,7 @@ public abstract class FeedMessageUtils {
         }
         TLRPC.Message owner = message.messageOwner;
         if (owner.post && owner.action == null && owner.peer_id != null && owner.peer_id.channel_id != 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(message.currentAccount).getChat(owner.peer_id.channel_id);
+            TLGen_Chat chat = MessagesController.getInstance(message.currentAccount).getChat(owner.peer_id.channel_id);
             if (ChatObject.isChannelAndNotMegaGroup(chat)) {
                 return chat;
             }
@@ -57,7 +59,7 @@ public abstract class FeedMessageUtils {
 
     /** Whether the displayed feed channel shows per-post author signatures. */
     public static boolean hasProfileSignature(MessageObject message) {
-        TLRPC.Chat chat = resolveDisplayChannel(message);
+        TLGen_Chat chat = resolveDisplayChannel(message);
         return chat != null && chat.signature_profiles;
     }
 
@@ -67,7 +69,7 @@ public abstract class FeedMessageUtils {
         tl_message.id = 0;
         MessageObject message = new MessageObject(account, tl_message, false, false);
         message.type = MessageObject.TYPE_LOADING;
-        message.contentType = 2;
+        message.contentType = ChatItemType.UNREAD;
         message.stableId = stableId;
         return message;
     }
@@ -85,13 +87,13 @@ public abstract class FeedMessageUtils {
         tl_message.date = (int) (calendar.getTimeInMillis() / 1000);
         MessageObject message = new MessageObject(account, tl_message, false, false);
         message.type = 10;
-        message.contentType = 1;
+        message.contentType = ChatItemType.ACTION;
         message.isDateObject = true;
         message.stableId = stableId;
         return message;
     }
 
-    public static TLRPC.InputPeer getInputPeerForMessageRequest(MessagesController messagesController, long dialogId, boolean useMessageDialog, MessageObject message) {
+    public static TLGen_InputPeer getInputPeerForMessageRequest(MessagesController messagesController, long dialogId, boolean useMessageDialog, MessageObject message) {
         if (useMessageDialog && message != null) {
             dialogId = message.getDialogId();
         }
@@ -257,14 +259,14 @@ public abstract class FeedMessageUtils {
         if (chatActivity == null || message == null || message.getDialogId() >= 0) {
             return;
         }
-        TLRPC.Chat chat = chatActivity.getMessagesController().getChat(Long.valueOf(-message.getDialogId()));
+        TLGen_Chat chat = chatActivity.getMessagesController().getChat(Long.valueOf(-message.getDialogId()));
         if (ChatObject.isChannel(chat)) {
-            TLRPC.TL_channels_exportMessageLink request = new TLRPC.TL_channels_exportMessageLink();
+            TLMethod_channels_exportMessageLink request = new TLMethod_channels_exportMessageLink();
             request.id = message.getRealId();
             request.channel = MessagesController.getInputChannel(chat);
             chatActivity.getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TLRPC.TL_exportedMessageLink) {
-                    String link = ((TLRPC.TL_exportedMessageLink) response).link;
+                if (response instanceof TLGen_ExportedMessageLink) {
+                    String link = ((TLGen_ExportedMessageLink) response).link;
                     if (AndroidUtilities.addToClipboard(link) && BulletinFactory.canShowBulletin(chatActivity)) {
                         BulletinFactory.of(chatActivity).createCopyLinkBulletin(link.contains("/c/")).show();
                     }

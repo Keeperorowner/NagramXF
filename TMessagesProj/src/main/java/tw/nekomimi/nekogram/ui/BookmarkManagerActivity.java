@@ -41,7 +41,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -458,8 +458,8 @@ public class BookmarkManagerActivity extends BaseFragment {
             MessagesStorage messagesStorage = MessagesStorage.getInstance(accountId);
             messagesStorage.getStorageQueue().postRunnable(() -> {
                 ArrayList<Long> usersToLoad = new ArrayList<>(baseUsersToLoad);
-                ArrayList<TLRPC.User> loadedUsers = new ArrayList<>(usersToLoad.size());
-                ArrayList<TLRPC.Chat> loadedChats = new ArrayList<>(chatsToLoad.size());
+                ArrayList<TLGen_User> loadedUsers = new ArrayList<>(usersToLoad.size());
+                ArrayList<TLGen_Chat> loadedChats = new ArrayList<>(chatsToLoad.size());
                 try {
                     if (!usersToLoad.isEmpty()) {
                         messagesStorage.getUsersInternal(usersToLoad, loadedUsers);
@@ -490,7 +490,7 @@ public class BookmarkManagerActivity extends BaseFragment {
                         String username = resolveUsername(peer);
                         int category = resolveCategory(peer);
                         long sortDate = 0;
-                        TLRPC.Dialog dialog = messagesController.dialogs_dict.get(dialogId);
+                        TLGen_Dialog dialog = messagesController.dialogs_dict.get(dialogId);
                         if (dialog != null) {
                             sortDate = dialog.last_message_date;
                         }
@@ -510,7 +510,7 @@ public class BookmarkManagerActivity extends BaseFragment {
 
     private void collectPeersToLoad(MessagesController messagesController, long dialogId, ArrayList<Long> usersToLoad, ArrayList<Long> chatsToLoad, HashSet<Long> seenUserIds, HashSet<Long> seenChatIds) {
         if (DialogObject.isUserDialog(dialogId)) {
-            TLRPC.User user = messagesController.getUser(dialogId);
+            TLGen_User user = messagesController.getUser(dialogId);
             if (shouldLoadUserFromStorage(user) && seenUserIds.add(dialogId)) {
                 usersToLoad.add(dialogId);
             }
@@ -518,7 +518,7 @@ public class BookmarkManagerActivity extends BaseFragment {
         }
         if (DialogObject.isChatDialog(dialogId)) {
             long chatId = -dialogId;
-            TLRPC.Chat chat = messagesController.getChat(chatId);
+            TLGen_Chat chat = messagesController.getChat(chatId);
             if (shouldLoadChatFromStorage(chat) && seenChatIds.add(chatId)) {
                 chatsToLoad.add(chatId);
             }
@@ -536,19 +536,19 @@ public class BookmarkManagerActivity extends BaseFragment {
         return null;
     }
 
-    private boolean shouldLoadUserFromStorage(TLRPC.User user) {
+    private boolean shouldLoadUserFromStorage(TLGen_User user) {
         return user == null || user.min;
     }
 
-    private boolean shouldLoadChatFromStorage(TLRPC.Chat chat) {
+    private boolean shouldLoadChatFromStorage(TLGen_Chat chat) {
         return chat == null || chat.min || TextUtils.isEmpty(chat.title);
     }
 
     @NonNull
     private String resolveTitle(TLObject peer) {
-        if (peer instanceof TLRPC.Chat chat) {
+        if (peer instanceof TLGen_Chat chat) {
             return chat.title != null ? chat.title : "";
-        } else if (peer instanceof TLRPC.User user) {
+        } else if (peer instanceof TLGen_User user) {
             if (UserObject.isUserSelf(user)) {
                 return getString(R.string.SavedMessages);
             }
@@ -559,18 +559,18 @@ public class BookmarkManagerActivity extends BaseFragment {
     }
 
     private String resolveUsername(TLObject peer) {
-        if (peer instanceof TLRPC.Chat chat) {
+        if (peer instanceof TLGen_Chat chat) {
             return TextUtils.isEmpty(chat.username) ? null : chat.username;
-        } else if (peer instanceof TLRPC.User user) {
+        } else if (peer instanceof TLGen_User user) {
             return TextUtils.isEmpty(user.username) ? null : user.username;
         }
         return null;
     }
 
     private int resolveCategory(TLObject peer) {
-        if (peer instanceof TLRPC.Chat chat) {
+        if (peer instanceof TLGen_Chat chat) {
             return ChatObject.isChannelAndNotMegaGroup(chat) ? TAB_CHANNELS : TAB_GROUPS;
-        } else if (peer instanceof TLRPC.User user) {
+        } else if (peer instanceof TLGen_User user) {
             return user.bot ? TAB_BOTS : TAB_USERS;
         }
         return TAB_ALL;

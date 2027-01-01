@@ -18,6 +18,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import com.radolyn.ayugram.AyuSaveExclusions;
 
@@ -138,14 +139,14 @@ public class AyuSavePreferences {
         }
         // 发送者是机器人时，仍要服从「机器人消息」开关。
         if (userId != 0) {
-            TLRPC.User fromUser = getCachedOrStoredUser(accountId, userId);
+            TLGen_User fromUser = getCachedOrStoredUser(accountId, userId);
             if (fromUser != null && fromUser.bot && !NaConfig.INSTANCE.getSaveDeletedMessageForBotUser().Bool()) {
                 return false;
             }
         }
         // 在机器人会话里保存，服从「机器人会话」开关。
         if (DialogObject.isUserDialog(dialogId)) {
-            TLRPC.User dialogUser = getCachedOrStoredUser(accountId, dialogId);
+            TLGen_User dialogUser = getCachedOrStoredUser(accountId, dialogId);
             if (dialogUser != null && dialogUser.bot && !NaConfig.INSTANCE.getSaveDeletedMessageForBot().Bool()) {
                 return false;
             }
@@ -168,7 +169,7 @@ public class AyuSavePreferences {
      * 那样会等一个排在自己后面的任务直接死锁；即便在别的线程上，无界等待也可能在
      * 存储队列繁忙时把调用方（含 UI 线程）拖住，所以这里带上限等待。
      */
-    private static TLRPC.User getCachedOrStoredUser(int accountId, long userId) {
+    private static TLGen_User getCachedOrStoredUser(int accountId, long userId) {
         var user = MessagesController.getInstance(accountId).getUser(userId);
         if (user != null) {
             return user;
@@ -178,7 +179,7 @@ public class AyuSavePreferences {
             return messagesStorage.getUser(userId);
         }
         final CountDownLatch countDownLatch = new CountDownLatch(1);
-        final TLRPC.User[] stored = {null};
+        final TLGen_User[] stored = {null};
         messagesStorage.getStorageQueue().postRunnable(() -> {
             try {
                 stored[0] = messagesStorage.getUser(userId);

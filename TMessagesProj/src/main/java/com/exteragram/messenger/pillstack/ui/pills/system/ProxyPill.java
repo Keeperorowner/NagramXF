@@ -34,6 +34,7 @@ public class ProxyPill extends BasePill implements NotificationCenter.Notificati
     private final ImageView iconView;
     private final LinearLayout layout;
     private final AnimatedTextView textView;
+    private NotificationCenter.ObserversGroup observers;
 
     @Override
     public long getRefreshInterval() {
@@ -110,17 +111,19 @@ public class ProxyPill extends BasePill implements NotificationCenter.Notificati
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         onUpdateData(true);
-        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.proxySettingsChanged);
-        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.proxyPingUpdated);
-        NotificationCenter.getInstance(UserConfig.selectedAccount).addObserver(this, NotificationCenter.didUpdateConnectionState);
+        observers = NotificationCenter.getInstance(UserConfig.selectedAccount).createObserversGroup(this)
+                .addGlobal(NotificationCenter.proxySettingsChanged)
+                .addGlobal(NotificationCenter.proxyPingUpdated)
+                .add(NotificationCenter.didUpdateConnectionState);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.proxySettingsChanged);
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.proxyPingUpdated);
-        NotificationCenter.getInstance(UserConfig.selectedAccount).removeObserver(this, NotificationCenter.didUpdateConnectionState);
+        if (observers != null) {
+            observers.removeAllObservers();
+            observers = null;
+        }
     }
 
     @Override

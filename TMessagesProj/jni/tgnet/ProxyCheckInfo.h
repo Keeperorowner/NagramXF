@@ -20,15 +20,16 @@ class ProxyCheckInfo {
 
 public:
     ~ProxyCheckInfo();
+    bool isDatacenterCheck() const { return address == "ping.neko"; }
 
-    int32_t connectionNum = 0;
-    int32_t requestToken = 0;
     std::string address;
     uint16_t port = 1080;
     std::string username;
     std::string password;
     std::string secret;
     int64_t pingId = 0;
+    int64_t startedAt = 0;
+    bool resolving = false;
     onRequestTimeFunc onRequestTime;
     int32_t instanceNum = 0;
 

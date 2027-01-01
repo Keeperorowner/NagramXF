@@ -33,7 +33,7 @@ import org.telegram.messenger.secretmedia.EncryptedFileInputStream;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.ColoredImageSpan;
@@ -209,27 +209,27 @@ public abstract class AyuMessageUtils {
 
     public static boolean isChatNoForwards(int currentAccount, long dialogId) {
         MessagesController controller = MessagesController.getInstance(currentAccount);
-        TLRPC.Chat chat = controller.getChat(dialogId);
+        TLGen_Chat chat = controller.getChat(dialogId);
         if (chat == null) {
             chat = controller.getChat(-dialogId);
         }
         if (chat == null) {
             if (DialogObject.isUserDialog(dialogId)) {
-                TLRPC.UserFull userFull = controller.getUserFull(dialogId);
+                TLGen_UserFull userFull = controller.getUserFull(dialogId);
                 return userFull != null && (userFull.noforwards_peer_enabled || userFull.noforwards_my_enabled);
             }
             return false;
         }
-        if (chat instanceof TLRPC.TL_channelForbidden || chat instanceof TLRPC.TL_chatForbidden) {
+        if (chat instanceof TLGen_Chat_channelForbidden || chat instanceof TLGen_Chat_chatForbidden) {
             return true;
         }
         if (chat.banned_rights != null && chat.banned_rights.view_messages) {
             return true;
         }
         if (chat.migrated_to != null) {
-            TLRPC.Chat migratedTo = controller.getChat(chat.migrated_to.channel_id);
+            TLGen_Chat migratedTo = controller.getChat(chat.migrated_to.channel_id);
             if (migratedTo != null) {
-                if (migratedTo instanceof TLRPC.TL_channelForbidden || migratedTo instanceof TLRPC.TL_chatForbidden) {
+                if (migratedTo instanceof TLGen_Chat_channelForbidden || migratedTo instanceof TLGen_Chat_chatForbidden) {
                     return true;
                 }
                 if (migratedTo.banned_rights != null && migratedTo.banned_rights.view_messages) {
@@ -254,7 +254,7 @@ public abstract class AyuMessageUtils {
             if (controller.isUserNoForwards(dialogId)) {
                 return true;
             }
-            TLRPC.UserFull userFull = controller.getUserFull(dialogId);
+            TLGen_UserFull userFull = controller.getUserFull(dialogId);
             return userFull != null && (userFull.noforwards_peer_enabled || userFull.noforwards_my_enabled);
         }
         return isChatNoForwards(messageObject);
@@ -486,11 +486,11 @@ public abstract class AyuMessageUtils {
 
     private static String getSenderName(MessageObject messageObject) {
         TLObject fromPeer = messageObject.getFromPeerObject();
-        if (fromPeer instanceof TLRPC.Chat) {
-            return ((TLRPC.Chat) fromPeer).title;
+        if (fromPeer instanceof TLGen_Chat) {
+            return ((TLGen_Chat) fromPeer).title;
         }
-        if (fromPeer instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) fromPeer;
+        if (fromPeer instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) fromPeer;
             return ContactsController.formatName(user.first_name, user.last_name);
         }
         return "";
@@ -527,7 +527,7 @@ public abstract class AyuMessageUtils {
 
     public static void map(AyuMessageBase source, TLRPC.Message target, int accountId) {
         MessagesController messagesController = MessagesController.getInstance(accountId);
-        TLRPC.Chat dialogChat = source.dialogId < 0 ? messagesController.getChat(-source.dialogId) : null;
+        TLGen_Chat dialogChat = source.dialogId < 0 ? messagesController.getChat(-source.dialogId) : null;
         int flags = source.flags;
         target.dialog_id = source.dialogId;
         target.grouped_id = source.groupedId;
@@ -554,7 +554,7 @@ public abstract class AyuMessageUtils {
         target.views = source.views;
         target.forwards = source.forwards;
         if ((flags & 4) != 0) {
-            TLRPC.TL_messageFwdHeader forwardHeader = new TLRPC.TL_messageFwdHeader();
+            TLGen_MessageFwdHeader_messageFwdHeader forwardHeader = new TLGen_MessageFwdHeader_messageFwdHeader();
             target.fwd_from = forwardHeader;
             forwardHeader.flags = source.fwdFlags;
             if (source.fwdFromId != 0) {
@@ -610,7 +610,7 @@ public abstract class AyuMessageUtils {
                     data = new NativeByteBuffer(source.replyFromSerialized.length);
                     data.put(ByteBuffer.wrap(source.replyFromSerialized));
                     data.rewind();
-                    replyHeader.reply_from = TLRPC.MessageFwdHeader.TLdeserialize(data, data.readInt32(false), false);
+                    replyHeader.reply_from = TLGen_MessageFwdHeader.TLdeserialize(data, data.readInt32(false), false);
                 } catch (Exception e) {
                     FileLog.e("Failed to deserialize reply_from", e);
                 } finally {
@@ -655,7 +655,7 @@ public abstract class AyuMessageUtils {
                 data = new NativeByteBuffer(source.richMessageSerialized.length);
                 data.put(ByteBuffer.wrap(source.richMessageSerialized));
                 data.rewind();
-                target.rich_message = TL_iv.RichMessage.TLdeserialize(data, data.readInt32(false), false);
+                target.rich_message = TLGen_RichMessage.TLdeserialize(data, data.readInt32(false), false);
             } catch (Exception e) {
                 FileLog.e("Failed to deserialize rich_message", e);
             } finally {
@@ -680,7 +680,7 @@ public abstract class AyuMessageUtils {
         out.editDate = message.edit_date;
         out.views = message.views;
         out.forwards = message.forwards;
-        TLRPC.MessageFwdHeader fwdHeader = message.fwd_from;
+        TLGen_MessageFwdHeader fwdHeader = message.fwd_from;
         if (fwdHeader != null) {
             out.fwdFlags = fwdHeader.flags;
             out.fwdFromId = MessageObject.getPeerId(fwdHeader.from_id);
@@ -1229,7 +1229,7 @@ public abstract class AyuMessageUtils {
             if (DialogObject.isUserDialog(prefs.getDialogId())) {
                 return NaConfig.INSTANCE.getSaveMediaInPrivateChats().Bool();
             }
-            TLRPC.Chat chat = MessagesController.getInstance(prefs.getAccountId()).getChat(Math.abs(prefs.getDialogId()));
+            TLGen_Chat chat = MessagesController.getInstance(prefs.getAccountId()).getChat(Math.abs(prefs.getDialogId()));
             if (chat == null) {
                 Log.d(TAG, "chat is null so saving media just in case");
                 return true;
@@ -1254,7 +1254,7 @@ public abstract class AyuMessageUtils {
             if (DialogObject.isUserDialog(dialogId)) {
                 return NaConfig.INSTANCE.getSaveMediaInPrivateChats().Bool();
             }
-            TLRPC.Chat chat = MessagesController.getInstance(accountId).getChat(Math.abs(dialogId));
+            TLGen_Chat chat = MessagesController.getInstance(accountId).getChat(Math.abs(dialogId));
             if (chat == null) {
                 return true;
             }
@@ -1494,13 +1494,13 @@ public abstract class AyuMessageUtils {
                 && msg.messageOwner.media.photo instanceof TLRPC.TL_photoEmpty;
     }
 
-    public static TLRPC.Peer getFromPeer(MessagesController messagesController, long peerId, TLRPC.Chat dialogChat) {
+    public static TLGen_Peer getFromPeer(MessagesController messagesController, long peerId, TLGen_Chat dialogChat) {
         if (peerId < 0) {
-            TLRPC.Chat chat = messagesController.getChat(-peerId);
+            TLGen_Chat chat = messagesController.getChat(-peerId);
             if (chat == null && dialogChat != null) {
                 boolean isGroup = ChatObject.isChannel(dialogChat) && dialogChat.megagroup;
                 if (isGroup) {
-                    TLRPC.TL_peerChannel peerChannel = new TLRPC.TL_peerChannel();
+                    TLGen_Peer_peerChannel peerChannel = new TLGen_Peer_peerChannel();
                     peerChannel.channel_id = -peerId;
                     return peerChannel;
                 }

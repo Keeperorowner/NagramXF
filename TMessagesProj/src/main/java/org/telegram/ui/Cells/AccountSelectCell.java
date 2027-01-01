@@ -29,7 +29,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -120,14 +120,14 @@ public class AccountSelectCell extends FrameLayout {
     }
 
     public void setObject(TLObject object) {
-        if (object instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) object;
+        if (object instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) object;
             imageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(36.0f));
             avatarDrawable.setInfo(user);
             infoTextView.setText(ContactsController.formatName(user.first_name, user.last_name));
             imageView.setForUserOrChat(user, avatarDrawable);
         } else {
-            TLRPC.Chat chat = (TLRPC.Chat) object;
+            TLGen_Chat chat = (TLGen_Chat) object;
             imageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(36.0f, chat != null && (ChatObject.isForum(chat) || ChatObject.isMonoForum(chat))));
             avatarDrawable.setInfo(chat);
             infoTextView.setText(chat == null ? "" : chat.title);
@@ -137,7 +137,7 @@ public class AccountSelectCell extends FrameLayout {
 
     public void setAccount(int account, boolean check) {
         accountNumber = account;
-        TLRPC.User user = UserConfig.getInstance(accountNumber).getCurrentUser();
+        TLGen_User user = UserConfig.getInstance(accountNumber).getCurrentUser();
         imageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(36.0f));
         avatarDrawable.setInfo(account, user);
         textView.setText(ContactsController.formatName(user.first_name, user.last_name));

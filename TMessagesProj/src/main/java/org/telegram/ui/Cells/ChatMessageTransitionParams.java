@@ -156,6 +156,9 @@ public class ChatMessageTransitionParams {
     public boolean lastDrawingAyuDeleted;
 
     boolean animateReplaceCaptionLayout;
+    /** the replaced caption is the same transcription, shown as a preview before or after the change */
+    boolean animateTranscriptionPreview;
+    boolean lastDrawingTranscriptionPreview;
     MessageObject.TextLayoutBlocks animateOutCaptionLayout;
     public MessageObject.TextLayoutBlocks lastDrawingCaptionLayout;
     public boolean lastDrawingSummarized;
@@ -330,6 +333,7 @@ public class ChatMessageTransitionParams {
         lastDrawingCaptionY = cell.captionY;
 
         lastDrawingCaptionLayout = cell.captionLayout;
+        lastDrawingTranscriptionPreview = cell.transcriptionPreview;
         lastDrawingSummarized = cell.currentMessageObject != null ? cell.currentMessageObject.summarized : false;
         lastDrawBotButtons.clear();
         if (!cell.botButtons.isEmpty()) {
@@ -691,6 +695,9 @@ public class ChatMessageTransitionParams {
             ) {
                 animateReplaceCaptionLayout = true;
                 animateOutCaptionLayout = lastDrawingCaptionLayout;
+                animateTranscriptionPreview = oldCaption != null && currentCaption != null && cell.transcriptionPreview != lastDrawingTranscriptionPreview
+                    && lastDrawingSideMenuEnabled == cell.isSideMenuEnabled && lastDrawingSummarized == summarized
+                    && (cell.transcriptionPreview ? oldCaption.startsWith(currentCaption) : currentCaption.startsWith(oldCaption));
                 animateOutAnimateEmoji = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, cell, null, animateOutCaptionLayout == null ? null : animateOutCaptionLayout.textLayoutBlocks);
                 cell.animatedEmojiStack = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, cell, cell.animatedEmojiStack, cell.captionLayout == null ? null : cell.captionLayout.textLayoutBlocks);
                 if (lastDrawingSideMenuEnabled != cell.isSideMenuEnabled || lastDrawingSummarized != summarized) {
@@ -980,6 +987,7 @@ public class ChatMessageTransitionParams {
         animateTimeLayout = null;
         animateEditedEnter = false;
         animateReplaceCaptionLayout = false;
+        animateTranscriptionPreview = false;
         transformGroupToSingleMessage = false;
         animateOutCaptionLayout = null;
         AnimatedEmojiSpan.release(cell, animateOutAnimateEmoji);

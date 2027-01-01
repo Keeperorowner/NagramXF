@@ -10,6 +10,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 
 import java.util.ArrayList;
@@ -151,7 +152,7 @@ public final class LocalCustomEmojiUtils {
         }
         HashSet<Long> groupEmojiIds = null;
         if (dialogId < 0) {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
             if (chatFull != null && chatFull.emojiset != null) {
                 TLRPC.TL_messages_stickerSet set = MediaDataController.getInstance(currentAccount).getGroupStickerSetById(chatFull.emojiset);
                 if (set != null && set.documents != null) {

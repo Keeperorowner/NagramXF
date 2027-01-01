@@ -5,7 +5,10 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.PorterDuff;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
@@ -22,6 +25,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -82,7 +86,7 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
         message.date = date + 10;
         message.dialog_id = 1;
         message.flags = 257;
-        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         message.from_id.user_id = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
         message.id = 1;
         message.media = new TLRPC.TL_messageMediaDocument();
@@ -101,7 +105,7 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
         message.media.document.attributes.add(attributeImageSize);
         message.message = "";
         message.out = true;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = 0;
         messageObjects[0] = new MessageObject(UserConfig.selectedAccount, message, true, false);
         messageObjects[0].useCustomPhoto = true;
@@ -115,7 +119,7 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
         message.id = 2;
         message.media = new TLRPC.TL_messageMediaEmpty();
         message.out = false;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = 1;
         messageObjects[0].customReplyName = getString(R.string.StickerSizeDialogName);
         messageObjects[0].replyMessageObject = new MessageObject(UserConfig.selectedAccount, message, true, false);
@@ -132,14 +136,27 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
         message.reply_to.reply_to_msg_id = 2;
         message.media = new TLRPC.TL_messageMediaEmpty();
         message.out = false;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = 1;
         messageObjects[1] = new MessageObject(UserConfig.selectedAccount, message, true, false);
         messageObjects[1].skipAyuFiltering = true;
         messageObjects[1].replyMessageObject = messageObjects[0];
 
+        // Give the sample opaque corners so the same clipping as in chat is visible in the preview.
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inScaled = false;
+        options.inMutable = true;
+        Bitmap sample = BitmapFactory.decodeResource(getResources(), R.drawable.sticker, options);
+        if (sample != null) {
+            new Canvas(sample).drawColor(Theme.getColor(Theme.key_chat_outBubble, resourcesProvider) | 0xff000000, PorterDuff.Mode.DST_OVER);
+        }
+        BitmapDrawable sticker = sample == null ? null : new BitmapDrawable(getResources(), sample);
         for (int a = 0; a < cells.length; a++) {
-            cells[a] = new ChatMessageCell(context, UserConfig.selectedAccount, false, null, resourcesProvider);
+            cells[a] = new ChatMessageCell(context, UserConfig.selectedAccount, false, null, resourcesProvider) {
+                @Override protected Drawable getStickerPreviewDrawable() {
+                    return sticker != null ? sticker : super.getStickerPreviewDrawable();
+                }
+            };
             cells[a].setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {
 
                 @Override

@@ -4,6 +4,7 @@ import android.widget.Toast;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 
 import java.util.Arrays;
@@ -344,10 +345,9 @@ public class ErrorDatabase {
             "upload.getWebFile"));
 
     public static String getMethodName(TLObject method) {
-        var name = method.toString();
-        var start = name.indexOf("$") + 4;
-        var end = name.indexOf("@");
-        return name.substring(start, end).replace("_", ".");
+        if (method instanceof TLMethod<?> request) return request.getName();
+        String name = method.getClass().getSimpleName();
+        return (name.startsWith("TL_") ? name.substring(3) : name).replace('_', '.');
     }
 
     public static boolean isUserOnlyMethod(TLObject method) {

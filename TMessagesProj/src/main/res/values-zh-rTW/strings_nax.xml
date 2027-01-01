@@ -325,6 +325,11 @@
     <string name="FixLinkPreview">修復連結預覽</string>
     <string name="NoQuoteForwardShort">無引用</string>
     <string name="ViewDeleted">檢視已刪除訊息</string>
+    <string name="HideDeletedMessages">隱藏已刪除訊息</string>
+    <string name="ShowDeletedMessages">顯示已刪除訊息</string>
+    <string name="CombineDeleteOriginals">傳送成功後，為所有人刪除所選訊息中我傳送的原文</string>
+    <string name="PublishLocalTranscript">在聊天中分享轉錄文字</string>
+    <string name="PublishLocalTranscriptConfirm">要將轉錄文字加到這則語音訊息嗎？聊天中的所有人都能看到這些文字。</string>
     <string name="PasskeyLogin">Passkey 登入</string>
     <string name="PasskeyInfo2">此功能僅適用於允許使用者管理特權應用的信任設定的密碼管理器，例如 **Bitwarden** 和 **KeePassDX**。</string>
     <string name="PasskeyUnsupportedTitle">不支援的密碼管理器</string>

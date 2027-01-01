@@ -26,6 +26,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
@@ -59,6 +60,7 @@ public class SwipeActionsCell extends LinearLayout {
     private boolean attached;
 
     private final Runnable stepRunnable = this::advanceStep;
+    private final Runnable finishRunnable = this::finishCycle;
     private final Runnable restartRunnable = this::startCycle;
 
     public SwipeActionsCell(Context context) {
@@ -70,9 +72,8 @@ public class SwipeActionsCell extends LinearLayout {
 
         monetBackgroundDrawable = new ColorDrawable(Theme.getColor(Theme.key_windowBackgroundGray));
         shadowDrawable = Theme.getThemedDrawable(context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
-        helper = new SwipeActionsHelper(this, null);
-
         int currentAccount = UserConfig.selectedAccount;
+        helper = new SwipeActionsHelper(this, null, currentAccount);
         int now = (int) (System.currentTimeMillis() / 1000);
         String quoteText = LocaleController.getString(R.string.SwipeActionsPreviewQuote);
 
@@ -82,11 +83,11 @@ public class SwipeActionsCell extends LinearLayout {
         replyMessage.dialog_id = 1;
         replyMessage.flags = 257;
         replyMessage.id = 1;
-        replyMessage.from_id = new TLRPC.TL_peerUser();
+        replyMessage.from_id = new TLGen_Peer_peerUser();
         replyMessage.from_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
         replyMessage.media = new TLRPC.TL_messageMediaEmpty();
         replyMessage.out = true;
-        replyMessage.peer_id = new TLRPC.TL_peerUser();
+        replyMessage.peer_id = new TLGen_Peer_peerUser();
         replyMessage.peer_id.user_id = 1;
         MessageObject replyMessageObject = new MessageObject(currentAccount, replyMessage, true, false);
         replyMessageObject.skipAyuFiltering = true;
@@ -97,11 +98,11 @@ public class SwipeActionsCell extends LinearLayout {
         message.dialog_id = 1;
         message.flags = 257 | 8;
         message.id = 2;
-        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         message.from_id.user_id = 1;
         message.media = new TLRPC.TL_messageMediaEmpty();
         message.out = false;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
         message.reply_to = new TLRPC.TL_messageReplyHeader();
         message.reply_to.flags = 16 | 64 | 1024;
@@ -126,7 +127,6 @@ public class SwipeActionsCell extends LinearLayout {
     public void updateActions() {
         actions.clear();
         actions.addAll(SwipeAction.enabled());
-        helper.start(actions);
         if (attached) {
             restartCycle();
         } else {
@@ -141,7 +141,6 @@ public class SwipeActionsCell extends LinearLayout {
         slideOffset = 0f;
         cell.setTranslationX(0f);
         currentStep = 0;
-        helper.start(actions);
         invalidate();
         if (!actions.isEmpty()) {
             postDelayed(restartRunnable, 350L);
@@ -150,11 +149,13 @@ public class SwipeActionsCell extends LinearLayout {
 
     private void cancelCycle() {
         removeCallbacks(stepRunnable);
+        removeCallbacks(finishRunnable);
         removeCallbacks(restartRunnable);
         if (slideAnimator != null) {
             slideAnimator.cancel();
             slideAnimator = null;
         }
+        helper.stop();
     }
 
     private void startCycle() {
@@ -162,16 +163,15 @@ public class SwipeActionsCell extends LinearLayout {
             return;
         }
         currentStep = 0;
-        helper.start(actions);
+        helper.start(actions, cell.getTop() + cell.getMeasuredHeight() / 2f);
         animateSlideTo(AndroidUtilities.dp(SLIDE_OFFSET_DP), 320L, () -> {
             if (!attached || actions.isEmpty()) {
                 return;
             }
-            helper.update(slideOffset, 0f, 0f);
             if (actions.size() > 1) {
                 postDelayed(stepRunnable, STEP_DELAY_MS);
             } else {
-                postDelayed(this::finishCycle, HOLD_END_MS);
+                postDelayed(finishRunnable, HOLD_END_MS);
             }
         });
     }
@@ -188,9 +188,9 @@ public class SwipeActionsCell extends LinearLayout {
         } else if (NaConfig.INSTANCE.getSwipeActionsLoop().Bool() && actions.size() > 1 && currentStep < actions.size()) {
             currentStep = actions.size();
             helper.select(0);
-            postDelayed(this::finishCycle, HOLD_END_MS);
+            postDelayed(finishRunnable, HOLD_END_MS);
         } else {
-            postDelayed(this::finishCycle, HOLD_END_MS);
+            postDelayed(finishRunnable, HOLD_END_MS);
         }
     }
 
@@ -199,6 +199,7 @@ public class SwipeActionsCell extends LinearLayout {
             return;
         }
         animateSlideTo(0f, 240L, () -> {
+            helper.stop();
             if (attached && !actions.isEmpty()) {
                 postDelayed(restartRunnable, RESTART_DELAY_MS);
             }
@@ -229,6 +230,7 @@ public class SwipeActionsCell extends LinearLayout {
 
             @Override
             public void onAnimationEnd(Animator animation) {
+                slideAnimator = null;
                 if (!cancelled && onEnd != null) {
                     onEnd.run();
                 }
@@ -249,7 +251,6 @@ public class SwipeActionsCell extends LinearLayout {
         super.onDetachedFromWindow();
         attached = false;
         cancelCycle();
-        helper.detach();
         if (backgroundGradientDisposable != null) {
             backgroundGradientDisposable.dispose();
             backgroundGradientDisposable = null;

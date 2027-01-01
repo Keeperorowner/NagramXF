@@ -55,6 +55,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -92,8 +93,8 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
     private volatile boolean fragmentDestroyed;
     private RecyclerListView listView;
     private ListAdapter listAdapter;
-    private TLRPC.Chat fromChat;
-    private TLRPC.User fromUser;
+    private TLGen_Chat fromChat;
+    private TLGen_User fromUser;
     private String fileName;
     private String filePath;
     private int width;
@@ -139,8 +140,8 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
     public MessageDetailsActivity(MessageObject messageObject, MessageObject.GroupedMessages messageGroup) {
         this.messageObject = messageObject;
         this.messageGroup = messageGroup;
-        TLRPC.Peer dialogPeer = messageObject.messageOwner.peer_id;
-        TLRPC.Peer fromPeer = messageObject.messageOwner.from_id;
+        TLGen_Peer dialogPeer = messageObject.messageOwner.peer_id;
+        TLGen_Peer fromPeer = messageObject.messageOwner.from_id;
         if (dialogPeer != null && dialogPeer.channel_id != 0) {
             fromChat = getMessagesController().getChat(dialogPeer.channel_id);
         } else if (dialogPeer != null && dialogPeer.chat_id != 0) {
@@ -408,13 +409,13 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
             if (position == idRow) {
                 if (messageObject.isAyuDeleted()) return true;
                 if (ChatObject.isChannel(fromChat)) {
-                    TLRPC.TL_channels_exportMessageLink req = new TLRPC.TL_channels_exportMessageLink();
+                    TLMethod_channels_exportMessageLink req = new TLMethod_channels_exportMessageLink();
                     req.id = messageObject.getId();
                     req.channel = MessagesController.getInputChannel(fromChat);
                     req.thread = false;
                     getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         if (response != null) {
-                            TLRPC.TL_exportedMessageLink exportedMessageLink = (TLRPC.TL_exportedMessageLink) response;
+                            TLGen_ExportedMessageLink exportedMessageLink = (TLGen_ExportedMessageLink) response;
                             try {
                                 AndroidUtilities.addToClipboard(exportedMessageLink.link);
                                 BulletinFactory.of(this).createCopyLinkBulletin(exportedMessageLink.link.contains("/c/")).show();
@@ -462,7 +463,7 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
                     presentFragment(fragment);
                 }
             } else if (position == restrictionReasonRow) {
-                ArrayList<TLRPC.RestrictionReason> reasons = messageObject.messageOwner.restriction_reason;
+                ArrayList<TLGen_RestrictionReason> reasons = messageObject.messageOwner.restriction_reason;
                 LinearLayout ll = new LinearLayout(getParentActivity());
                 ll.setOrientation(LinearLayout.VERTICAL);
 
@@ -470,7 +471,7 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
                         .setView(ll)
                         .create();
 
-                for (TLRPC.RestrictionReason reason : reasons) {
+                for (TLGen_RestrictionReason reason : reasons) {
                     TextDetailSettingsCell cell = new TextDetailSettingsCell(getParentActivity());
                     cell.setBackground(Theme.getSelectorDrawable(false));
                     cell.setMultilineDetail(true);
@@ -728,7 +729,7 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
                             builder.append(messageObject.messageOwner.fwd_from.from_name).append('\n');
                         } else {
                             if (messageObject.messageOwner.fwd_from.from_id.channel_id != 0) {
-                                TLRPC.Chat chat = getMessagesController().getChat(messageObject.messageOwner.fwd_from.from_id.channel_id);
+                                TLGen_Chat chat = getMessagesController().getChat(messageObject.messageOwner.fwd_from.from_id.channel_id);
                                 builder.append(chat.title);
                                 builder.append("\n");
                                 if (!TextUtils.isEmpty(chat.username)) {
@@ -738,7 +739,7 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
                                 }
                                 builder.append(chat.id);
                             } else if (messageObject.messageOwner.fwd_from.from_id.user_id != 0) {
-                                TLRPC.User user = getMessagesController().getUser(messageObject.messageOwner.fwd_from.from_id.channel_id);
+                                TLGen_User user = getMessagesController().getUser(messageObject.messageOwner.fwd_from.from_id.channel_id);
                                 if (user != null) {
                                     builder.append(ContactsController.formatName(user.first_name, user.last_name));
                                     builder.append("\n");
@@ -798,9 +799,9 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
                         String value = String.format(Locale.US, "DC%d %s, %s", dc, getDCName(dc), getDCLocation(dc));
                         textCell.setTextAndValue("DC", value, divider);
                     } else if (position == restrictionReasonRow) {
-                        ArrayList<TLRPC.RestrictionReason> reasons = messageObject.messageOwner.restriction_reason;
+                        ArrayList<TLGen_RestrictionReason> reasons = messageObject.messageOwner.restriction_reason;
                         StringBuilder value = new StringBuilder();
-                        for (TLRPC.RestrictionReason reason : reasons) {
+                        for (TLGen_RestrictionReason reason : reasons) {
                             value.append(reason.reason);
                             value.append("-");
                             value.append(reason.platform);

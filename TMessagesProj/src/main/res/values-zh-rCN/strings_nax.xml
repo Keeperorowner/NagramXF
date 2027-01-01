@@ -330,6 +330,11 @@
     <string name="FixLinkPreview">修复链接预览</string>
     <string name="NoQuoteForwardShort">无引用</string>
     <string name="ViewDeleted">查看已删除消息</string>
+    <string name="HideDeletedMessages">隐藏已删除消息</string>
+    <string name="ShowDeletedMessages">显示已删除消息</string>
+    <string name="CombineDeleteOriginals">发送成功后，为所有人删除所选消息中我发送的原文</string>
+    <string name="PublishLocalTranscript">在聊天中分享转录文字</string>
+    <string name="PublishLocalTranscriptConfirm">将转录文字添加到这条语音消息吗？聊天中的所有人都能看到这些文字。</string>
     <string name="PasskeyLogin">Passkey 登录</string>
     <string name="PasskeyInfo2">此功能仅适用于允许用户管理特权应用的信任设置的密码管理器，例如 **Bitwarden** 和 **KeePassDX**。</string>
     <string name="PasskeyUnsupportedTitle">不支持的密码管理器</string>

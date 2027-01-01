@@ -37,7 +37,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.TLGen_MessageReactions;
+import org.telegram.tlgen.TLGen_RichMessage;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -460,8 +461,8 @@ public class AyuMessagesController {
     }
 
     private static boolean isSameRichMessage(TLRPC.Message oldMessage, TLRPC.Message newMessage) {
-        TL_iv.RichMessage oldRich = oldMessage.rich_message;
-        TL_iv.RichMessage newRich = newMessage.rich_message;
+        TLGen_RichMessage oldRich = oldMessage.rich_message;
+        TLGen_RichMessage newRich = newMessage.rich_message;
         if (oldRich == newRich) {
             return true;
         }
@@ -597,24 +598,31 @@ public class AyuMessagesController {
                 callback.accept(new AyuHistoryDeletion(dialogId, deleteDate, minId, maxId, messageIds, new ArrayList<>(), true));
                 return;
             }
-            executeAsync(() -> {
-                if (UserConfig.getInstance(account).getClientUserId() != userId) return;
-                ArrayList<Integer> savedIds = new ArrayList<>();
-                for (TLRPC.Message message : snapshot) {
-                    try {
-                        long topicId = AyuSavePreferences.resolveTopicId(account, message, dialogId);
-                        if (onMessageDeletedInner(new AyuSavePreferences(message, account, dialogId, topicId, message.id, deleteDate))) {
-                            savedIds.add(message.id);
-                        }
-                    } catch (Throwable e) {
-                        FileLog.e("saveHistory", e);
-                    }
-                }
-                if (UserConfig.getInstance(account).getClientUserId() == userId) {
-                    callback.accept(new AyuHistoryDeletion(dialogId, deleteDate, minId, maxId, messageIds, savedIds, true));
-                }
-            }, "saveHistory");
+            saveHistoryBatch(account, userId, dialogId, deleteDate, snapshot, savedIds ->
+                    callback.accept(new AyuHistoryDeletion(dialogId, deleteDate, minId, maxId, messageIds, savedIds, true)));
         });
+    }
+
+    /** 归档一个会话的一批消息，在归档线程回传实际保存的 ID。 */
+    public void saveHistoryBatch(int account, long userId, long dialogId, int deleteDate, ArrayList<TLRPC.Message> snapshot, Consumer<ArrayList<Integer>> onSaved) {
+        executeAsync(() -> {
+            ArrayList<Integer> savedIds = new ArrayList<>();
+            for (TLRPC.Message message : snapshot) {
+                if (UserConfig.getInstance(account).getClientUserId() != userId) return;
+                try {
+                    long topicId = AyuSavePreferences.resolveTopicId(account, message, dialogId);
+                    AyuSavePreferences prefs = new AyuSavePreferences(message, account, dialogId, topicId, message.id, deleteDate);
+                    if (prefs.getUserId() == userId && onMessageDeletedInner(prefs)) {
+                        savedIds.add(message.id);
+                    }
+                } catch (Throwable e) {
+                    FileLog.e("saveHistory", e);
+                }
+            }
+            if (UserConfig.getInstance(account).getClientUserId() == userId) {
+                onSaved.accept(savedIds);
+            }
+        }, "saveHistory");
     }
 
     /**
@@ -757,7 +765,7 @@ public class AyuMessagesController {
         }
     }
 
-    private void processDeletedReactions(long fakeMessageId, TLRPC.TL_messageReactions reactions) {
+    private void processDeletedReactions(long fakeMessageId, TLGen_MessageReactions reactions) {
         for (var reaction : reactions.results) {
             if (reaction.reaction instanceof TLRPC.TL_reactionEmpty) {
                 continue;

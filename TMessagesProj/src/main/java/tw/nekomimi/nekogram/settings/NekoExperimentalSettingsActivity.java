@@ -16,8 +16,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
 import org.telegram.ui.ActionBar.ActionBarLayout;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
@@ -40,6 +38,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellSelectBox;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.ui.PopupBuilder;
 import xyz.nextalone.nagram.NaConfig;
+import org.telegram.tlgen.*;
 
 @SuppressWarnings("unused")
 public class NekoExperimentalSettingsActivity extends BaseNekoXSettingsActivity {
@@ -210,14 +209,14 @@ public class NekoExperimentalSettingsActivity extends BaseNekoXSettingsActivity 
     protected void onCustomCellClick(View view, int position, float x, float y) {
         if (position == cellGroup.rows.indexOf(disableFilteringRow)) {
             sensitiveEnabled = !sensitiveEnabled;
-            TL_account.setContentSettings req = new TL_account.setContentSettings();
+            TLMethod_account_setContentSettings req = new TLMethod_account_setContentSettings();
             req.sensitive_enabled = sensitiveEnabled;
             AlertDialog progressDialog = new AlertDialog(getParentActivity(), 3);
             progressDialog.show();
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 progressDialog.dismiss();
                 if (error == null) {
-                    if (response instanceof TLRPC.TL_boolTrue && view instanceof TextCheckCell) {
+                    if (TLGen_Bool.boolTrue.is(response) && view instanceof TextCheckCell) {
                         ((TextCheckCell) view).setChecked(sensitiveEnabled);
                     }
                 } else {
@@ -265,10 +264,10 @@ public class NekoExperimentalSettingsActivity extends BaseNekoXSettingsActivity 
     }
 
     private void checkSensitive() {
-        TL_account.getContentSettings req = new TL_account.getContentSettings();
+        TLMethod_account_getContentSettings req = new TLMethod_account_getContentSettings();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                TL_account.contentSettings settings = (TL_account.contentSettings) response;
+                TLGen_account_ContentSettings settings = (TLGen_account_ContentSettings) response;
                 sensitiveEnabled = settings.sensitive_enabled;
                 sensitiveCanChange = settings.sensitive_can_change;
                 int count = listView.getChildCount();

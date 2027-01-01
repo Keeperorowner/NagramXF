@@ -25,7 +25,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -42,7 +42,7 @@ public class AdminedChannelCell extends FrameLayout implements Theme.Colorable {
     private SimpleTextView statusTextView;
     private AvatarDrawable avatarDrawable;
     private ImageView deleteButton;
-    private TLRPC.Chat currentChannel;
+    private TLGen_Chat currentChannel;
     private boolean isLast;
     private int currentAccount = UserConfig.selectedAccount;
     CheckBox2 checkBox;
@@ -88,7 +88,7 @@ public class AdminedChannelCell extends FrameLayout implements Theme.Colorable {
         }
     }
 
-    public void setChannel(TLRPC.Chat channel, boolean last) {
+    public void setChannel(TLGen_Chat channel, boolean last) {
         final String url = MessagesController.getInstance(currentAccount).linkPrefix + "/";
         currentChannel = channel;
         avatarImageView.setRoundRadius(AvatarCornerHelper.getAvatarRoundRadius(48.0f, channel != null && (ChatObject.isForum(channel) || ChatObject.isMonoForum(channel))));
@@ -107,7 +107,7 @@ public class AdminedChannelCell extends FrameLayout implements Theme.Colorable {
         avatarImageView.invalidate();
     }
 
-    public TLRPC.Chat getCurrentChannel() {
+    public TLGen_Chat getCurrentChannel() {
         return currentChannel;
     }
 

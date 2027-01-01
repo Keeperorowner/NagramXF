@@ -8,6 +8,7 @@
  */
 
 package com.radolyn.ayugram.database.entities;
+import org.telegram.tlgen.*;
 
 public abstract class AyuMessageBase {
     public long userId;
@@ -55,5 +56,5 @@ public abstract class AyuMessageBase {
     public byte[] documentAttributesSerialized; // for video/voice/etc.; TL serialized
     public String mimeType;
     public byte[] replyMarkupSerialized; // TL serialized TLRPC.ReplyMarkup for inline keyboards
-    public byte[] richMessageSerialized; // TL serialized TL_iv.RichMessage（Instant View 排版）
+    public byte[] richMessageSerialized; // TL serialized TLGen_RichMessage（Instant View 排版）
 }

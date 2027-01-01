@@ -1,9 +1,35 @@
 cmake_minimum_required(VERSION 3.6.0)
 
-# the voip targets get C++20 from their CXX_STANDARD (end of file); these flags reach every later target too
-set(CMAKE_CXX_FLAGS "-std=c++17 -DANDROID -g")
+# This file is included into jni/CMakeLists.txt, so it shares that directory's CMAKE_CXX_FLAGS, which apply to every
+# target there: flags for the voip targets only go in their target_compile_options, never in CMAKE_*_FLAGS.
+# The voip targets get C++20 from their CXX_STANDARD (end of file).
+# WebRTC and tgcalls C++ are compiled without LTO, which would make the link much longer; their C files are in LTO.
+set(VOIP_NO_LTO $<$<COMPILE_LANGUAGE:CXX>:-fno-lto>)
 
 include(${CMAKE_CURRENT_LIST_DIR}/webrtc_sources.cmake)
+
+# Keep per-connection Opus bitrate control without modifying the shared submodule.
+# Each ABI patches only its private copies, including the headers used by other callers.
+find_package(Git REQUIRED)
+set(call_overlay "${CMAKE_CURRENT_BINARY_DIR}/group_audio")
+set(call_patch "${CMAKE_CURRENT_LIST_DIR}/group-bitrate.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${call_patch}")
+foreach(name GroupInstanceCustomImpl.cpp GroupInstanceReferenceImpl.cpp GroupOpusDred.cpp GroupOpusDred.h
+        GroupReferenceFieldTrials.cpp GroupReferenceFieldTrials.h GroupReferenceFieldTrialsTest.cpp)
+    set(rel "tgcalls/group/${name}")
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tgcalls/${rel}" "${call_overlay}/${rel}" COPYONLY)
+    list(FIND TGCALLS_SOURCES "tgcalls/${rel}" idx)
+    if(NOT idx EQUAL -1)
+        list(REMOVE_AT TGCALLS_SOURCES ${idx})
+        list(INSERT TGCALLS_SOURCES ${idx} "${call_overlay}/${rel}")
+    endif()
+endforeach()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${CMAKE_CURRENT_BINARY_DIR}"
+        "${GIT_EXECUTABLE}" apply --no-index --ignore-space-change "${call_patch}"
+        WORKING_DIRECTORY "${call_overlay}" RESULT_VARIABLE patch_result)
+if(NOT patch_result EQUAL 0)
+    message(FATAL_ERROR "Cannot apply the custom group audio bitrate settings")
+endif()
 
 # WebRTC includes its dependencies at their Chromium checkout paths (third_party/opus/src/include/opus.h, ...):
 # map those paths onto the app's own copies instead of patching the sources
@@ -43,8 +69,8 @@ add_library(rnnoise STATIC
         voip/rnnoise/src/rnn_reader.c
         voip/rnnoise/src/rnn_reader.c
         voip/rnnoise/src/rnn.c)
-target_compile_options(rnnoise PUBLIC
-        -Wall -finline-functions -fno-strict-aliasing -O3 -frtti -Wno-unknown-pragmas -funroll-loops -fexceptions -fno-math-errno)
+target_compile_options(rnnoise PRIVATE
+        -Wall -finline-functions -fno-strict-aliasing -frtti -Wno-unknown-pragmas -funroll-loops -fexceptions -fno-math-errno)
 set_target_properties(rnnoise PROPERTIES
         ANDROID_ARM_MODE arm)
 target_compile_definitions(rnnoise PRIVATE
@@ -96,7 +122,6 @@ add_library(srtp STATIC
         third_party/libsrtp/crypto/replay/rdb.c
         third_party/libsrtp/crypto/replay/rdbx.c
         third_party/libsrtp/srtp/srtp.c)
-target_compile_options(srtp PRIVATE -Os)
 target_compile_definitions(srtp PRIVATE
         PACKAGE_VERSION="2.6.0" PACKAGE_STRING="libsrtp2 2.6.0" HAVE_CONFIG_H OPENSSL GCM
         HAVE_STDLIB_H HAVE_STRING_H HAVE_STDINT_H HAVE_INTTYPES_H HAVE_INT16_T HAVE_INT32_T HAVE_INT8_T
@@ -121,6 +146,7 @@ add_library(sframe STATIC
         third_party/sframe/src/result.cpp
         third_party/sframe/src/sframe.cpp)
 set_target_properties(sframe PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(sframe PRIVATE ${VOIP_NO_LTO})
 target_compile_definitions(sframe PRIVATE BORINGSSL)
 target_include_directories(sframe PUBLIC ${CMAKE_BINARY_DIR}/sframe_generated third_party/sframe/include)
 target_include_directories(sframe PRIVATE third_party/boringssl/include)
@@ -131,8 +157,8 @@ add_library(tgcalls_tp STATIC
         third_party/pffft/src/fftpack.c
         third_party/pffft/src/pffft.c
 )
-target_compile_options(tgcalls_tp PUBLIC
-        -finline-functions -ffast-math -Os )
+target_compile_options(tgcalls_tp PRIVATE
+        -finline-functions -ffast-math ${VOIP_NO_LTO})
 set_target_properties(tgcalls_tp PROPERTIES
         ANDROID_ARM_MODE arm)
 target_compile_definitions(tgcalls_tp PUBLIC
@@ -158,8 +184,8 @@ add_library(tgcalls STATIC
         ${TGCALLS_SOURCES}
         ${WEBRTC_SOURCES}
 )
-target_compile_options(tgcalls PUBLIC
-        -Wall -finline-functions -ffast-math -Wno-error=c++11-narrowing-const-reference)
+target_compile_options(tgcalls PRIVATE
+        -Wall -finline-functions -ffast-math -Wno-error=c++11-narrowing-const-reference ${VOIP_NO_LTO})
 set_target_properties(tgcalls PROPERTIES
         ANDROID_ARM_MODE arm)
 target_compile_definitions(tgcalls PUBLIC
@@ -167,6 +193,12 @@ target_compile_definitions(tgcalls PUBLIC
 # Opus DRED (tgcalls group/GroupOpusDred.h): the WebRTC fork's DRED patch and libopus built with DRED
 # (prebuild/build_opus.sh); a call still gets DRED only with the weights blob the app passes.
 target_compile_definitions(tgcalls PRIVATE TGCALLS_ENABLE_OPUS_DRED=1)
+# AV1 is received (MediaCodec where the device decodes it in hardware, else dav1d) and never sent: no SVT-AV1 here.
+# voipandroid does not link tgcalls and needs the same flags: its AndroidInterface has to override the AV1 factories in
+# every build that has them.
+set(TGCALLS_AV1_DEFINITIONS TGCALLS_ENABLE_AV1=1 TGCALLS_AV1_DECODE_ONLY=1)
+target_compile_definitions(tgcalls PRIVATE ${TGCALLS_AV1_DEFINITIONS})
+target_include_directories(tgcalls BEFORE PRIVATE "${call_overlay}/tgcalls" tgcalls/tgcalls/group)
 target_include_directories(tgcalls PUBLIC
         ./
         voip
@@ -259,12 +291,13 @@ add_library(voipandroid STATIC
         voip/CallAudioDeviceModule.cpp
         ${WEBRTC_ANDROID_SDK_SOURCES}
 )
-target_compile_options(voipandroid PUBLIC
-        -Wall -finline-functions -ffast-math -fexceptions)
+target_compile_options(voipandroid PRIVATE
+        -Wall -finline-functions -ffast-math -fexceptions ${VOIP_NO_LTO})
 set_target_properties(voipandroid PROPERTIES
         ANDROID_ARM_MODE arm)
 target_compile_definitions(voipandroid PUBLIC
         WEBRTC_HAVE_DCSCTP RTC_DISABLE_TRACE_EVENTS WEBRTC_OPUS_SUPPORT_120MS_PTIME=1 BWE_TEST_LOGGING_COMPILE_TIME_ENABLE=0 ABSL_ALLOCATOR_NOTHROW=1 WEBRTC_NS_FLOAT WEBRTC_WITHOUT_RUST WEBRTC_INCLUDE_INTERNAL_AUDIO_DEVICE HAVE_PTHREAD RTC_ENABLE_VP9 RTC_ENABLE_H265 WEBRTC_POSIX WEBRTC_LINUX WEBRTC_ANDROID WEBRTC_USE_H264 NDEBUG WEBRTC_HAVE_SCTP WEBRTC_APM_DEBUG_DUMP=0 WEBRTC_OPUS_VARIABLE_COMPLEXITY=0 HAVE_NETINET_IN_H HAVE_WEBRTC_VIDEO)
+target_compile_definitions(voipandroid PRIVATE ${TGCALLS_AV1_DEFINITIONS})
 target_include_directories(voipandroid PUBLIC
         ./
         voip

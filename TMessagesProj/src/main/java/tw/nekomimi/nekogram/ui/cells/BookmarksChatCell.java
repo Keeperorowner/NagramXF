@@ -17,7 +17,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -84,7 +84,7 @@ public class BookmarksChatCell extends FrameLayout {
         needDivider = divider;
         boolean useSolar = NaConfig.INSTANCE.getIconReplacements().Int() == IconsResources.ICON_REPLACE_SOLAR;
 
-        if (peer instanceof TLRPC.User user) {
+        if (peer instanceof TLGen_User user) {
             if (UserObject.isUserSelf(user)) {
                 CombinedDrawable combinedDrawable = Theme.createCircleDrawableWithIcon(dp(40), useSolar ? R.drawable.chats_saved : R.drawable.chats_saved);
                 combinedDrawable.setIconSize(dp(20), dp(20));
@@ -97,7 +97,7 @@ public class BookmarksChatCell extends FrameLayout {
                 imageView.setForUserOrChat(user, avatarDrawable);
             }
             imageView.setRoundRadius(org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(40.0f));
-        } else if (peer instanceof TLRPC.Chat chat) {
+        } else if (peer instanceof TLGen_Chat chat) {
             AvatarDrawable avatarDrawable = new AvatarDrawable();
             avatarDrawable.setInfo(chat);
             imageView.setRoundRadius(org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(40.0f, ChatObject.isForum(chat) || ChatObject.isMonoForum(chat)));

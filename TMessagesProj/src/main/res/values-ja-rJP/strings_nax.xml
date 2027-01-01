@@ -323,6 +323,11 @@
     <string name="FixLinkPreview">リンクプレビューを改善</string>
     <string name="NoQuoteForwardShort">引用なし</string>
     <string name="ViewDeleted">削除済みを表示</string>
+    <string name="HideDeletedMessages">削除済みメッセージを隠す</string>
+    <string name="ShowDeletedMessages">削除済みメッセージを表示</string>
+    <string name="CombineDeleteOriginals">送信成功後、選択した自分の元のメッセージを全員から削除する</string>
+    <string name="PublishLocalTranscript">文字起こしをチャットで共有</string>
+    <string name="PublishLocalTranscriptConfirm">この音声メッセージに文字起こしを追加しますか？チャットの全員が読めるようになります。</string>
     <string name="PasskeyLogin">パスキーログイン</string>
     <string name="PasskeyInfo2">この機能は、**Bitwarden** や **KeePassDX** など、特権アプリの信頼設定をユーザーが管理できるパスワードマネージャーでのみ動作します。</string>
     <string name="PasskeyUnsupportedTitle">非対応のパスワードマネージャー</string>

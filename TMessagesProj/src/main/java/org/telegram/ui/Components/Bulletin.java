@@ -74,6 +74,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.support.SparseLongArray;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -1834,13 +1835,20 @@ public class Bulletin {
 
         private ReactionsContainerLayout reactionsContainerLayout;
         private SparseLongArray newMessagesByIds;
+        private final boolean observeForwardedMessages;
         private final BaseFragment fragment;
         private final int messagesCount;
 
         public LottieLayoutWithReactions(BaseFragment fragment, int messagesCount) {
+            this(fragment, messagesCount, null);
+        }
+
+        LottieLayoutWithReactions(BaseFragment fragment, int messagesCount, SparseLongArray confirmedIds) {
             super(fragment.getContext(), fragment.getResourceProvider());
             this.fragment = fragment;
             this.messagesCount = messagesCount;
+            observeForwardedMessages = confirmedIds == null;
+            newMessagesByIds = confirmedIds == null ? null : confirmedIds.clone();
             init();
         }
 
@@ -1911,7 +1919,7 @@ public class Bulletin {
                         BaseFragment baseFragment = LaunchActivity.getLastFragment();
                         TLRPC.Document document;
                         if (visibleReaction.documentId == 0) {
-                            TLRPC.TL_availableReaction availableReaction = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsMap().get(visibleReaction.emojicon);
+                            TLGen_AvailableReaction availableReaction = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsMap().get(visibleReaction.emojicon);
                             if (availableReaction == null) {
                                 return;
                             }
@@ -1946,13 +1954,17 @@ public class Bulletin {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            NotificationCenter.getInstance(UserConfig.selectedAccount).addWeakObserver(this, NotificationCenter.savedMessagesForwarded);
+            if (observeForwardedMessages) {
+                NotificationCenter.getInstance(UserConfig.selectedAccount).addWeakObserver(this, NotificationCenter.savedMessagesForwarded);
+            }
         }
 
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
-            NotificationCenter.getInstance(UserConfig.selectedAccount).removeObserver(this, NotificationCenter.savedMessagesForwarded);
+            if (observeForwardedMessages) {
+                NotificationCenter.getInstance(UserConfig.selectedAccount).removeObserver(this, NotificationCenter.savedMessagesForwarded);
+            }
         }
 
         public void hideReactionsDialog() {
@@ -1971,7 +1983,7 @@ public class Bulletin {
 
         @Override
         public void didReceivedNotification(int id, int account, Object... args) {
-            if (id == NotificationCenter.savedMessagesForwarded) {
+            if (observeForwardedMessages && id == NotificationCenter.savedMessagesForwarded) {
                 newMessagesByIds = (SparseLongArray) args[0];
             }
         }

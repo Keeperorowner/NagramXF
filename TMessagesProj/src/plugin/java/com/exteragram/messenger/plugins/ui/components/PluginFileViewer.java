@@ -14,7 +14,9 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.TLGen_Page_page;
+import org.telegram.tlgen.TLGen_Peer_peerUser;
+import org.telegram.tlgen.TLGen_WebPage_webPage;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
@@ -94,11 +96,11 @@ public final class PluginFileViewer {
 
     private MessageObject createMessageObject(File file, String fileName) {
         String text = FileUtil.readUtf8String(file);
-        TL_iv.TL_page tL_page = new TL_iv.TL_page();
+        TLGen_Page_page tL_page = new TLGen_Page_page();
         tL_page.local = file;
         tL_page.url = fileName;
         MarkdownUtils.appendPreformattedBlocks(tL_page.blocks, text, "python", MAX_BLOCK_LENGTH);
-        TLRPC.TL_webPage tL_webPage = new TLRPC.TL_webPage();
+        TLGen_WebPage_webPage tL_webPage = new TLGen_WebPage_webPage();
         tL_webPage.id = file.getAbsolutePath().hashCode();
         tL_webPage.url = fileName;
         tL_webPage.display_url = fileName;
@@ -111,10 +113,10 @@ public final class PluginFileViewer {
         tL_message.date = (int) (System.currentTimeMillis() / 1000);
         tL_message.message = fileName;
         tL_message.out = true;
-        TLRPC.TL_peerUser peer = new TLRPC.TL_peerUser();
+        TLGen_Peer_peerUser peer = new TLGen_Peer_peerUser();
         peer.user_id = clientUserId;
         tL_message.peer_id = peer;
-        TLRPC.TL_peerUser fromPeer = new TLRPC.TL_peerUser();
+        TLGen_Peer_peerUser fromPeer = new TLGen_Peer_peerUser();
         fromPeer.user_id = clientUserId;
         tL_message.from_id = fromPeer;
         TLRPC.TL_messageMediaWebPage mediaWebPage = new TLRPC.TL_messageMediaWebPage();

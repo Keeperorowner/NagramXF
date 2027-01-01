@@ -14,6 +14,7 @@ plugins {
     id 'com.google.firebase.crashlytics'
     id 'org.telegram.build-plugin'
     id 'org.telegram.build-app-plugin'
+    id 'org.telegram.tl-methods'
     id 'idea'
 }
 
@@ -36,7 +37,6 @@ idea {
             file('jni/third_party/sframe'),
             file('jni/third_party/xiph'),
             file('jni/third_party/libprisma'),
-            file('jni/third_party/boost-regex'),
             file('jni/tgcalls'),
             file('jni/tlottie'),
             file('jni/boringssl'),
@@ -537,8 +537,102 @@ tasks.register("generateChaquopyBuildJson", ChaquopyBuildJson) {
     outFile.set(layout.buildDirectory.file('generated/chaquopyBuildJson/chaquopy/build.json'))
 }
 
+// Event keys are simple names. Class lookup uses the full binary name, including the owner.
+abstract class GenerateLegacyTLNamesTask extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getNamesFile()
+
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getProtocolSources()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void generate() {
+        def groups = [request: new TreeMap(), update: new TreeMap()]
+        def aliases = new TreeMap<String, String>()
+        def protocol = protocolSources.dir('org/telegram/tlgen').get().asFile
+        namesFile.get().asFile.eachLine('UTF-8') { line ->
+            def parts = line.tokenize()
+            if (!parts || parts[0].startsWith('#')) return
+            if (parts.size() != 2) throw new GradleException("Invalid TL name mapping: $line")
+            String name = parts[1]
+            // An enum value or a parameterized type cannot stand in for a constructible class.
+            if ((name ==~ /TL(Gen|Method)_\w+/) && new File(protocol, name + '.java').isFile()) {
+                if (!(parts[0] ==~ /(?:TLRPC|TL_\w+)\.\w+/)) throw new GradleException("Invalid TL alias: $line")
+                String prefix = parts[0].startsWith('TLRPC.') ? 'org.telegram.tgnet.' : 'org.telegram.tgnet.tl.'
+                String binary = prefix + parts[0].replace('.', '$')
+                if (aliases.put(binary, name) != null) throw new GradleException("Duplicate TL alias: $binary")
+            }
+            def group
+            if (name.startsWith('TLMethod_')) {
+                group = groups.request
+            } else if (name.startsWith('TLGen_Update_') || name.startsWith('TLGen_Updates_')) {
+                group = groups.update
+            } else {
+                return
+            }
+            if (!(name ==~ /\w+/) || !(parts[0] ==~ /\w+\.\w+/) || group.containsKey(name)) {
+                throw new GradleException("Invalid or duplicate TL event mapping: $line")
+            }
+            group[name] = parts[0].substring(parts[0].lastIndexOf('.') + 1)
+        }
+        def target = outputDir.file('org/telegram/messenger/LegacyTLNameTable.java').get().asFile
+        target.parentFile.mkdirs()
+        target.withWriter('UTF-8') { writer ->
+            writer.write('package org.telegram.messenger;\n\nfinal class LegacyTLNameTable {\n')
+            groups.each { kind, names ->
+                if (!names) throw new GradleException("No TL $kind names found")
+                writer.write("    static String ${kind}(String name) {\n        switch (name) {\n")
+                names.each { current, legacy ->
+                    writer.write("            case \"${current}\": return \"${legacy}\";\n")
+                }
+                writer.write('            default: return name;\n        }\n    }\n')
+            }
+            writer.write('}\n')
+        }
+        def lookup = outputDir.file('org/telegram/tlgen/TLClassAliases.java').get().asFile
+        lookup.parentFile.mkdirs()
+        lookup.withWriter('UTF-8') { writer ->
+            writer.write('package org.telegram.tlgen;\n\npublic final class TLClassAliases {\n')
+            writer.write('    private TLClassAliases() {}\n')
+            writer.write('    public static Class<?> lookup(String name) {\n        switch (name.hashCode() & 15) {\n')
+            // Split the switches to stay under the JVM method size limit.
+            def buckets = aliases.groupBy { key, value -> key.hashCode() & 15 }
+            buckets.keySet().sort().each { bucket ->
+                writer.write("            case ${bucket}: return lookup${bucket}(name);\n")
+            }
+            writer.write('            default: return null;\n        }\n    }\n')
+            buckets.each { bucket, entries ->
+                writer.write("    private static Class<?> lookup${bucket}(String name) {\n        switch (name) {\n")
+                entries.each { binary, type ->
+                    writer.write("            case \"${binary}\": return ${type}.class;\n")
+                }
+                writer.write('            default: return null;\n        }\n    }\n')
+            }
+            writer.write('}\n')
+        }
+        // Keep importable namespace classes when every nested type moved to a generated class.
+        ['TL_aicompose', 'TL_communities', 'TL_feed', 'TL_forum', 'TL_fragment', 'TL_payments', 'TL_toncenter', 'TL_update'].each { owner ->
+            def source = outputDir.file("org/telegram/tgnet/tl/${owner}.java").get().asFile
+            source.parentFile.mkdirs()
+            source.setText("package org.telegram.tgnet.tl;\npublic final class ${owner} { private ${owner}() {} }\n", 'UTF-8')
+        }
+    }
+}
+
+def generatedProtocolSources = tasks.named('generateTlMethods').flatMap { it.outputDir }
+def generateLegacyTLNames = tasks.register('generateLegacyTLNames', GenerateLegacyTLNamesTask) {
+    namesFile.set(rootProject.layout.projectDirectory.file('Tools/old_method_names.txt'))
+    protocolSources.set(generatedProtocolSources)
+}
+
 androidComponents {
     onVariants(selector().all()) { variant ->
+        variant.sources.java.addGeneratedSourceDirectory(generateLegacyTLNames, { it.outputDir })
         boolean isPluginFlavor = variant.name.startsWith('plugin')
         variant.outputs.forEach { output ->
             String first = "NagramXF-v${verName}(${verCode})"
@@ -606,10 +700,11 @@ dependencies {
     implementation "androidx.media3:media3-exoplayer-hls:$media3Version"
     implementation "androidx.media3:media3-decoder-ffmpeg:$media3Version"
     implementation "androidx.media3:media3-session:$media3Version"
+    implementation "androidx.media3:media3-effect:$media3Version"
+    implementation "androidx.media3:media3-transformer:$media3Version"
     implementation project(':TMessagesProj_Modules:jlatexmath')
     implementation project(':TMessagesProj_Modules:webrtc')
-    // vendored zxing sources were removed upstream; QR now goes through the maven artifact
-    implementation 'com.google.zxing:core:3.5.4'
+    implementation 'com.google.zxing:core:3.6.0'
     implementation 'com.neovisionaries:nv-websocket-client:2.14'
     implementation 'org.nanohttpd:nanohttpd:2.3.1'
     compileOnly 'org.checkerframework:checker-qual:2.5.2'

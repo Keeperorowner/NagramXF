@@ -11,8 +11,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 
@@ -307,16 +306,16 @@ public class FeedChatIntegration {
             return;
         }
         for (int i = 0; i < pendingReactionIds.size(); i++) {
-            TLRPC.TL_messages_getMessagesReactions request = new TLRPC.TL_messages_getMessagesReactions();
+            TLMethod_messages_getMessagesReactions request = new TLMethod_messages_getMessagesReactions();
             request.peer = MessagesController.getInstance(currentAccount).getInputPeer(pendingReactionIds.keyAt(i));
             request.id.addAll(pendingReactionIds.valueAt(i));
             ConnectionsManager.getInstance(currentAccount).bindRequestToGuid(ConnectionsManager.getInstance(currentAccount).sendRequest(request, (RequestDelegate) (response, error) -> {
-                if (response instanceof TLRPC.Updates) {
-                    TLRPC.Updates updates = (TLRPC.Updates) response;
+                if (response instanceof TLGen_Updates) {
+                    TLGen_Updates updates = (TLGen_Updates) response;
                     for (int j = 0; j < updates.updates.size(); j++) {
-                        TLRPC.Update update = updates.updates.get(j);
-                        if (update instanceof TL_update.TL_updateMessageReactions) {
-                            ((TL_update.TL_updateMessageReactions) update).updateUnreadState = false;
+                        TLGen_Update update = updates.updates.get(j);
+                        if (update instanceof TLGen_Update_updateMessageReactions) {
+                            ((TLGen_Update_updateMessageReactions) update).updateUnreadState = false;
                         }
                     }
                     MessagesController.getInstance(currentAccount).processUpdates(updates, false);
