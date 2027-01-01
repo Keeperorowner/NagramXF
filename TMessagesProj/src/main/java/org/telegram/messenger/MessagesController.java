@@ -16347,7 +16347,10 @@ public class MessagesController extends BaseController implements NotificationCe
                     dialogs_read_outbox_max.put(d.id, Math.max(value, d.read_outbox_max_id));
                 }
 
-                getMessagesStorage().getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
+                getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                    ArrayList<Long> cachedPinnedOrder = new ArrayList<>();
+                    int cachedMaxPinnedNum = getMessagesStorage().getPinnedDialogsSync(folderId, cachedPinnedOrder);
+                    AndroidUtilities.runOnUIThread(() -> {
                     loadingPinnedDialogs.delete(folderId);
                     applyDialogsNotificationsSettings(newPinnedDialogs);
                     boolean changed = false;
@@ -16384,6 +16387,38 @@ public class MessagesController extends BaseController implements NotificationCe
                         pinnedNum++;
                     }
 
+                    maxPinnedNum = Math.max(maxPinnedNum, cachedMaxPinnedNum);
+                    HashSet<Long> addedSecretIds = null;
+                    if (!newPinnedDialogs.isEmpty()) {
+                        for (int a = 0; a < cachedPinnedOrder.size(); a++) {
+                            long did = cachedPinnedOrder.get(a);
+                            if (!DialogObject.isEncryptedDialog(did)) {
+                                continue;
+                            }
+                            boolean alreadyPresent = false;
+                            for (int b = 0; b < newPinnedDialogs.size(); b++) {
+                                if (newPinnedDialogs.get(b).id == did) {
+                                    alreadyPresent = true;
+                                    break;
+                                }
+                            }
+                            if (alreadyPresent) {
+                                continue;
+                            }
+                            TLRPC.Dialog placeholder = new TLRPC.TL_dialog();
+                            placeholder.id = did;
+                            if (a < newPinnedDialogs.size()) {
+                                newPinnedDialogs.add(a, placeholder);
+                            } else {
+                                newPinnedDialogs.add(placeholder);
+                            }
+                            if (addedSecretIds == null) {
+                                addedSecretIds = new HashSet<>();
+                            }
+                            addedSecretIds.add(did);
+                        }
+                    }
+
                     ArrayList<Long> pinnedDialogs = new ArrayList<>();
                     if (!newPinnedDialogs.isEmpty()) {
                         putUsers(res.users, false);
@@ -16395,12 +16430,19 @@ public class MessagesController extends BaseController implements NotificationCe
                             dialog.pinnedNum = (N - a) + maxPinnedNum;
 
                             pinnedDialogs.add(dialog.id);
+                            // always persist the new position: putDialogs(toCache, 1) below
+                            // skips rows that already exist, so a pinned dialog that is not
+                            // in memory yet would keep its old position in the database
+                            // and the old order would return on the next launch
+                            dids.add(dialog.id);
+                            pinned.add(dialog.pinnedNum);
+                            if (addedSecretIds != null && addedSecretIds.contains(dialog.id)) {
+                                continue;
+                            }
                             TLRPC.Dialog d = dialogs_dict.get(dialog.id);
                             if (d != null) {
                                 d.pinned = true;
                                 d.pinnedNum = dialog.pinnedNum;
-                                dids.add(dialog.id);
-                                pinned.add(dialog.pinnedNum);
                             } else {
                                 added = true;
                                 dialogs_dict.put(dialog.id, dialog);
@@ -16443,7 +16485,8 @@ public class MessagesController extends BaseController implements NotificationCe
                     getMessagesStorage().putDialogs(toCache, 1);
                     getUserConfig().setPinnedDialogsLoaded(folderId, true);
                     getUserConfig().saveConfig(false);
-                }));
+                });
+                });
             }
         });
     }

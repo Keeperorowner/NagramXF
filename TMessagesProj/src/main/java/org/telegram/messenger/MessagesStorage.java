@@ -4074,6 +4074,7 @@ public class MessagesStorage extends BaseController {
 
     private void saveDialogFilterInternal(MessagesController.DialogFilter filter, boolean atBegin, boolean peers) {
         SQLitePreparedStatement state = null;
+        boolean transactionStarted = false;
         try {
             if (!dialogFilters.contains(filter)) {
                 if (atBegin) {
@@ -4113,9 +4114,12 @@ public class MessagesStorage extends BaseController {
             entitiesBuffer.reuse();
             state = null;
             if (peers) {
+                // delete and reinsert in the same transaction, so an interrupted
+                // save cannot leave the folder without its saved peers
+                database.beginTransaction();
+                transactionStarted = true;
                 database.executeFast("DELETE FROM dialog_filter_ep WHERE id = " + filter.id).stepThis().dispose();
                 database.executeFast("DELETE FROM dialog_filter_pin_v2 WHERE id = " + filter.id).stepThis().dispose();
-                database.beginTransaction();
                 state = database.executeFast("REPLACE INTO dialog_filter_pin_v2 VALUES(?, ?, ?)");
                 for (int a = 0, N = filter.alwaysShow.size(); a < N; a++) {
                     long key = filter.alwaysShow.get(a);
@@ -4149,15 +4153,21 @@ public class MessagesStorage extends BaseController {
                 state.dispose();
                 state = null;
                 database.commitTransaction();
+                transactionStarted = false;
             }
         } catch (Exception e) {
             checkSQLException(e);
         } finally {
-            if (database != null) {
-                database.commitTransaction();
-            }
             if (state != null) {
                 state.dispose();
+            }
+            if (database != null && transactionStarted) {
+                try {
+                    database.executeFast("ROLLBACK").stepThis().dispose();
+                } catch (Exception ignore) {
+                }
+                // native commitTransaction ignores errors; calling it clears inTransaction
+                database.commitTransaction();
             }
         }
     }
@@ -4352,6 +4362,7 @@ public class MessagesStorage extends BaseController {
                                 }
                             }
                         }
+                        ArrayList<Long> oldPinnedOrder = new ArrayList<>();
                         for (int c = 0, N2 = filter.pinnedDialogs.size(); c < N2; c++) {
                             long did = filter.pinnedDialogs.keyAt(c);
                             if (DialogObject.isEncryptedDialog(did)) {
@@ -4359,6 +4370,11 @@ public class MessagesStorage extends BaseController {
                             }
                             existingDialogsIds.add(did);
                             existingIds.remove(did);
+                            oldPinnedOrder.add(did);
+                        }
+                        if (oldPinnedOrder.size() > 1) {
+                            final LongSparseIntArray prevPinned = filter.pinnedDialogs;
+                            Collections.sort(oldPinnedOrder, (o1, o2) -> Integer.compare(prevPinned.get(o1), prevPinned.get(o2)));
                         }
 
                         filter.pinnedDialogs.clear();
@@ -4379,6 +4395,11 @@ public class MessagesStorage extends BaseController {
                                 }
                             }
                             filter.pinnedDialogs.put(id, index);
+                            if (!changed && (b >= oldPinnedOrder.size() || !id.equals(oldPinnedOrder.get(b)))) {
+                                // an order-only change must be saved too, otherwise the
+                                // new order lives in memory and the old one returns on restart
+                                changed = true;
+                            }
                             existingIds.remove(id);
                             if (!existingDialogsIds.remove(id)) {
                                 changed = true;
@@ -4461,7 +4482,7 @@ public class MessagesStorage extends BaseController {
                                     if (!filter.alwaysShow.contains(id)) {
                                         filter.alwaysShow.add(id);
                                     }
-                                    filter.pinnedDialogs.put(id, filter.pinnedDialogs.size() + 1);
+                                    filter.pinnedDialogs.put(id, filter.pinnedDialogs.size());
                                     if (!dialogsToLoadMap.containsKey(id)) {
                                         dialogsToLoad.add(id);
                                         dialogsToLoadMap.put(id, peer);
@@ -19510,6 +19531,30 @@ public class MessagesStorage extends BaseController {
                 }
             }
         });
+    }
+
+    public int getPinnedDialogsSync(int folderId, ArrayList<Long> order) {
+        int maxPinnedNum = 0;
+        SQLiteCursor cursor = null;
+        try {
+            cursor = database.queryFinalized("SELECT did, pinned FROM dialogs WHERE pinned > 0 AND folder_id = ? ORDER BY pinned DESC", folderId);
+            while (cursor.next()) {
+                long did = cursor.longValue(0);
+                int pinned = cursor.intValue(1);
+                if (DialogObject.isFolderDialogId(did)) {
+                    continue;
+                }
+                maxPinnedNum = Math.max(maxPinnedNum, pinned);
+                order.add(did);
+            }
+        } catch (Exception e) {
+            checkSQLException(e);
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+        return maxPinnedNum;
     }
 
     public void setDialogsPinned(ArrayList<Long> dids, ArrayList<Integer> pinned) {
