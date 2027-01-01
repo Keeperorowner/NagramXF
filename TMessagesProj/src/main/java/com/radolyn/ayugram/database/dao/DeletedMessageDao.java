@@ -176,8 +176,8 @@ public interface DeletedMessageDao {
     @Query("UPDATE deletedmessage SET mediaPath = :newPath WHERE userId = :userId AND dialogId = :dialogId AND messageId = :messageId AND (mediaPath IS NULL OR mediaPath = '')")
     void updateMediaPathIfEmpty(long userId, long dialogId, int messageId, String newPath);
 
-    @Query("UPDATE deletedmessage SET mediaPath = NULL WHERE mediaPath = :mediaPath")
-    void clearMediaPath(String mediaPath);
+    @Query("UPDATE deletedmessage SET mediaPath = NULL WHERE mediaPath IN (:mediaPaths)")
+    void clearMediaPaths(List<String> mediaPaths);
 
     @Query("UPDATE deletedmessage SET mediaPath = NULL, documentType = 0 WHERE mediaPath IS NOT NULL")
     void clearAllMediaPaths();

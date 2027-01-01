@@ -1324,7 +1324,7 @@ public abstract class AyuMessageUtils {
                 outputStream.write(readBuffer, 0, bytesRead);
             }
             outputFile.setLastModified(System.currentTimeMillis());
-            AyuMessagesController.trimAttachmentsFolderToLimit(outputFile);
+            AyuMessagesController.trimAttachmentsFolderToLimitAsync(outputFile, null);
             if (BuildVars.LOGS_ENABLED) {
                 Log.d(TAG, "Successfully decrypted and saved media to: " + outputFile.getAbsolutePath());
             }

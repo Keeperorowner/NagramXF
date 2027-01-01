@@ -1043,8 +1043,8 @@ public class NekoAyuSpySettingsActivity extends BaseNekoXSettingsActivity {
                         return;
                     }
                     NaConfig.INSTANCE.getAttachmentFolderSizeLimitPreset().setConfigInt(attachmentLimitPresetIndices[index]);
-                    AyuMessagesController.trimAttachmentsFolderToLimit();
-                    AyuData.loadSizes(NekoAyuSpySettingsActivity.this::refreshAyuDataSize);
+                    AyuMessagesController.trimAttachmentsFolderToLimitAsync(null,
+                            () -> AyuData.loadSizes(NekoAyuSpySettingsActivity.this::refreshAyuDataSize));
                 });
                 return slideChooseView;
             }
