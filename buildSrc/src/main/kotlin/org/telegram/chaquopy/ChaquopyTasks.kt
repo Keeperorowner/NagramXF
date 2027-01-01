@@ -317,6 +317,8 @@ abstract class ChaquopyPipDownload @Inject constructor() : DefaultTask() {
     fun download() {
         val python = findHostPython()
         val dir = wheelsDir.get().asFile
+        // pip keeps wheels of previously pinned versions, and the freeze would package both.
+        if (!dir.deleteRecursively()) throw GradleException("could not clean $dir")
         dir.mkdirs()
         val args = mutableListOf(python, "-m", "pip", "download", "--no-deps", "-q",
             "-d", dir.absolutePath, "-r", requirementsFile.get().asFile.absolutePath,
@@ -333,6 +335,11 @@ abstract class ChaquopyFreezeRequirements @Inject constructor() : DefaultTask() 
 
     @get:Input
     abstract val abiWheels: MapProperty<String, String>
+
+    // abiWheels only tracks the directory paths; this reruns the freeze when the wheels change.
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val wheelFiles: ConfigurableFileCollection
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)

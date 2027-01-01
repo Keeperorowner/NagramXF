@@ -511,6 +511,7 @@ tasks.register("stageChaquopyRequirements", ChaquopyFreezeRequirements) {
     dependsOn(chaquopyAbis.collect { "downloadChaquopyWheels_${it}" })
     scriptFile.fileValue(file("jni/chaquopy/bootstrap/freeze_requirements.py"))
     abiWheels.set(chaqAbiWheelDirs)
+    wheelFiles.from(chaqAbiWheelDirs.values())
     outDir.set(layout.buildDirectory.dir("generated/chaquopyRequirements"))
 }
 

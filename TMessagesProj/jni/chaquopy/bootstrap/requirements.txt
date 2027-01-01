@@ -13,6 +13,6 @@ packaging==26.2
 pillow==11.0.0
 PyYAML==6.0.3
 requests==2.34.2
-soupsieve==2.9.1
+soupsieve==2.10
 typing_extensions==4.16.0
-urllib3==2.7.0
+urllib3==2.8.1
