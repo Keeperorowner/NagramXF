@@ -1425,6 +1425,7 @@ public class NotificationsController extends BaseController implements Notificat
             boolean allowPinned = preferences.getBoolean("PinnedMessages", true);
             int popup = 0;
             boolean hasScheduled = false;
+            boolean forumPushAdded = false;
 
             for (int a = 0; a < messageObjects.size(); a++) {
                 MessageObject messageObject = messageObjects.get(a);
@@ -1605,7 +1606,10 @@ public class NotificationsController extends BaseController implements Notificat
                         hasScheduled = messageObject.messageOwner.from_scheduled;
                     }
                     delayedPushMessages.add(messageObject);
-                    appendMessage(messageObject);
+                    if (appendMessage(messageObject) && getMessagesController().isForum(originalDialogId)) {
+                        // A forum counts once in the total, so a new push to a forum that already has some does not change it.
+                        forumPushAdded = true;
+                    }
                     if (mid != 0) {
                         if (sparseArray == null) {
                             sparseArray = new SparseArray<>();
@@ -1704,7 +1708,7 @@ public class NotificationsController extends BaseController implements Notificat
                         }
                         pushDialogs.put(dialog_id, newCount);
                     }
-                    if (old_unread_count != total_unread_count || storiesUpdated) {
+                    if (old_unread_count != total_unread_count || storiesUpdated || forumPushAdded) {
                         delayedPushMessages.clear();
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d("NotificationsController processNewMessages: added branch: " + notifyCheck);
@@ -1721,6 +1725,14 @@ public class NotificationsController extends BaseController implements Notificat
                         setBadge(getTotalAllUnreadCount());
                     }
                 }
+            } else if (forumPushAdded) {
+                // The counters come with the dialog unread update, but it starts the notification only when the total changes.
+                if (notifyCheck) {
+                    scheduleNotificationDelay(lastOnlineFromOtherDevice > getConnectionsManager().getCurrentTime());
+                } else {
+                    delayedPushMessages.clear();
+                    showOrUpdateNotification(false);
+                }
             }
             if (storiesUpdated) {
                 updateStoryPushesRunnable();
@@ -1731,17 +1743,18 @@ public class NotificationsController extends BaseController implements Notificat
         });
     }
 
-    private void appendMessage(MessageObject messageObject) {
+    private boolean appendMessage(MessageObject messageObject) {
         for (int i = 0; i < pushMessages.size(); i++) {
             if (
                 pushMessages.get(i).getId() == messageObject.getId() &&
                 pushMessages.get(i).getDialogId() == messageObject.getDialogId() &&
                 pushMessages.get(i).isStoryPush == messageObject.isStoryPush
             ) {
-                return;
+                return false;
             }
         }
         pushMessages.add(0, messageObject);
+        return true;
     }
 
     public int getTotalUnreadCount() {
