@@ -4499,6 +4499,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (gridExtraSpace != newSize && !isZooming()) {
             gridExtraSpace = newSize;
             adapter.notifyDataSetChanged();
+            // ignoreLayout drops the grid's layout request: without this a measure of the sheet alone (the keyboard's
+            // room has changed) leaves the cells without positions, and the sheet takes its first row for scrolled away
+            forceLayout();
         }
         int paddingTop;
         if (parentAlert.isLandscapeSheet()) {
