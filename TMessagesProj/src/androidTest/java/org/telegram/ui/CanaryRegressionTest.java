@@ -319,6 +319,42 @@ public class CanaryRegressionTest {
         });
     }
 
+    @Test
+    public void shortAttachGridKeepsItsPositionsWhenTheKeyboardRoomChanges() throws Exception {
+        onUi(() -> {
+            ChatActivity chat = new ChatActivity(new Bundle()) {
+                @Override public Activity getParentActivity() { return activity; }
+            };
+            ChatAttachAlert sheet = new ChatAttachAlert(activity, chat, false, false, true, null);
+            try {
+                // the window is created, not shown: no insets or keyboard of the device take part
+                sheet.create();
+                sheet.init();
+                View container = sheet.getSheetContainer();
+                RecyclerListView grid = sheet.getPhotoLayout().gridView;
+                Object metrics = field(ChatAttachAlert.class, "keyboardMetrics").get(sheet);
+                Field room = field(metrics.getClass(), "listObstruction");
+                int width = AndroidUtilities.dp(360), height = AndroidUtilities.dp(800);
+                for (int roomDp : new int[]{0, 300, 0}) {
+                    room.setInt(metrics, AndroidUtilities.dp(roomDp));
+                    // as growListObstruction and shrinkListObstruction: only the sheet asks for a layout
+                    container.requestLayout();
+                    container.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                    container.layout(0, 0, width, height);
+                    int position = grid.getChildAdapterPosition(grid.getChildAt(0));
+                    instrumentation.checkpoint("attach grid room=" + roomDp + " items=" + grid.getAdapter().getItemCount()
+                            + " first=" + position + " top=" + grid.getChildAt(0).getTop() + " pinned=" + sheet.pinnedToTop);
+                    assertEquals(0, position);
+                    assertFalse(sheet.pinnedToTop);
+                }
+            } finally {
+                sheet.onDestroy();
+            }
+            return null;
+        });
+    }
+
     private static int renderGap(View gap) {
         int width = AndroidUtilities.dp(196), height = AndroidUtilities.dp(8);
         gap.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
